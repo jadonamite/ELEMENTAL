@@ -1,0 +1,482 @@
+{
+  "client/public/assets/characters/creator/far/female.glb": {
+    "source": "49a95b335be9ad12",
+    "recipe": "b64792e9e72a8d52",
+    "output": "c20287e6fe85fbab"
+  },
+  "client/public/assets/characters/creator/far/hair_beard.glb": {
+    "source": "e359d4e10f92b44c",
+    "recipe": "b64792e9e72a8d52",
+    "output": "88cad6addd231878"
+  },
+  "client/public/assets/characters/creator/far/hair_buns.glb": {
+    "source": "f340433e1288f038",
+    "recipe": "b64792e9e72a8d52",
+    "output": "d0e36beb62262a52"
+  },
+  "client/public/assets/characters/creator/far/hair_buzzed_female.glb": {
+    "source": "bb2259f6e51928cd",
+    "recipe": "b64792e9e72a8d52",
+    "output": "f75bdda7a2075408"
+  },
+  "client/public/assets/characters/creator/far/hair_buzzed.glb": {
+    "source": "b582168a579402d2",
+    "recipe": "b64792e9e72a8d52",
+    "output": "d8651bb62e39dc7b"
+  },
+  "client/public/assets/characters/creator/far/hair_long.glb": {
+    "source": "8138207917aee9d5",
+    "recipe": "b64792e9e72a8d52",
+    "output": "1ee89ae1d3593b24"
+  },
+  "client/public/assets/characters/creator/far/hair_simple_parted.glb": {
+    "source": "277d4680a520bea3",
+    "recipe": "b64792e9e72a8d52",
+    "output": "bedc61f3b151487d"
+  },
+  "client/public/assets/characters/creator/far/male.glb": {
+    "source": "e04f0d7d78622785",
+    "recipe": "b64792e9e72a8d52",
+    "output": "11df2b5e501d34a8"
+  },
+  "client/public/assets/characters/creator/far/peasant_female.glb": {
+    "source": "ffa3e06c59b69de6",
+    "recipe": "b64792e9e72a8d52",
+    "output": "7eabce3d468c36d1"
+  },
+  "client/public/assets/characters/creator/far/peasant_male.glb": {
+    "source": "5be50fd43c1a92bf",
+    "recipe": "b64792e9e72a8d52",
+    "output": "75910c555a6785bb"
+  },
+  "client/public/assets/characters/creator/female.glb": {
+    "source": "7ae71a556119fa80",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "ff4cc12362d1a1f6"
+  },
+  "client/public/assets/characters/creator/hair_beard.glb": {
+    "source": "9272a28282c45f67",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "8b58e9bfe7be5342"
+  },
+  "client/public/assets/characters/creator/hair_buns.glb": {
+    "source": "8ca4770e1a2095bd",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "595889c65cc919c7"
+  },
+  "client/public/assets/characters/creator/hair_buzzed_female.glb": {
+    "source": "aeba0b538a07a6ab",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "6494bb9ba7a292d1"
+  },
+  "client/public/assets/characters/creator/hair_buzzed.glb": {
+    "source": "b5a9955211755822",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "0a1d327c6f1309d1"
+  },
+  "client/public/assets/characters/creator/hair_long.glb": {
+    "source": "e170b8c6c46a890e",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "c417880620768898"
+  },
+  "client/public/assets/characters/creator/hair_simple_parted.glb": {
+    "source": "c920a24949661e03",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "b89b09be8c2d3404"
+  },
+  "client/public/assets/characters/creator/hd/female.glb": {
+    "source": "7ae71a556119fa80",
+    "recipe": "6b39799e55289113",
+    "output": "167ca251999d12ea"
+  },
+  "client/public/assets/characters/creator/hd/hair_beard.glb": {
+    "source": "9272a28282c45f67",
+    "recipe": "6b39799e55289113",
+    "output": "f64fab8b59b739a4"
+  },
+  "client/public/assets/characters/creator/hd/hair_buns.glb": {
+    "source": "8ca4770e1a2095bd",
+    "recipe": "6b39799e55289113",
+    "output": "46b2b9e8f713102e"
+  },
+  "client/public/assets/characters/creator/hd/hair_buzzed_female.glb": {
+    "source": "aeba0b538a07a6ab",
+    "recipe": "6b39799e55289113",
+    "output": "44612d8305fa2fc8"
+  },
+  "client/public/assets/characters/creator/hd/hair_buzzed.glb": {
+    "source": "b5a9955211755822",
+    "recipe": "6b39799e55289113",
+    "output": "7e654e5bf58a4b05"
+  },
+  "client/public/assets/characters/creator/hd/hair_long.glb": {
+    "source": "e170b8c6c46a890e",
+    "recipe": "6b39799e55289113",
+    "output": "8a62ee0777937941"
+  },
+  "client/public/assets/characters/creator/hd/hair_simple_parted.glb": {
+    "source": "c920a24949661e03",
+    "recipe": "6b39799e55289113",
+    "output": "6acad080af8888f3"
+  },
+  "client/public/assets/characters/creator/hd/male.glb": {
+    "source": "d954c23a801c97ba",
+    "recipe": "6b39799e55289113",
+    "output": "a9b7477ad0b3a8c3"
+  },
+  "client/public/assets/characters/creator/hd/peasant_female.glb": {
+    "source": "bf1b1a04913fa82e",
+    "recipe": "6b39799e55289113",
+    "output": "cc4bc82c79df4ec9"
+  },
+  "client/public/assets/characters/creator/hd/peasant_male.glb": {
+    "source": "6315ebcde136a720",
+    "recipe": "6b39799e55289113",
+    "output": "ca19c0d589c65779"
+  },
+  "client/public/assets/characters/creator/male.glb": {
+    "source": "d954c23a801c97ba",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "786fdc618da4016b"
+  },
+  "client/public/assets/characters/creator/peasant_female.glb": {
+    "source": "bf1b1a04913fa82e",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "388376ddc20bf489"
+  },
+  "client/public/assets/characters/creator/peasant_male.glb": {
+    "source": "6315ebcde136a720",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "81984c5a36902108"
+  },
+  "client/public/assets/characters/creator/peasant_worn.ktx2": {
+    "source": "fddffe64183e83e5",
+    "recipe": "925f967ec8325a79",
+    "output": "d26cba54fa0d1ab4"
+  },
+  "client/public/assets/characters/outfits/hd/shaper_aques_female.glb": {
+    "source": "3e4cd2fed90074a9",
+    "recipe": "6b39799e55289113",
+    "output": "d89ce792f0140f8f"
+  },
+  "client/public/assets/characters/outfits/hd/shaper_aura_female.glb": {
+    "source": "ef4a1c70de015a97",
+    "recipe": "6b39799e55289113",
+    "output": "7b99afaefcb43761"
+  },
+  "client/public/assets/characters/outfits/hd/shaper_ignis_male.glb": {
+    "source": "d44bb77c12622155",
+    "recipe": "6b39799e55289113",
+    "output": "9c2b331dae11a674"
+  },
+  "client/public/assets/characters/outfits/shaper_aques_female.glb": {
+    "source": "3e4cd2fed90074a9",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "d564a7c9ae86b631"
+  },
+  "client/public/assets/characters/outfits/shaper_aura_female.glb": {
+    "source": "ef4a1c70de015a97",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "a5504cf56e4612a6"
+  },
+  "client/public/assets/characters/outfits/shaper_ignis_male.glb": {
+    "source": "d44bb77c12622155",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "992cccbdb842724a"
+  },
+  "client/public/assets/characters/people/deserter_male.glb": {
+    "source": "be50be5b8ec14d9e",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "2ca2ce2e27484f24"
+  },
+  "client/public/assets/characters/people/far/deserter_male.glb": {
+    "source": "5a45128a96e8831c",
+    "recipe": "b64792e9e72a8d52",
+    "output": "6fc5da97c08011ca"
+  },
+  "client/public/assets/characters/people/far/hush_aques_female.glb": {
+    "source": "bc4c9408b3d77f21",
+    "recipe": "b64792e9e72a8d52",
+    "output": "d5c5a9d7881e3b81"
+  },
+  "client/public/assets/characters/people/far/hush_aques_male.glb": {
+    "source": "660ce3565a1f1a99",
+    "recipe": "b64792e9e72a8d52",
+    "output": "a6285e0746ed1d43"
+  },
+  "client/public/assets/characters/people/far/hush_aura_female.glb": {
+    "source": "dd7858d80447f543",
+    "recipe": "b64792e9e72a8d52",
+    "output": "acd9d3d7fd5805cf"
+  },
+  "client/public/assets/characters/people/far/hush_aura_male.glb": {
+    "source": "6c12c77be8a980b7",
+    "recipe": "b64792e9e72a8d52",
+    "output": "daab77d6bea491c6"
+  },
+  "client/public/assets/characters/people/far/hush_ignis_female.glb": {
+    "source": "0a9ee82803724521",
+    "recipe": "b64792e9e72a8d52",
+    "output": "88eef36116a22d97"
+  },
+  "client/public/assets/characters/people/far/hush_ignis_male.glb": {
+    "source": "c2ad00d17659e560",
+    "recipe": "b64792e9e72a8d52",
+    "output": "d12c12e2499b124b"
+  },
+  "client/public/assets/characters/people/far/hush_terra_female.glb": {
+    "source": "fd5921eee39d4941",
+    "recipe": "b64792e9e72a8d52",
+    "output": "3ec5f86ed49a75fc"
+  },
+  "client/public/assets/characters/people/far/hush_terra_male.glb": {
+    "source": "218880ea765312e5",
+    "recipe": "b64792e9e72a8d52",
+    "output": "937ed3f0a9f8dfce"
+  },
+  "client/public/assets/characters/people/far/master_ignis_male.glb": {
+    "source": "4c0d5c632e9a6dcb",
+    "recipe": "b64792e9e72a8d52",
+    "output": "80ea9f0222137a01"
+  },
+  "client/public/assets/characters/people/far/robber_female.glb": {
+    "source": "19c46400709c7793",
+    "recipe": "b64792e9e72a8d52",
+    "output": "385db7b16f1f7e12"
+  },
+  "client/public/assets/characters/people/far/soldier_male.glb": {
+    "source": "dd1c5ccb136a1ef1",
+    "recipe": "b64792e9e72a8d52",
+    "output": "11c7daa780a13501"
+  },
+  "client/public/assets/characters/people/far/warlord_ignis_female.glb": {
+    "source": "123a55e1c55b5899",
+    "recipe": "b64792e9e72a8d52",
+    "output": "b7305a36ce34ff68"
+  },
+  "client/public/assets/characters/people/hd/hush_aques_female.glb": {
+    "source": "efc16d2999a02ea6",
+    "recipe": "6b39799e55289113",
+    "output": "3effcd3220ae04c4"
+  },
+  "client/public/assets/characters/people/hd/hush_aques_male.glb": {
+    "source": "b56e1e8406b039d8",
+    "recipe": "6b39799e55289113",
+    "output": "a1373d9a5de6a5fb"
+  },
+  "client/public/assets/characters/people/hd/hush_aura_female.glb": {
+    "source": "f19c70265362b43a",
+    "recipe": "6b39799e55289113",
+    "output": "1bdb02e63cf69dcc"
+  },
+  "client/public/assets/characters/people/hd/hush_aura_male.glb": {
+    "source": "aa4efba7d744d668",
+    "recipe": "6b39799e55289113",
+    "output": "678bac13833fa4c8"
+  },
+  "client/public/assets/characters/people/hd/hush_ignis_female.glb": {
+    "source": "f99a32180f581361",
+    "recipe": "6b39799e55289113",
+    "output": "1c7432680b029d44"
+  },
+  "client/public/assets/characters/people/hd/hush_ignis_male.glb": {
+    "source": "b891cdffc4fc26c9",
+    "recipe": "6b39799e55289113",
+    "output": "2653df9b74d2aa61"
+  },
+  "client/public/assets/characters/people/hd/hush_terra_female.glb": {
+    "source": "57381f0f4f056246",
+    "recipe": "6b39799e55289113",
+    "output": "e51b8701e05308de"
+  },
+  "client/public/assets/characters/people/hd/hush_terra_male.glb": {
+    "source": "97abae4ba466f689",
+    "recipe": "6b39799e55289113",
+    "output": "f7e0e0b99853548e"
+  },
+  "client/public/assets/characters/people/hd/master_ignis_male.glb": {
+    "source": "f59ce83aef8987e3",
+    "recipe": "6b39799e55289113",
+    "output": "c3eed4a2378788a6"
+  },
+  "client/public/assets/characters/people/hush_aques_female.glb": {
+    "source": "efc16d2999a02ea6",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "985b7051db4e1e0f"
+  },
+  "client/public/assets/characters/people/hush_aques_male.glb": {
+    "source": "b56e1e8406b039d8",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "f18a77841caab514"
+  },
+  "client/public/assets/characters/people/hush_aura_female.glb": {
+    "source": "f19c70265362b43a",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "6f360c564f9c2a5b"
+  },
+  "client/public/assets/characters/people/hush_aura_male.glb": {
+    "source": "aa4efba7d744d668",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "03b847763ad69d43"
+  },
+  "client/public/assets/characters/people/hush_ignis_female.glb": {
+    "source": "f99a32180f581361",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "8e633013ff0e503f"
+  },
+  "client/public/assets/characters/people/hush_ignis_male.glb": {
+    "source": "b891cdffc4fc26c9",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "ffcd29e2da6cb633"
+  },
+  "client/public/assets/characters/people/hush_terra_female.glb": {
+    "source": "57381f0f4f056246",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "9e51f44528b44b29"
+  },
+  "client/public/assets/characters/people/hush_terra_male.glb": {
+    "source": "97abae4ba466f689",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "9961ac2dd6730684"
+  },
+  "client/public/assets/characters/people/master_ignis_male.glb": {
+    "source": "f59ce83aef8987e3",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "5a81fe64dc34c1de"
+  },
+  "client/public/assets/characters/people/robber_female.glb": {
+    "source": "284669c33e053468",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "2df6ae628e2fc79c"
+  },
+  "client/public/assets/characters/people/soldier_male.glb": {
+    "source": "82fa3008b175e290",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "0077b465dcb495ce"
+  },
+  "client/public/assets/characters/people/warlord_ignis_female.glb": {
+    "source": "c414e7dffe408ebf",
+    "recipe": "d9aec5a0ce3a341f",
+    "output": "15ce3824d933413b"
+  },
+  "client/public/assets/env/ignis/materials/ash_cinder_ground_nor_uastc_1k.ktx2": {
+    "source": "9d6e70ee9a9cba00",
+    "recipe": "25f9906deca87bca",
+    "output": "87eeb28c26944549"
+  },
+  "client/public/assets/env/ignis/materials/ashlar_stone_blocks_nor_uastc_1k.ktx2": {
+    "source": "f2d87a3f9db948ad",
+    "recipe": "25f9906deca87bca",
+    "output": "beadbefe3e8283e7"
+  },
+  "client/public/assets/env/ignis/materials/basalt_cobblestone_nor_uastc_1k.ktx2": {
+    "source": "820f3dbb1920f16e",
+    "recipe": "25f9906deca87bca",
+    "output": "209f33d030bfae3b"
+  },
+  "client/public/assets/env/ignis/materials/basalt_rock_face_nor_uastc_1k.ktx2": {
+    "source": "f0f90366cb6242a6",
+    "recipe": "25f9906deca87bca",
+    "output": "a0e5cc8c0a7fceb4"
+  },
+  "client/public/assets/env/ignis/materials/blackened_rusted_iron_nor_uastc_1k.ktx2": {
+    "source": "5fd85caa64473a02",
+    "recipe": "25f9906deca87bca",
+    "output": "a1acb29fe58b33a8"
+  },
+  "client/public/assets/env/ignis/materials/charred_timber_beams_nor_uastc_1k.ktx2": {
+    "source": "3e7ca13568529693",
+    "recipe": "25f9906deca87bca",
+    "output": "8945aacf5ffea676"
+  },
+  "client/public/assets/env/ignis/materials/clean_plaster_nor_uastc_1k.ktx2": {
+    "source": "599e04575a9cc96f",
+    "recipe": "25f9906deca87bca",
+    "output": "af5d078f5f6d139c"
+  },
+  "client/public/assets/env/ignis/materials/cooled_lava_crust_nor_uastc_1k.ktx2": {
+    "source": "341502f249d0caab",
+    "recipe": "25f9906deca87bca",
+    "output": "e67d2d76038325ba"
+  },
+  "client/public/assets/env/ignis/materials/packed_dirt_road_nor_uastc_1k.ktx2": {
+    "source": "ecf0ac922f24f4c7",
+    "recipe": "25f9906deca87bca",
+    "output": "1bde750c5553d0c4"
+  },
+  "client/public/assets/env/ignis/materials/roof_slates_nor_uastc_1k.ktx2": {
+    "source": "e233a0d3b6335251",
+    "recipe": "25f9906deca87bca",
+    "output": "ebfe88f29d1737eb"
+  },
+  "client/public/assets/env/ignis/materials/sooted_plaster_nor_uastc_1k.ktx2": {
+    "source": "f8860b3270aca371",
+    "recipe": "25f9906deca87bca",
+    "output": "b808889ced711c13"
+  },
+  "client/public/assets/env/ignis/materials/worn_flagstones_nor_uastc_1k.ktx2": {
+    "source": "dcaab2b5d623da4d",
+    "recipe": "25f9906deca87bca",
+    "output": "67f53609117523d3"
+  },
+  "client/public/assets/fx/fire-burst-low.ktx2": {
+    "source": "8f9b9bc4bf005dfa",
+    "recipe": "fde545bc58475303",
+    "output": "b35c9f4209881ce2"
+  },
+  "client/public/assets/fx/fire-burst.ktx2": {
+    "source": "0e73355fc2e8945c",
+    "recipe": "fde545bc58475303",
+    "output": "55be12d230866017"
+  },
+  "client/public/assets/fx/fire-flame-low.ktx2": {
+    "source": "3a30b87e568682dc",
+    "recipe": "fde545bc58475303",
+    "output": "d96311b5cf1267b2"
+  },
+  "client/public/assets/fx/fire-flame.ktx2": {
+    "source": "240ad35a3ac49bf8",
+    "recipe": "fde545bc58475303",
+    "output": "c1e1b8a480a0e212"
+  },
+  "client/public/assets/fx/fire-smoke-low.ktx2": {
+    "source": "5c31f99426b1a8ef",
+    "recipe": "fde545bc58475303",
+    "output": "141a52dbc602db6a"
+  },
+  "client/public/assets/fx/fire-smoke.ktx2": {
+    "source": "912eb5f3c65f1d16",
+    "recipe": "fde545bc58475303",
+    "output": "7e20a653ef252926"
+  },
+  "client/public/assets/weapons/back-scabbard.glb": {
+    "source": "6e8d7d542d8114ac",
+    "recipe": "d59d595da3bd8eed",
+    "output": "d83adb743eded969"
+  },
+  "client/public/assets/weapons/bound-club.glb": {
+    "source": "e6710d292bb0b962",
+    "recipe": "d59d595da3bd8eed",
+    "output": "faaf74556294a2ab"
+  },
+  "client/public/assets/weapons/deserter-sword.glb": {
+    "source": "bd7e3f51188b49a2",
+    "recipe": "d59d595da3bd8eed",
+    "output": "1774bc3951b89c3a"
+  },
+  "client/public/assets/weapons/long-knife.glb": {
+    "source": "e065740a8c540b8e",
+    "recipe": "d59d595da3bd8eed",
+    "output": "891e565996cdbbc3"
+  },
+  "client/public/assets/weapons/staff.glb": {
+    "source": "43a04da4820438eb",
+    "recipe": "d59d595da3bd8eed",
+    "output": "7ceaaa4e09c05f38"
+  },
+  "client/public/assets/weapons/worn-iron-sword.glb": {
+    "source": "e84eb73e3d599a31",
+    "recipe": "d59d595da3bd8eed",
+    "output": "308cabb53b8b4ace"
+  }
+}

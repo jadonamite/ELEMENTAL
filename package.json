@@ -1,0 +1,34 @@
+{
+  "name": "elements",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "client",
+    "server",
+    "shared"
+  ],
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "predev": "npm run build --workspace @elements/shared",
+    "dev": "concurrently --kill-others --names client,server \"npm run dev --workspace @elements/client\" \"npm run dev --workspace @elements/server\"",
+    "test": "npm test --workspace @elements/shared && npm test --workspace @elements/server && npm test --workspace @elements/client",
+    "build": "npm run build --workspace @elements/shared && npm run build --workspace @elements/server && npm run build --workspace @elements/client",
+    "typecheck": "npm run typecheck --workspaces",
+    "assets:pack": "npm run assets:pack --workspace @elements/client --"
+  },
+  "devDependencies": {
+    "@gltf-transform/cli": "4.5.1",
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "@types/node": "26.6.6",
+    "concurrently": "10.0.6",
+    "meshoptimizer": "1.2.0",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2"
+  },
+  "license": "MIT OR Apache-2.0"
+}

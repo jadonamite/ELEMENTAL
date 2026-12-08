@@ -1,0 +1,12 @@
+workbench/
+client/dist/
+shared/dist/
+server/dist/
+node_modules/
+.env
+.env.*
+*.sqlite
+contracts/
+/*.glb
+test-results/
+art/

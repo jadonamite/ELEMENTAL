@@ -1,0 +1,2214 @@
+{
+  "arena": {
+    "size": 30,
+    "wallHeight": 2.4,
+    "wallThickness": 0.9,
+    "floorThickness": 0.1,
+    "wallSegments": 48,
+    "obstacles": [
+      {
+        "file": "gothic_statue",
+        "x": 0,
+        "z": -12,
+        "scale": 2.4,
+        "yaw": 0,
+        "radius": 1.6
+      },
+      {
+        "file": "namaqualand_boulder_02",
+        "x": 8.5,
+        "z": 5.5,
+        "scale": 1.4,
+        "yaw": 0.7,
+        "radius": 1.5
+      },
+      {
+        "file": "namaqualand_boulder_02",
+        "x": -9,
+        "z": -3.5,
+        "scale": 1.1,
+        "yaw": 2.3,
+        "radius": 1.2
+      }
+    ]
+  },
+  "controller": {
+    "walkSpeed": 1.8,
+    "runSpeed": 5.5,
+    "turnRate": 14,
+    "radius": 0.3,
+    "height": 1.8,
+    "skin": 0.02,
+    "gravity": 9.81,
+    "jumpSpeed": 5.2,
+    "superJumpSpeed": 11,
+    "superJumpTapSeconds": 0.3,
+    "fixedStep": 0.016666666666666666,
+    "maxFrameDelta": 0.1,
+    "idleSpeedThreshold": 0.08,
+    "runSpeedThreshold": 3.5,
+    "animationFade": 0.25,
+    "modelForwardYaw": 0,
+    "clipSpeeds": {
+      "walk": 1.59,
+      "run": 5.0,
+      "strafe_l": 1.67,
+      "strafe_r": 1.67
+    },
+    "runBounceKeep": 0.45
+  },
+  "camera": {
+    "distance": 2.7,
+    "shoulder": 0.6,
+    "targetHeight": 1.55,
+    "initialPitch": 0.12,
+    "minPitch": -0.65,
+    "maxPitch": 1.15,
+    "mouseSensitivity": 0.0025,
+    "collisionRadius": 0.18,
+    "collisionPadding": 0.025,
+    "recoveryRate": 8,
+    "fov": 55,
+    "near": 0.1,
+    "far": 500,
+    "hideHeroDistance": 0.6,
+    "blendSeconds": 0.8,
+    "world": {
+      "distance": 3.4,
+      "pitch": 0.035,
+      "shoulder": 0,
+      "targetHeight": 1.5,
+      "fov": 55
+    },
+    "crowd": {
+      "distance": 7,
+      "pitch": 0.45,
+      "shoulder": 0.4,
+      "targetHeight": 1.8,
+      "fov": 60
+    }
+  },
+  "look": {
+    "exposure": 0.75,
+    "fogColor": [
+      0.45,
+      0.35,
+      0.28
+    ],
+    "fogDensity": 0.012,
+    "skyIntensity": 0.6,
+    "environmentIntensity": 0.45,
+    "sunElevationDeg": 22,
+    "sunIntensity": 3.2,
+    "fillIntensity": 0.5,
+    "floorRepeat": 6,
+    "dirtRepeat": 5,
+    "wallTileMetres": 3,
+    "bloomStrength": 0.15,
+    "bloomThreshold": 1.6,
+    "vignette": 0.85,
+    "maxPixelRatio": 2,
+    "minPixelRatio": 1,
+    "pixelRatioStep": 0.25,
+    "msaaSamples": 4,
+    "targetFps": 60,
+    "sharpen": 0.5,
+    "shadowRadius": 1
+  },
+  "combat": {
+    "fade": 0.08,
+    "comboWindow": 0.4,
+    "lungeFraction": 0.45,
+    "blockMoveScale": 0,
+    "moves": {
+      "light_1": {
+        "clip": "light_1",
+        "next": "light_2",
+        "lunge": 2.0,
+        "speed": 1.0
+      },
+      "light_2": {
+        "clip": "light_2",
+        "next": "light_3",
+        "lunge": 2.0,
+        "speed": 1.0
+      },
+      "light_3": {
+        "clip": "light_3",
+        "lunge": 2.5,
+        "speed": 1.0
+      },
+      "heavy_1": {
+        "clip": "heavy_1",
+        "next": "heavy_2",
+        "lunge": 1.5,
+        "speed": 0.9
+      },
+      "heavy_2": {
+        "clip": "heavy_2",
+        "lunge": 1.5,
+        "speed": 0.9
+      },
+      "uppercut": {
+        "clip": "uppercut",
+        "lunge": 1.5,
+        "speed": 1.0
+      },
+      "ground_pound": {
+        "clip": "ground_pound",
+        "lunge": 0,
+        "speed": 1.0
+      },
+      "dash_strike": {
+        "clip": "dash_strike",
+        "lunge": 8.0,
+        "speed": 1.2
+      },
+      "dodge": {
+        "clip": "dodge",
+        "lunge": 6.0,
+        "speed": 1.5
+      },
+      "hit": {
+        "clip": "hit",
+        "lunge": 0,
+        "speed": 1.3
+      },
+      "death": {
+        "clip": "death",
+        "lunge": 0,
+        "speed": 1.0
+      },
+      "bare_light_1": {
+        "clip": "bare_punch_1",
+        "next": "bare_light_2",
+        "lunge": 3.0,
+        "speed": 1.1
+      },
+      "bare_light_2": {
+        "clip": "bare_punch_2",
+        "next": "bare_light_3",
+        "lunge": 4.0,
+        "speed": 1.1
+      },
+      "bare_light_3": {
+        "clip": "bare_kick",
+        "lunge": 4.5,
+        "speed": 1.0
+      },
+      "bare_heavy_1": {
+        "clip": "bare_heavy_1",
+        "lunge": 4.0,
+        "speed": 0.95
+      },
+      "bend_palm": {
+        "clip": "cast",
+        "lunge": 0.4,
+        "speed": 1.2
+      },
+      "bend_sweep": {
+        "clip": "ground_pound",
+        "lunge": 0.8,
+        "speed": 1.0
+      },
+      "leg_light_1": {
+        "clip": "leg_kick_1",
+        "next": "leg_light_2",
+        "lunge": 2.5,
+        "speed": 1.5
+      },
+      "leg_light_2": {
+        "clip": "leg_kick_2",
+        "next": "leg_heavy_1",
+        "lunge": 2.5,
+        "speed": 1.5
+      },
+      "leg_heavy_1": {
+        "clip": "leg_kick_heavy",
+        "lunge": 4.0,
+        "speed": 1.1
+      },
+      "ultimate": {
+        "clip": "ground_pound",
+        "lunge": 0,
+        "speed": 0.85
+      },
+      "shard_spark": {
+        "clip": "cast_shoot",
+        "lunge": 0.3,
+        "speed": 1.2
+      }
+    },
+    "burn": {
+      "damagePerSecond": 16,
+      "tickSeconds": 0.25,
+      "patchDurationMin": 2.2,
+      "patchDurationMax": 3.8,
+      "patchRadius": 1.25,
+      "maxPatches": 16,
+      "villainBurnDuration": 2.5
+    },
+    "rules": {
+      "placeholder": true,
+      "armourScale": 100,
+      "damageWindowSeconds": 1,
+      "maxDamagePerSecond": 300,
+      "defaultMaxHealth": 100,
+      "defaultArmour": 0,
+      "litDamageMultiplier": 1.6,
+      "litCooldownMultiplier": 0.7
+    },
+    "activeWindow": [
+      0.2,
+      0.75
+    ],
+    "dodgeInvulnerable": [
+      0.05,
+      0.6
+    ],
+    "dodgeOpenInvulnerable": [
+      0.0,
+      0.9
+    ],
+    "dodgeReach": 2.5,
+    "dodgeCorneredLunge": 0.4,
+    "hitStop": 0.07,
+    "aimAssistRange": 4.5,
+    "lungeStopDistance": 1.25,
+    "aimAssistAngle": 1.0,
+    "bareLungeStopDistance": 0.85,
+    "starterMoves": {
+      "dodge": {
+        "kind": "dodge",
+        "damage": 0,
+        "reach": 0,
+        "cooldownSeconds": 0.8
+      },
+      "bare_light_1": {
+        "kind": "attack",
+        "damage": 9,
+        "reach": 1.5,
+        "cooldownSeconds": 0.35
+      },
+      "bare_light_2": {
+        "kind": "attack",
+        "damage": 12,
+        "reach": 1.5,
+        "cooldownSeconds": 0.4
+      },
+      "bare_light_3": {
+        "kind": "attack",
+        "damage": 18,
+        "reach": 1.8,
+        "cooldownSeconds": 0.55
+      },
+      "bare_heavy_1": {
+        "kind": "attack",
+        "damage": 26,
+        "reach": 1.8,
+        "cooldownSeconds": 1.0
+      },
+      "leg_light_1": {
+        "kind": "attack",
+        "damage": 16,
+        "reach": 2.2,
+        "cooldownSeconds": 0.5
+      },
+      "leg_light_2": {
+        "kind": "attack",
+        "damage": 20,
+        "reach": 2.2,
+        "cooldownSeconds": 0.55
+      },
+      "leg_heavy_1": {
+        "kind": "attack",
+        "damage": 34,
+        "reach": 2.5,
+        "cooldownSeconds": 0.85
+      },
+      "shard_spark": {
+        "kind": "attack",
+        "damage": 8,
+        "reach": 7,
+        "cooldownSeconds": 4
+      }
+    },
+    "weapons": {
+      "sword": {
+        "light_1": {
+          "kind": "attack",
+          "damage": 12,
+          "reach": 2.5,
+          "cooldownSeconds": 0.45
+        },
+        "light_2": {
+          "kind": "attack",
+          "damage": 15,
+          "reach": 2.5,
+          "cooldownSeconds": 0.5
+        },
+        "light_3": {
+          "kind": "attack",
+          "damage": 20,
+          "reach": 3,
+          "cooldownSeconds": 0.65
+        },
+        "heavy_1": {
+          "kind": "attack",
+          "damage": 32,
+          "reach": 3,
+          "cooldownSeconds": 1.2
+        },
+        "heavy_2": {
+          "kind": "attack",
+          "damage": 38,
+          "reach": 3,
+          "cooldownSeconds": 1.2
+        }
+      },
+      "spear": {
+        "light_1": {
+          "kind": "attack",
+          "damage": 10,
+          "reach": 3.4,
+          "cooldownSeconds": 0.5
+        },
+        "light_2": {
+          "kind": "attack",
+          "damage": 13,
+          "reach": 3.4,
+          "cooldownSeconds": 0.55
+        },
+        "light_3": {
+          "kind": "attack",
+          "damage": 17,
+          "reach": 3.8,
+          "cooldownSeconds": 0.7
+        },
+        "heavy_1": {
+          "kind": "attack",
+          "damage": 30,
+          "reach": 4,
+          "cooldownSeconds": 1.3
+        },
+        "heavy_2": {
+          "kind": "attack",
+          "damage": 36,
+          "reach": 4,
+          "cooldownSeconds": 1.3
+        }
+      },
+      "axe": {
+        "light_1": {
+          "kind": "attack",
+          "damage": 15,
+          "reach": 2.6,
+          "cooldownSeconds": 0.6
+        },
+        "light_2": {
+          "kind": "attack",
+          "damage": 18,
+          "reach": 2.6,
+          "cooldownSeconds": 0.65
+        },
+        "light_3": {
+          "kind": "attack",
+          "damage": 24,
+          "reach": 3,
+          "cooldownSeconds": 0.8
+        },
+        "heavy_1": {
+          "kind": "attack",
+          "damage": 40,
+          "reach": 3.2,
+          "cooldownSeconds": 1.6
+        },
+        "heavy_2": {
+          "kind": "attack",
+          "damage": 48,
+          "reach": 3.2,
+          "cooldownSeconds": 1.6
+        }
+      },
+      "twin": {
+        "light_1": {
+          "kind": "attack",
+          "damage": 8,
+          "reach": 2.1,
+          "cooldownSeconds": 0.32
+        },
+        "light_2": {
+          "kind": "attack",
+          "damage": 10,
+          "reach": 2.1,
+          "cooldownSeconds": 0.36
+        },
+        "light_3": {
+          "kind": "attack",
+          "damage": 13,
+          "reach": 2.4,
+          "cooldownSeconds": 0.45
+        },
+        "heavy_1": {
+          "kind": "attack",
+          "damage": 26,
+          "reach": 2.6,
+          "cooldownSeconds": 0.95
+        },
+        "heavy_2": {
+          "kind": "attack",
+          "damage": 30,
+          "reach": 2.6,
+          "cooldownSeconds": 0.95
+        }
+      },
+      "staff": {
+        "light_1": {
+          "kind": "attack",
+          "damage": 10,
+          "reach": 2.8,
+          "cooldownSeconds": 0.38
+        },
+        "light_2": {
+          "kind": "attack",
+          "damage": 13,
+          "reach": 2.8,
+          "cooldownSeconds": 0.42
+        },
+        "light_3": {
+          "kind": "attack",
+          "damage": 17,
+          "reach": 3.2,
+          "cooldownSeconds": 0.55
+        },
+        "heavy_1": {
+          "kind": "attack",
+          "damage": 28,
+          "reach": 3.2,
+          "cooldownSeconds": 1.05
+        },
+        "heavy_2": {
+          "kind": "attack",
+          "damage": 34,
+          "reach": 3.2,
+          "cooldownSeconds": 1.05
+        }
+      }
+    },
+    "nationWeapon": {
+      "IGNIS": "sword",
+      "AQUES": "spear",
+      "TERRA": "axe",
+      "AURA": "staff"
+    },
+    "bendWithWeapon": {
+      "IGNIS": "any",
+      "AQUES": [],
+      "TERRA": [],
+      "AURA": [
+        "staff",
+        "war_fans",
+        "glider"
+      ]
+    },
+    "elements": {
+      "IGNIS": {
+        "bend_palm": {
+          "kind": "attack",
+          "damage": 20,
+          "reach": 7,
+          "cooldownSeconds": 0.8,
+          "name": "Cinder"
+        },
+        "bend_sweep": {
+          "kind": "attack",
+          "damage": 30,
+          "reach": 4.5,
+          "cooldownSeconds": 1.5,
+          "name": "Flame Sweep"
+        },
+        "uppercut": {
+          "kind": "attack",
+          "damage": 35,
+          "reach": 3,
+          "cooldownSeconds": 6,
+          "name": "Pyre"
+        },
+        "ground_pound": {
+          "kind": "attack",
+          "damage": 45,
+          "reach": 4,
+          "cooldownSeconds": 9,
+          "name": "Fire Slam"
+        },
+        "dash_strike": {
+          "kind": "attack",
+          "damage": 30,
+          "reach": 8,
+          "cooldownSeconds": 5,
+          "name": "Blaze Dash"
+        },
+        "ultimate": {
+          "kind": "attack",
+          "damage": 90,
+          "reach": 8,
+          "cooldownSeconds": 45,
+          "name": "Wildfire",
+          "overSeconds": 3
+        }
+      },
+      "AQUES": {
+        "bend_palm": {
+          "kind": "attack",
+          "damage": 16,
+          "reach": 6,
+          "cooldownSeconds": 0.8,
+          "name": "Lash",
+          "pull": 1.5
+        },
+        "bend_sweep": {
+          "kind": "attack",
+          "damage": 26,
+          "reach": 4.5,
+          "cooldownSeconds": 1.5,
+          "name": "Tide Sweep",
+          "slow": 0.3,
+          "slowSeconds": 3
+        },
+        "uppercut": {
+          "kind": "attack",
+          "damage": 32,
+          "reach": 3,
+          "cooldownSeconds": 6,
+          "name": "Geyser"
+        },
+        "ground_pound": {
+          "kind": "attack",
+          "damage": 25,
+          "reach": 4,
+          "cooldownSeconds": 10,
+          "name": "Freeze",
+          "slow": 0.5,
+          "slowSeconds": 2
+        },
+        "dash_strike": {
+          "kind": "heal",
+          "damage": 0,
+          "reach": 0,
+          "cooldownSeconds": 14,
+          "name": "Mend",
+          "heal": 24,
+          "overSeconds": 2,
+          "inWaterBonus": 0.5
+        },
+        "ultimate": {
+          "kind": "attack",
+          "damage": 85,
+          "reach": 8,
+          "cooldownSeconds": 45,
+          "name": "Deluge",
+          "floodSeconds": 6
+        }
+      },
+      "TERRA": {
+        "bend_palm": {
+          "kind": "attack",
+          "damage": 24,
+          "reach": 8,
+          "cooldownSeconds": 1.0,
+          "name": "Stone Shot"
+        },
+        "bend_sweep": {
+          "kind": "attack",
+          "damage": 32,
+          "reach": 5,
+          "cooldownSeconds": 1.8,
+          "name": "Rock Wave"
+        },
+        "uppercut": {
+          "kind": "attack",
+          "damage": 38,
+          "reach": 3,
+          "cooldownSeconds": 6,
+          "name": "Spire"
+        },
+        "ground_pound": {
+          "kind": "attack",
+          "damage": 15,
+          "reach": 3,
+          "cooldownSeconds": 10,
+          "name": "Wall",
+          "wallSeconds": 5,
+          "wallWidth": 3
+        },
+        "dash_strike": {
+          "kind": "attack",
+          "damage": 30,
+          "reach": 5,
+          "cooldownSeconds": 6,
+          "name": "Shoulder"
+        },
+        "ultimate": {
+          "kind": "attack",
+          "damage": 110,
+          "reach": 5,
+          "cooldownSeconds": 45,
+          "name": "Landfall",
+          "stunSeconds": 1
+        }
+      },
+      "AURA": {
+        "bend_palm": {
+          "kind": "attack",
+          "damage": 16,
+          "reach": 10,
+          "cooldownSeconds": 0.6,
+          "name": "Air Blade",
+          "pierce": true
+        },
+        "bend_sweep": {
+          "kind": "attack",
+          "damage": 18,
+          "reach": 5,
+          "cooldownSeconds": 1.2,
+          "name": "Gust",
+          "push": 4
+        },
+        "uppercut": {
+          "kind": "attack",
+          "damage": 30,
+          "reach": 3,
+          "cooldownSeconds": 6,
+          "name": "Updraft",
+          "hangSeconds": 0.6
+        },
+        "ground_pound": {
+          "kind": "attack",
+          "damage": 15,
+          "reach": 3,
+          "cooldownSeconds": 10,
+          "name": "Cyclone",
+          "overSeconds": 1.5
+        },
+        "dash_strike": {
+          "kind": "dodge",
+          "damage": 0,
+          "reach": 9,
+          "cooldownSeconds": 3,
+          "name": "Wind Step",
+          "charges": 2
+        },
+        "ultimate": {
+          "kind": "attack",
+          "damage": 96,
+          "reach": 7,
+          "cooldownSeconds": 45,
+          "name": "Tempest",
+          "overSeconds": 4
+        }
+      }
+    },
+    "meter": {
+      "max": 100,
+      "gainHit": 8,
+      "gainParry": 15,
+      "gainBlocked": 4,
+      "drainDelay": 6,
+      "drainPerSecond": 10,
+      "chainCost": 25,
+      "weakBelow": 25,
+      "weakScale": 0.6,
+      "chainBonus": 0.15,
+      "costs": {
+        "bend_palm": 0,
+        "bend_sweep": 10,
+        "dash_strike": 15,
+        "uppercut": 25,
+        "ground_pound": 25,
+        "ultimate": 0
+      }
+    },
+    "stamina": {
+      "max": 100,
+      "dodge": 25,
+      "heavyWeapon": 15,
+      "heavyBody": 12,
+      "runPerSecond": 12,
+      "runCalmScale": 0.5,
+      "jump": 8,
+      "superJump": 30,
+      "guardSoakScale": 0.5,
+      "parryRefund": 10,
+      "regenPerSecond": 18,
+      "regenDelay": 0.8,
+      "guardRegenScale": 0.5,
+      "windedSeconds": 1.5,
+      "guardBreakSeconds": 0.8,
+      "dodgeProtectSeconds": 0.45
+    },
+    "parry": {
+      "window": 0.15,
+      "stagger": 0.8,
+      "hushWindow": 0.25,
+      "hushStagger": 1.2
+    },
+    "shardSpark": {
+      "damageScale": 0.4,
+      "cooldownSeconds": 4,
+      "testShards": 5
+    },
+    "waterskin": {
+      "charges": 5,
+      "refillSeconds": 1,
+      "sourceRadius": 8
+    },
+    "edges": {
+      "windSpreadDistance": 3,
+      "windSpreadGrow": 1.4,
+      "stonePushScale": 0.5,
+      "iceShatterBonus": 0.3
+    },
+    "tiers": {
+      "names": [
+        "Tiro",
+        "Ictus",
+        "Armiger",
+        "Nexus",
+        "Signum",
+        "Profundus",
+        "Primus"
+      ],
+      "required": {
+        "light_1": 1,
+        "light_2": 1,
+        "bare_light_1": 1,
+        "bare_light_2": 1,
+        "leg_light_1": 1,
+        "dodge": 1,
+        "bend_palm": 1,
+        "shard_spark": 1,
+        "heavy_1": 2,
+        "bare_heavy_1": 2,
+        "leg_heavy_1": 2,
+        "bend_sweep": 2,
+        "uppercut": 2,
+        "ground_pound": 2,
+        "dash_strike": 2,
+        "light_3": 4,
+        "heavy_2": 4,
+        "bare_light_3": 4,
+        "leg_light_2": 4,
+        "chain": 4,
+        "ultimate": 5
+      },
+      "bendScale": {
+        "6": 1.25,
+        "7": 1.5
+      },
+      "climb": {
+        "startTier": 1,
+        "winsToQualify": { "2": 5, "3": 10, "4": 20, "5": 35, "6": 55, "7": 80 },
+        "fee": { "2": 60, "3": 150, "4": 350, "5": 700, "6": 1400, "7": 2800 },
+        "feeWeeklyStep": 0.1,
+        "feeWeekHours": 168,
+        "trialKind": "bender",
+        "trialHealth": { "2": 160, "3": 200, "4": 240, "5": 280, "6": 320, "7": 360 }
+      }
+    },
+    "situationalCounters": {
+      "enabled": false,
+      "edgeMultiplier": 1.15,
+      "situations": {
+        "AQUES": {
+          "advantageOver": "IGNIS",
+          "terrains": [
+            "wet",
+            "river",
+            "coastal"
+          ],
+          "weathers": [
+            "rain",
+            "storm"
+          ]
+        },
+        "IGNIS": {
+          "advantageOver": "AURA",
+          "terrains": [
+            "volcanic",
+            "scorched",
+            "slag"
+          ],
+          "weathers": [
+            "ash",
+            "heatwave"
+          ]
+        },
+        "AURA": {
+          "advantageOver": "TERRA",
+          "terrains": [
+            "elevated",
+            "cliff",
+            "rooftop"
+          ],
+          "weathers": [
+            "gale",
+            "high_winds"
+          ]
+        },
+        "TERRA": {
+          "advantageOver": "AQUES",
+          "terrains": [
+            "rocky",
+            "canyon",
+            "bedrock"
+          ],
+          "weathers": [
+            "drought",
+            "sandstorm"
+          ]
+        }
+      }
+    }
+  },
+  "hero": {
+    "maxHealth": 120,
+    "respawnSeconds": 3,
+    "blockDamageScale": 0,
+    "guardTurnRange": 6,
+    "blockAngle": 1.3
+  },
+  "stance": {
+    "engageRadius": 9,
+    "calmAfterSeconds": 6,
+    "drawSeconds": 0.55,
+    "fastDrawSeconds": 0.32,
+    "sheatheSeconds": 0.6
+  },
+  "enemy": {
+    "placeholder": true,
+    "count": 3,
+    "element": "TERRA",
+    "maxHealth": 90,
+    "armour": 0,
+    "walkSpeed": 1.1,
+    "runSpeed": 3.2,
+    "clipSpeeds": {
+      "walk": 1.0,
+      "run": 3.6
+    },
+    "attackRange": 1.7,
+    "attackDamage": 12,
+    "attackSpeed": 1.25,
+    "attackHitFraction": 0.42,
+    "attackAngle": 1.0,
+    "attackTrackFraction": 0.3,
+    "attackLunge": 1.6,
+    "attackStandOff": 1.3,
+    "attackCooldown": 1.6,
+    "groupAttackGap": 1.2,
+    "circleRadius": 3.4,
+    "circleSpeed": 0.45,
+    "staggerSpeed": 1.4,
+    "corpseSeconds": 4,
+    "sinkSeconds": 1.2,
+    "respawnSeconds": 5,
+    "spawnRadius": 11,
+    "minSpawnDistance": 7,
+    "healthBarHeight": 1.85,
+    "kinds": {
+      "brawler": {
+        "attacks": [
+          "punch_jab",
+          "punch_cross",
+          "punch_hook",
+          "knee"
+        ],
+        "attackDamage": 9,
+        "attackRange": 1.5,
+        "attackSpeed": 1.15,
+        "attackHitFraction": 0.45,
+        "attackCooldown": 1.3,
+        "walkSpeed": 1.3,
+        "runSpeed": 4.4,
+        "clipSpeeds": {
+          "walk": 0.97,
+          "run": 5.36
+        }
+      },
+      "armed": {
+        "attacks": [
+          "light_1",
+          "light_2",
+          "heavy_1"
+        ],
+        "attackDamage": 13,
+        "attackRange": 2.1,
+        "attackSpeed": 1.05,
+        "attackHitFraction": 0.45,
+        "attackCooldown": 1.6,
+        "walkSpeed": 1.2,
+        "runSpeed": 4.2,
+        "clipSpeeds": {
+          "walk": 0.97,
+          "run": 5.36
+        },
+        "weapons": [
+          "sword",
+          "club"
+        ]
+      },
+      "bender": {
+        "attacks": [
+          "punch_jab",
+          "punch_cross"
+        ],
+        "attackDamage": 8,
+        "attackRange": 1.5,
+        "attackSpeed": 1.15,
+        "attackHitFraction": 0.45,
+        "attackCooldown": 1.4,
+        "walkSpeed": 1.2,
+        "runSpeed": 4.0,
+        "clipSpeeds": {
+          "walk": 0.97,
+          "run": 5.36
+        },
+        "element": "IGNIS",
+        "cast": "cast_shoot",
+        "castSpeed": 1.0,
+        "castHitFraction": 0.5,
+        "castRange": 7.5,
+        "castMin": 3.5,
+        "castDamage": 14,
+        "castCooldown": 3.2,
+        "boltSpeed": 14,
+        "keepDistance": 6.5
+      },
+      "husk": {
+        "attacks": [
+          "husk_attack",
+          "husk_attack_bite"
+        ],
+        "attackDamage": 12,
+        "attackRange": 1.7,
+        "attackSpeed": 1.25,
+        "attackHitFraction": 0.42,
+        "attackCooldown": 1.6,
+        "walkSpeed": 1.1,
+        "runSpeed": 3.2,
+        "clipSpeeds": {
+          "walk": 1.0,
+          "run": 3.6
+        }
+      },
+      "robber": {
+        "attacks": [
+          "light_1",
+          "light_2",
+          "punch_jab"
+        ],
+        "attackDamage": 11,
+        "attackRange": 1.9,
+        "attackSpeed": 1.15,
+        "attackHitFraction": 0.42,
+        "attackCooldown": 1.4,
+        "walkSpeed": 1.4,
+        "runSpeed": 4.8,
+        "clipSpeeds": {
+          "walk": 0.97,
+          "run": 5.36
+        },
+        "weapons": [
+          "club",
+          "sword"
+        ]
+      },
+      "deserter": {
+        "attacks": [
+          "light_1",
+          "light_2",
+          "heavy_1"
+        ],
+        "attackDamage": 16,
+        "attackRange": 2.2,
+        "attackSpeed": 1.1,
+        "attackHitFraction": 0.45,
+        "attackCooldown": 1.5,
+        "walkSpeed": 1.3,
+        "runSpeed": 4.5,
+        "clipSpeeds": {
+          "walk": 0.97,
+          "run": 5.36
+        },
+        "weapons": [
+          "deserter_sword"
+        ]
+      }
+    },
+    "waves": [
+      {
+        "fromRound": 1,
+        "mix": {
+          "brawler": 1
+        }
+      },
+      {
+        "fromRound": 2,
+        "mix": {
+          "brawler": 0.5,
+          "armed": 0.5
+        }
+      },
+      {
+        "fromRound": 3,
+        "mix": {
+          "brawler": 0.35,
+          "armed": 0.4,
+          "bender": 0.25
+        }
+      },
+      {
+        "fromRound": 6,
+        "mix": {
+          "brawler": 0.25,
+          "armed": 0.45,
+          "bender": 0.3
+        }
+      }
+    ]
+  },
+  "world": {
+    "walk": {
+      "snapToGround": 0.5,
+      "maxSlopeClimbDeg": 40,
+      "minSlopeSlideDeg": 50,
+      "autostepHeight": 0.25,
+      "autostepMinWidth": 0.2
+    },
+    "dayNight": {
+      "dayMinutes": 12,
+      "duskMinutes": 2,
+      "nightMinutes": 8,
+      "dawnMinutes": 2,
+      "startMinute": 11,
+      "sunMaxElevationDeg": 58
+    }
+  },
+  "monsters": {
+    "emberHound": {
+      "health": 120,
+      "speeds": {
+        "walk": 2.2,
+        "run": 6.5,
+        "charge": 10.5
+      },
+      "chargeDistance": 7.5,
+      "chargeCooldown": 2.0,
+      "biteDamage": 18,
+      "weakSpotMultiplier": 2.0,
+      "weakSpotRadius": 0.35,
+      "weakSpotAngleDeg": 60,
+      "packSize": 3,
+      "flankAngleDeg": 65,
+      "stalkDistanceMin": 5.0,
+      "stalkDistanceMax": 7.0,
+      "noticeRange": 16.0,
+      "biteRange": 1.8,
+      "staggerDuration": 0.8,
+      "weakSpotStaggerDuration": 1.5,
+      "attackHitFraction": 0.4,
+      "attackDuration": 0.9,
+      "fireResistance": 0.5,
+      "waterVulnerability": 1.5
+    },
+    "outlaws": {
+      "corpseSeconds": 6,
+      "clearedCorpseSeconds": 12,
+      "fleeCapSeconds": 15,
+      "ambushCooldownSeconds": 45,
+      "robberGangs": {
+        "gangSizeMin": 2,
+        "gangSizeMax": 4,
+        "maxLitFraction": 0.2,
+        "sentrySafeDistance": 25,
+        "minCarryThreshold": 50,
+        "highCarryThreshold": 300,
+        "dayAmbushOdds": 0.15,
+        "nightAmbushOdds": 0.85,
+        "fleeHealthFraction": 0.3,
+        "reachDistance": 20,
+        "ambushCooldownSeconds": 45,
+        "fleeCapSeconds": 15,
+        "corpseSeconds": 6
+      },
+      "deserterBands": {
+        "bandSizeMin": 3,
+        "bandSizeMax": 5,
+        "litFraction": 0.2,
+        "roadReachDistance": 30,
+        "baseHealth": 140,
+        "ambushCooldownSeconds": 45,
+        "fleeCapSeconds": 15,
+        "corpseSeconds": 6,
+        "campLocation": {
+          "x": 200,
+          "z": 5
+        },
+        "weapons": [
+          "sword",
+          "club"
+        ]
+      }
+    }
+  },
+  "economy": {
+    "totalSupply": 10000000,
+    "startingPurse": 100,
+    "treasuryBaseline": 7000000,
+    "initialBalances": {
+      "treasury": 7000000,
+      "merchants": 300000,
+      "masters": 250000,
+      "rivalGuild": 500000
+    },
+    "merchant": {
+      "brokeThreshold": 1000,
+      "closureDays": 3,
+      "bailoutGrant": 100000,
+      "outsiderBuySurcharge": 0.2,
+      "outsiderSellDiscount": 0.1,
+      "defaultSellMargin": 0.8,
+      "maxPriceMultiplier": 3.9,
+      "minPrice": 1,
+      "basePrices": {
+        "shard": 10,
+        "potion": 20,
+        "item": 150
+      },
+      "demand": {
+        "windowHours": 24,
+        "maxDemandFactor": 0.3
+      },
+      "colorBalance": {
+        "windowHours": 48,
+        "thresholdRatio": 0.4,
+        "discountRate": 0.2,
+        "counterPremiumRate": 0.2
+      }
+    },
+    "taxes": {
+      "dimTradeTaxRate": 0.05,
+      "litToLitTaxRate": 0.2,
+      "merchantSalesTaxRate": 0.05
+    },
+    "crime": {
+      "redFlagDurationMs": 1800000,
+      "flagsToBounty": 3,
+      "jailSeizureRate": 0.4,
+      "jailBaseFine": 50,
+      "baseRobberyFlag": true,
+      "sentryFinePerFlag": 25,
+      "sentrySightMetres": 10
+    },
+    "death": {
+      "ownerlessMinutes": 5,
+      "killerMinutes": 5,
+      "outlawHoldMinutes": 10
+    },
+    "drops": {
+      "ownerSeconds": 60,
+      "expireMinutes": 15,
+      "claimRadius": 1.5,
+      "monsterNationDropChance": 0.4,
+      "monsterChromaraDropChance": 0.3
+    },
+    "armour": {
+      "defaultOutfit": "rags",
+      "pieces": {
+        "armour_shaper_ignis": {
+          "name": "IGNIS Shaper armour",
+          "outfit": "shaper_ignis",
+          "armour": 40,
+          "nation": "IGNIS",
+          "set": "shaper",
+          "dropChance": 0.04
+        },
+        "armour_shaper_aques": {
+          "name": "AQUES Shaper armour",
+          "outfit": "shaper_aques",
+          "armour": 40,
+          "nation": "AQUES",
+          "set": "shaper",
+          "dropChance": 0.04
+        },
+        "armour_shaper_aura": {
+          "name": "AURA Shaper armour",
+          "outfit": "shaper_aura",
+          "armour": 40,
+          "nation": "AURA",
+          "set": "shaper",
+          "dropChance": 0.04
+        }
+      }
+    },
+    "merchants": {
+      "sindr": [
+        {
+          "id": "sindr_shards",
+          "name": "Sindr Shards and Materials",
+          "nation": "IGNIS",
+          "personality": "A keen-eyed trader with charcoal-stained fingers who knows the true weight of every rough shard.",
+          "startingPurse": 20000,
+          "inventory": {
+            "shard": {
+              "stock": 100,
+              "maxStock": 200,
+              "basePrice": 10
+            },
+            "material": {
+              "stock": 50,
+              "maxStock": 100,
+              "basePrice": 15
+            }
+          }
+        },
+        {
+          "id": "sindr_supplies",
+          "name": "Sindr Potions and Supplies",
+          "nation": "IGNIS",
+          "personality": "A calm apothecary measuring every tincture by the drop, wary of waste and sudden shortages.",
+          "startingPurse": 20000,
+          "inventory": {
+            "potion": {
+              "stock": 50,
+              "maxStock": 100,
+              "basePrice": 20
+            },
+            "supplies": {
+              "stock": 50,
+              "maxStock": 100,
+              "basePrice": 25
+            }
+          }
+        },
+        {
+          "id": "sindr_arms",
+          "name": "Sindr Arms and Armour",
+          "nation": "IGNIS",
+          "personality": "A weathered veteran smith who judges folk by the balance of their blade and the firmness of their purse.",
+          "startingPurse": 20000,
+          "inventory": {
+            "item": {
+              "stock": 25,
+              "maxStock": 50,
+              "basePrice": 150
+            },
+            "armour_shaper_ignis": {
+              "stock": 25,
+              "maxStock": 50,
+              "basePrice": 60
+            }
+          }
+        },
+        {
+          "id": "sindr_whetstone",
+          "name": "Whetstone Counter",
+          "nation": "IGNIS",
+          "personality": "A blade-honer who sells sound gear and lets the steel talk.",
+          "startingPurse": 8000,
+          "inventory": {
+            "item": {
+              "stock": 10,
+              "maxStock": 20,
+              "basePrice": 150
+            }
+          }
+        },
+        {
+          "id": "sindr_loom",
+          "name": "Loom Stall on the Rise",
+          "nation": "IGNIS",
+          "personality": "A patient loom-keeper selling cloth and thread by the exact measure.",
+          "startingPurse": 8000,
+          "inventory": {
+            "material": {
+              "stock": 30,
+              "maxStock": 60,
+              "basePrice": 15
+            }
+          }
+        },
+        {
+          "id": "sindr_packs",
+          "name": "Packs and Baskets",
+          "nation": "IGNIS",
+          "personality": "A basket-maker selling packs and road supplies to anyone heading out.",
+          "startingPurse": 8000,
+          "inventory": {
+            "supplies": {
+              "stock": 25,
+              "maxStock": 50,
+              "basePrice": 25
+            }
+          }
+        },
+        {
+          "id": "sindr_potter",
+          "name": "Potter's Flasks",
+          "nation": "IGNIS",
+          "personality": "A potter who fills her own flasks with tonics and prices a good glaze high.",
+          "startingPurse": 8000,
+          "inventory": {
+            "potion": {
+              "stock": 25,
+              "maxStock": 50,
+              "basePrice": 20
+            }
+          }
+        },
+        {
+          "id": "sindr_crimson",
+          "name": "Red-Cloak Rarities",
+          "nation": "IGNIS",
+          "personality": "A Lit veteran selling rare Crimson shards at a veteran's price.",
+          "startingPurse": 8000,
+          "inventory": {
+            "shard": {
+              "stock": 40,
+              "maxStock": 80,
+              "basePrice": 10
+            }
+          }
+        },
+        {
+          "id": "sindr_anvil",
+          "name": "Hearth-Shaper's Anvil",
+          "nation": "IGNIS",
+          "personality": "A Lit master smith selling commissioned blades and Shaper armour.",
+          "startingPurse": 8000,
+          "inventory": {
+            "item": {
+              "stock": 10,
+              "maxStock": 20,
+              "basePrice": 150
+            },
+            "armour_shaper_ignis": {
+              "stock": 10,
+              "maxStock": 20,
+              "basePrice": 60
+            }
+          }
+        },
+        {
+          "id": "sindr_coal",
+          "name": "Coal-Biter's Shop",
+          "nation": "IGNIS",
+          "personality": "A coal-dusted smith selling worked materials and plain gear by the east gate.",
+          "startingPurse": 8000,
+          "inventory": {
+            "material": {
+              "stock": 30,
+              "maxStock": 60,
+              "basePrice": 15
+            },
+            "item": {
+              "stock": 8,
+              "maxStock": 16,
+              "basePrice": 150
+            }
+          }
+        },
+        {
+          "id": "sindr_scales",
+          "name": "Salt-Scale Counter",
+          "nation": "IGNIS",
+          "personality": "A shard-weigher on the terrace with a brass scale she swears is honest.",
+          "startingPurse": 8000,
+          "inventory": {
+            "shard": {
+              "stock": 40,
+              "maxStock": 80,
+              "basePrice": 10
+            },
+            "material": {
+              "stock": 20,
+              "maxStock": 40,
+              "basePrice": 15
+            }
+          }
+        },
+        {
+          "id": "sindr_cork",
+          "name": "Cork-Tooth Tonics",
+          "nation": "IGNIS",
+          "personality": "A loud tonic-seller on the terrace, generous with talk and careless with change.",
+          "startingPurse": 8000,
+          "inventory": {
+            "potion": {
+              "stock": 25,
+              "maxStock": 50,
+              "basePrice": 20
+            },
+            "supplies": {
+              "stock": 15,
+              "maxStock": 30,
+              "basePrice": 25
+            }
+          }
+        },
+        {
+          "id": "sindr_tally",
+          "name": "Tallyman's Salvage",
+          "nation": "IGNIS",
+          "personality": "A slow-counting buyer of road salvage by the west gate who pays fairly for materials and gear.",
+          "startingPurse": 8000,
+          "inventory": {
+            "material": {
+              "stock": 20,
+              "maxStock": 60,
+              "basePrice": 15
+            },
+            "item": {
+              "stock": 5,
+              "maxStock": 20,
+              "basePrice": 150
+            }
+          }
+        },
+        {
+          "id": "sindr_wick",
+          "name": "Wick and Road Supplies",
+          "nation": "IGNIS",
+          "personality": "A neat supplier to the guild houses: wicks, packs and tonics.",
+          "startingPurse": 8000,
+          "inventory": {
+            "supplies": {
+              "stock": 20,
+              "maxStock": 40,
+              "basePrice": 25
+            },
+            "potion": {
+              "stock": 15,
+              "maxStock": 30,
+              "basePrice": 20
+            }
+          }
+        },
+        {
+          "id": "sindr_bright",
+          "name": "Brightcoin Exchange",
+          "nation": "IGNIS",
+          "personality": "A Lit guild trader dealing in rare shards and fine armour.",
+          "startingPurse": 8000,
+          "inventory": {
+            "shard": {
+              "stock": 30,
+              "maxStock": 60,
+              "basePrice": 10
+            },
+            "armour_shaper_ignis": {
+              "stock": 8,
+              "maxStock": 16,
+              "basePrice": 60
+            },
+            "armour_shaper_aques": {
+              "stock": 4,
+              "maxStock": 8,
+              "basePrice": 90
+            },
+            "armour_shaper_aura": {
+              "stock": 4,
+              "maxStock": 8,
+              "basePrice": 90
+            }
+          }
+        }
+      ]
+    },
+    "agents": {
+      "tickGameMinutes": 30,
+      "dayStartHour": 6,
+      "nightStartHour": 20,
+      "minOpenHour": 6,
+      "maxCloseHour": 22,
+      "restockStockRatio": 0.3,
+      "tributeStockRatio": 0.9,
+      "tributePriceRatio": 0.25,
+      "tributeScheduleIntervalHours": 24,
+      "tributeScheduledShare": 0.1,
+      "tributeMinStockReserve": 5,
+      "events": {
+        "nearStallMetres": 15,
+        "floodNet": 10,
+        "brokeWarnRatio": 1.5,
+        "priceSwing": 0.15
+      },
+      "talk": {
+        "linesPerPlayerMinute": 5,
+        "linesPerAgentMinute": 12
+      },
+      "router": {
+        "order": [
+          "nvidia",
+          "cloudflare",
+          "gemini",
+          "groq",
+          "openrouter"
+        ],
+        "judgeOrder": [
+          "nearai",
+          "nvidia",
+          "groq"
+        ],
+        "cooldowns": {
+          "normalMs": 300000,
+          "stretchedMs": 600000,
+          "batchFlushNormalMs": 180000,
+          "batchFlushStretchedMs": 360000
+        },
+        "providers": {
+          "nvidia": {
+            "name": "NVIDIA NIM",
+            "baseUrl": "https://integrate.api.nvidia.com/v1",
+            "models": {
+              "plan": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+              "event": "nvidia/nemotron-3.5-bolt-e4b",
+              "conversation": "nvidia/nemotron-3.5-bolt-e4b",
+              "judge": "nvidia/nemotron-3-ultra-550b-a55b"
+            },
+            "rpm": 40,
+            "rpd": 1000,
+            "timeoutMs": 60000,
+            "talkTimeoutMs": 4000,
+            "judgeTimeoutMs": 60000,
+            "extraBody": {
+              "chat_template_kwargs": {
+                "enable_thinking": false
+              }
+            }
+          },
+          "cloudflare": {
+            "name": "Cloudflare Workers AI",
+            "baseUrl": "https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/v1",
+            "models": {
+              "plan": "@cf/qwen/qwen3-30b-a3b-fp8",
+              "event": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+              "conversation": "@cf/qwen/qwen3-30b-a3b-fp8"
+            },
+            "rpm": 30,
+            "rpd": 520,
+            "timeoutMs": 25000,
+            "talkTimeoutMs": 4000
+          },
+          "gemini": {
+            "name": "Google Gemini",
+            "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+            "models": {
+              "plan": "gemini-flash-lite-latest",
+              "event": "gemini-flash-lite-latest",
+              "conversation": "gemini-flash-lite-latest"
+            },
+            "rpm": 15,
+            "rpd": 500,
+            "timeoutMs": 25000,
+            "talkTimeoutMs": 4000
+          },
+          "groq": {
+            "name": "Groq",
+            "baseUrl": "https://api.groq.com/openai/v1",
+            "models": {
+              "plan": "openai/gpt-oss-20b",
+              "event": "openai/gpt-oss-20b",
+              "conversation": "openai/gpt-oss-20b",
+              "judge": "openai/gpt-oss-120b"
+            },
+            "rpm": 30,
+            "rpd": 1000,
+            "timeoutMs": 25000,
+            "talkTimeoutMs": 4000,
+            "judgeTimeoutMs": 60000
+          },
+          "openrouter": {
+            "name": "OpenRouter",
+            "baseUrl": "https://openrouter.ai/api/v1",
+            "models": {
+              "plan": "nvidia/nemotron-3.5-lightning:free",
+              "event": "nvidia/nemotron-3.5-lightning:free",
+              "conversation": "nvidia/nemotron-3.5-lightning:free"
+            },
+            "rpm": 20,
+            "rpd": 50,
+            "timeoutMs": 25000,
+            "talkTimeoutMs": 4000
+          },
+          "nearai": {
+            "name": "NEAR AI Cloud (Daily Judge)",
+            "baseUrl": "https://cloud-api.near.ai/v1",
+            "models": {
+              "judge": "google/gemini-2.5-flash-lite"
+            },
+            "rpm": 10,
+            "rpd": 50,
+            "timeoutMs": 25000,
+            "talkTimeoutMs": 4000,
+            "judgeTimeoutMs": 60000
+          }
+        }
+      }
+    },
+    "shops": {
+      "salePrice": 2000,
+      "saleDays": 3,
+      "maxPerPlayer": 1,
+      "upkeepPerDay": 10,
+      "minPriceMultiplier": 0.6,
+      "maxPriceMultiplier": 2.5,
+      "unpaidUpkeepDaysToForfeit": 7
+    },
+    "caravans": {
+      "intervalHours": 12,
+      "routes": [
+        {
+          "id": "route_ignis_chromara",
+          "name": "Ignis to Chromara High Road",
+          "fromMerchant": "merchant_ignis",
+          "toMerchant": "merchant_chromara",
+          "fromNation": "IGNIS",
+          "toNation": "CHROMARA",
+          "itemType": "shard",
+          "cargoQuantity": 5
+        },
+        {
+          "id": "route_ignis_aques",
+          "name": "Ignis to Aques Waterway",
+          "fromMerchant": "merchant_ignis",
+          "toMerchant": "merchant_aques",
+          "fromNation": "IGNIS",
+          "toNation": "AQUES",
+          "itemType": "item",
+          "cargoQuantity": 2
+        },
+        {
+          "id": "route_aques_terra",
+          "name": "Aques to Terra Canyon Route",
+          "fromMerchant": "merchant_aques",
+          "toMerchant": "merchant_terra",
+          "fromNation": "AQUES",
+          "toNation": "TERRA",
+          "itemType": "potion",
+          "cargoQuantity": 5
+        },
+        {
+          "id": "route_terra_aura",
+          "name": "Terra to Aura High Span",
+          "fromMerchant": "merchant_terra",
+          "toMerchant": "merchant_aura",
+          "fromNation": "TERRA",
+          "toNation": "AURA",
+          "itemType": "shard",
+          "cargoQuantity": 5
+        },
+        {
+          "id": "route_aura_ignis",
+          "name": "Aura to Ignis Caldera Trail",
+          "fromMerchant": "merchant_aura",
+          "toMerchant": "merchant_ignis",
+          "fromNation": "AURA",
+          "toNation": "IGNIS",
+          "itemType": "shard",
+          "cargoQuantity": 5
+        }
+      ]
+    },
+    "masters": {
+      "baseTrainingFee": 50,
+      "weeklyGrowthRate": 0.1,
+      "minFee": 20,
+      "maxFee": 500
+    },
+    "rivalClan": {
+      "tradeIntervalHours": 6,
+      "maxTradeSpend": 300,
+      "preferredItems": [
+        "shard",
+        "potion",
+        "material"
+      ]
+    },
+    "director": {
+      "restHoursBetweenStorms": 24,
+      "lookbackDays": 3,
+      "dominationThreshold": 0.35,
+      "minActivePlayers": 2,
+      "firestormDurationHours": 24,
+      "firestormPriceMultiplier": 1.25
+    },
+    "travel": {
+      "coinAllowance": 25
+    }
+  },
+  "raids": {
+    "placeholder": true,
+    "note": "Item kinds, keys and materials are placeholders until the crafting lore settles. Code reads them from here; never hard-code them.",
+    "party": {
+      "maxSize": 5,
+      "inviteSeconds": 120,
+      "lootRules": [
+        "equal",
+        "need",
+        "leader"
+      ]
+    },
+    "itemKinds": {
+      "old_iron": {
+        "name": "Old Iron",
+        "kind": "material",
+        "basePrice": 12,
+        "rarity": "common"
+      },
+      "ember_glass": {
+        "name": "Ember Glass",
+        "kind": "material",
+        "basePrice": 40,
+        "rarity": "rare"
+      },
+      "waystone_dust": {
+        "name": "Waystone Dust",
+        "kind": "material",
+        "basePrice": 90,
+        "rarity": "rare",
+        "use": "fast travel"
+      },
+      "warden_core": {
+        "name": "Warden's Core",
+        "kind": "material",
+        "basePrice": 140,
+        "rarity": "rare"
+      },
+      "ignis_shard": {
+        "name": "IGNIS Shard",
+        "kind": "shard",
+        "basePrice": 10,
+        "rarity": "common"
+      },
+      "aura_shard": {
+        "name": "AURA Shard",
+        "kind": "shard",
+        "basePrice": 14,
+        "rarity": "uncommon"
+      },
+      "ruin_blade": {
+        "name": "Pre-Edict Blade",
+        "kind": "gear",
+        "basePrice": 150,
+        "rarity": "rare",
+        "stats": {
+          "damage": 1.12,
+          "wearRate": 0.8
+        }
+      },
+      "carved_bracer": {
+        "name": "Carved Bracer",
+        "kind": "gear",
+        "basePrice": 95,
+        "rarity": "uncommon",
+        "stats": {
+          "block": 1.1,
+          "wearRate": 1.0
+        }
+      }
+    },
+    "keys": {
+      "undervault_key": {
+        "name": "Undervault Key",
+        "dungeon": "sindr_undervault",
+        "basePrice": 45,
+        "maxStock": 12,
+        "startStock": 8,
+        "craftCost": 28,
+        "craftedBy": "dim"
+      }
+    },
+    "hall": {
+      "startingPurse": 5000,
+      "hireCut": 0.15,
+      "keyPriceSlope": 1.0,
+      "keyDemandWindowHours": 24,
+      "keyDemandStep": 0.06,
+      "keyDemandMax": 0.6,
+      "keyPriceMin": 0.7,
+      "keyPriceMax": 3.0,
+      "restockBelow": 0.4,
+      "complaintWindowDays": 14,
+      "barAfterUpheld": 3,
+      "barDays": 7,
+      "jobRewardMax": 400,
+      "maxOpenJobs": 4,
+      "rosterSize": 6,
+      "recruitPurse": 40
+    },
+    "fighters": {
+      "wageBase": 12,
+      "wagePerSkill": 4,
+      "wageCurve": 1.3,
+      "skillMin": 1,
+      "skillMax": 10,
+      "healthBase": 80,
+      "healthPerSkill": 12,
+      "damageBase": 9,
+      "damagePerSkill": 1.6,
+      "fleeBelow": 0.35,
+      "fleeChancePerCheck": 0.55,
+      "fleeCheckSeconds": 2,
+      "trainingCostPerSkill": 30,
+      "refuseBelowScore": -30,
+      "dangerTolerance": 2.0,
+      "roster": [
+        {
+          "id": "f_kesh",
+          "name": "Kesh Varrow",
+          "element": "IGNIS",
+          "skill": 2,
+          "courage": 0.75,
+          "purse": 30
+        },
+        {
+          "id": "f_odra",
+          "name": "Odra Mael",
+          "element": "TERRA",
+          "skill": 3,
+          "courage": 0.85,
+          "purse": 45
+        },
+        {
+          "id": "f_tamsin",
+          "name": "Tamsin Reed",
+          "element": "AQUES",
+          "skill": 2,
+          "courage": 0.25,
+          "purse": 20
+        },
+        {
+          "id": "f_brannoc",
+          "name": "Brannoc Hale",
+          "element": "IGNIS",
+          "skill": 5,
+          "courage": 0.7,
+          "purse": 120
+        },
+        {
+          "id": "f_issa",
+          "name": "Issa Corve",
+          "element": "AURA",
+          "skill": 4,
+          "courage": 0.55,
+          "purse": 80
+        },
+        {
+          "id": "f_dain",
+          "name": "Dain Ashby",
+          "element": "IGNIS",
+          "skill": 7,
+          "courage": 0.9,
+          "purse": 260
+        }
+      ],
+      "recruitNames": [
+        "Maro Teld",
+        "Senna Pike",
+        "Hollin Grey",
+        "Veya Strand",
+        "Corrin Black",
+        "Ysolde Fen",
+        "Abel Rook",
+        "Nim Carrow"
+      ],
+      "recruitElements": [
+        "IGNIS",
+        "IGNIS",
+        "TERRA",
+        "AQUES",
+        "AURA"
+      ]
+    },
+    "dungeons": {
+      "sindr_undervault": {
+        "name": "The Undervault of Sindr",
+        "nation": "IGNIS",
+        "minPlayers": 1,
+        "maxPlayers": 5,
+        "roomsPerRun": 3,
+        "entry": "vault_gate",
+        "minClearSeconds": 8,
+        "danger": 3,
+        "rooms": {
+          "vault_gate": {
+            "name": "The Vault Gate",
+            "kind": "entry",
+            "enemies": []
+          },
+          "collapsed_hall": {
+            "name": "The Collapsed Hall",
+            "kind": "fight",
+            "enemies": [
+              {
+                "kind": "husk",
+                "count": 3,
+                "health": 70
+              }
+            ],
+            "carving": "c_four"
+          },
+          "name_gallery": {
+            "name": "The Gallery of Names",
+            "kind": "fight",
+            "enemies": [
+              {
+                "kind": "husk",
+                "count": 2,
+                "health": 70
+              },
+              {
+                "kind": "husk",
+                "count": 1,
+                "health": 110
+              }
+            ],
+            "carving": "c_sleeps"
+          },
+          "cinder_well": {
+            "name": "The Cinder Well",
+            "kind": "fight",
+            "enemies": [
+              {
+                "kind": "husk",
+                "count": 4,
+                "health": 55
+              }
+            ],
+            "carving": "c_east"
+          },
+          "slag_crypt": {
+            "name": "The Slag Crypt",
+            "kind": "fight",
+            "enemies": [
+              {
+                "kind": "armed",
+                "count": 2,
+                "health": 90
+              },
+              {
+                "kind": "brawler",
+                "count": 1,
+                "health": 100
+              }
+            ],
+            "carving": "c_made"
+          },
+          "silent_forge": {
+            "name": "The Silent Forge",
+            "kind": "fight",
+            "enemies": [
+              {
+                "kind": "husk",
+                "count": 3,
+                "health": 80
+              }
+            ],
+            "carving": "c_burned"
+          },
+          "warden_chamber": {
+            "name": "The Warden's Chamber",
+            "kind": "boss",
+            "enemies": [
+              {
+                "kind": "husk",
+                "count": 1,
+                "health": 900,
+                "boss": "ashen_warden"
+              },
+              {
+                "kind": "husk",
+                "count": 2,
+                "health": 50
+              }
+            ],
+            "carving": "c_door"
+          }
+        },
+        "boss": {
+          "id": "ashen_warden",
+          "name": "The Ashen Warden",
+          "scale": 2.3,
+          "damage": 30,
+          "speed": 0.8
+        },
+        "loot": {
+          "fight": [
+            {
+              "item": "old_iron",
+              "chance": 0.9,
+              "min": 1,
+              "max": 3
+            },
+            {
+              "item": "ignis_shard",
+              "chance": 0.8,
+              "min": 1,
+              "max": 3
+            },
+            {
+              "item": "ember_glass",
+              "chance": 0.35,
+              "min": 1,
+              "max": 1
+            },
+            {
+              "item": "carved_bracer",
+              "chance": 0.12,
+              "min": 1,
+              "max": 1
+            }
+          ],
+          "boss": [
+            {
+              "item": "warden_core",
+              "chance": 1.0,
+              "min": 1,
+              "max": 1
+            },
+            {
+              "item": "waystone_dust",
+              "chance": 0.8,
+              "min": 1,
+              "max": 2
+            },
+            {
+              "item": "ember_glass",
+              "chance": 0.7,
+              "min": 1,
+              "max": 2
+            },
+            {
+              "item": "aura_shard",
+              "chance": 0.5,
+              "min": 1,
+              "max": 2
+            },
+            {
+              "item": "ruin_blade",
+              "chance": 0.3,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "carvings": {
+          "c_four": "There was never one Allborn. There were four, one for each name, and they ended one another in this hall.",
+          "c_sleeps": "The Allborn sleeps under the fourth mountain and wakes when all four names are spoken in one breath.",
+          "c_east": "The Allborn walked east out of this city carrying every name, and opened a door no one else could see.",
+          "c_made": "The Allborn was not born. The Allborn is made, by whoever carries all four names at once.",
+          "c_burned": "Here the last who knew the Allborn's face were silenced. Their names went into the fire with them.",
+          "c_door": "Whoever stands here has come as far as the Allborn came. The way out is through the one who waits."
+        }
+      }
+    },
+    "loss": {
+      "carriedShare": 0.25,
+      "gearWear": 0.3,
+      "lostCoinTo": "treasury"
+    },
+    "salvage": {
+      "id": "salvage_sindr",
+      "name": "Ruth Callow, salvage buyer",
+      "startingPurse": 8000,
+      "baseDiscount": 0.3,
+      "minDiscount": 0.15,
+      "maxDiscount": 0.5,
+      "underBestMerchant": 0.1,
+      "holdPenalty": 0.3,
+      "maxHold": {
+        "material": 60,
+        "shard": 120,
+        "gear": 12
+      },
+      "shipOnwardAbove": 0.7
+    }
+  },
+  "social": {
+    "placeholder": true,
+    "guild": {
+      "maxMembers": 30,
+      "foundCost": 5000,
+      "nameMin": 3,
+      "nameMax": 24,
+      "tagMin": 2,
+      "tagMax": 4,
+      "landPerMember": 1,
+      "landCap": 12
+    },
+    "clan": {
+      "maxMembers": 50,
+      "upgradeCost": 15000,
+      "minMembersToUpgrade": 10,
+      "landPerMember": 1,
+      "landCap": 30
+    },
+    "ranks": [
+      "leader",
+      "officer",
+      "member",
+      "recruit"
+    ],
+    "vaultDefaults": {
+      "leader": {
+        "chromaPerDay": -1,
+        "items": true
+      },
+      "officer": {
+        "chromaPerDay": 500,
+        "items": true
+      },
+      "member": {
+        "chromaPerDay": 50,
+        "items": false
+      },
+      "recruit": {
+        "chromaPerDay": 0,
+        "items": false
+      }
+    },
+    "war": {
+      "acceptSeconds": 86400,
+      "redeclareCooldownSeconds": 86400,
+      "minDurationSeconds": 3600
+    },
+    "duel": {
+      "acceptSeconds": 60,
+      "fleeRadius": 30,
+      "disconnectForfeitSeconds": 20,
+      "maxStake": 100000,
+      "timeLimitSeconds": 300
+    },
+    "bannedNameWords": []
+  },
+  "story": {
+    "arrivalDrop": 14
+  },
+  "speech": {
+    "traffic": {
+      "maxAmbient": 2,
+      "maxAlerts": 2,
+      "ambientGapSeconds": 3
+    },
+    "hearRadius": 25,
+    "talk": {
+      "reach": 3.5,
+      "besideReach": 1.2,
+      "minFacingDot": 0.35,
+      "leaveDistance": 5.5,
+      "noTalkNearFoeMetres": 12
+    },
+    "stall": { "priceMoved": 0.1, "keeperReach": 3 }
+  }
+}
