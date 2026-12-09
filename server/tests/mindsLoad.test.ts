@@ -140,7 +140,7 @@ test('Load: 50 players, 300 keepers, an hour of event storm: no provider overspe
 
   // Calls per provider per minute, from the providers' side.
   const minutes = Array.from({ length: SECONDS / 60 }, (_, m) => m);
-  const providers = Object.keys(rpm).filter((k) => k !== 'nearai');
+  const providers = Object.keys(rpm);
   const table = minutes.map((m) => Object.fromEntries(providers.map((p) => [p, fake.calls.filter((c) => c.provider === p && Math.floor((c.at - T0) / 60_000) === m).length])));
   const totals = Object.fromEntries(providers.map((p) => [p, fake.calls.filter((c) => c.provider === p).length]));
   const byIntent = fake.calls.reduce<Record<string, number>>((a, c) => ((a[c.intent] = (a[c.intent] ?? 0) + 1), a), {});

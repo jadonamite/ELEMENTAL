@@ -8,7 +8,6 @@ const KEY_ENV: Record<ProviderKey, string> = {
   gemini: 'GEMINI_API_KEY',
   groq: 'GROQ_API_KEY',
   openrouter: 'OPENROUTER_API_KEY',
-  nearai: 'NEAR_AI_API_KEY',
 };
 
 interface RouterBalance {
@@ -20,14 +19,14 @@ interface RouterBalance {
 
 const routerBalance = (): RouterBalance => (AGENT_ROUTER_CONFIG ?? {}) as RouterBalance;
 
-/** Free providers in the order the router tries them; NEAR AI is never in it (it judges only). */
+/** Free providers in the order the router tries them. */
 export function getProviderOrder(): ProviderKey[] {
-  return (routerBalance().order ?? ['nvidia', 'cloudflare', 'gemini', 'groq', 'openrouter']).filter((k) => k !== 'nearai');
+  return (routerBalance().order ?? ['nvidia', 'cloudflare', 'gemini', 'groq', 'openrouter']);
 }
 
-/** Who judges, in order: NEAR AI, then the strongest free models while NEAR AI cannot answer. */
+/** Who judges, in order: the strongest free models, each with its own judge model. */
 export function getJudgeOrder(): ProviderKey[] {
-  return routerBalance().judgeOrder ?? ['nearai'];
+  return routerBalance().judgeOrder ?? ['nvidia', 'groq'];
 }
 
 export function getRouterCooldowns(): Required<NonNullable<RouterBalance['cooldowns']>> {
@@ -40,16 +39,14 @@ export function getRouterCooldowns(): Required<NonNullable<RouterBalance['cooldo
   };
 }
 
-/** Providers from balance.json, with URLs filled from the environment (Cloudflare's account, NEAR AI's base). */
+/** Providers from balance.json, with URLs filled from the environment (Cloudflare's account). */
 export function getProviderConfigs(): Partial<Record<ProviderKey, ProviderConfig>> {
   const out: Partial<Record<ProviderKey, ProviderConfig>> = {};
   for (const [key, raw] of Object.entries(routerBalance().providers ?? {}) as Array<[ProviderKey, Omit<ProviderConfig, 'key' | 'apiKeyEnv'>]>) {
     if (!KEY_ENV[key]) continue;
     let baseUrl = raw.baseUrl;
     if (key === 'cloudflare') baseUrl = baseUrl.replace('{accountId}', process.env.CLOUDFLARE_ACCOUNT_ID ?? '');
-    if (key === 'nearai' && process.env.NEAR_AI_BASE_URL) baseUrl = process.env.NEAR_AI_BASE_URL;
     const models = { ...raw.models };
-    if (key === 'nearai' && process.env.NEAR_AI_MODEL) models.judge = process.env.NEAR_AI_MODEL;
     out[key] = { ...raw, key, baseUrl, models, apiKeyEnv: KEY_ENV[key] };
   }
   return out;

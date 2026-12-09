@@ -3,8 +3,7 @@ export type ProviderKey =
   | 'cloudflare'
   | 'gemini'
   | 'groq'
-  | 'openrouter'
-  | 'nearai';
+  | 'openrouter';
 
 /** What a call is for: phase plans, an event flush, a face-to-face line, the evening chronicle, the daily judge. */
 export type CallIntent = 'plan' | 'event' | 'conversation' | 'chronicle' | 'judge';

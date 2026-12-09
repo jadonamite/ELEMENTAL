@@ -3,7 +3,6 @@ import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { setupApi } from './api.js';
 import { setTokenVerifier } from './auth.js';
-import { startChainSettlement } from './chain/index.js';
 import { startEconomyLoop } from './economy/index.js';
 import { recordWin } from './economy/climbService.js';
 import { onKill } from './net/kill-hook.js';
@@ -55,7 +54,6 @@ const { server, transport } = buildServer();
 const host = process.env.HOST || '127.0.0.1';
 await server.listen(port, host);
 startEconomyLoop();
-startChainSettlement();
 console.log(`ELEMENTS server listening on http://${host}:${port}`);
 
 export { server, transport, port };

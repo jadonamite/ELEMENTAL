@@ -5,10 +5,6 @@ delete process.env.CLOUDFLARE_ACCOUNT_ID;
 delete process.env.OPENROUTER_API_KEY;
 delete process.env.OPENAI_API_KEY;
 delete process.env.ANTHROPIC_API_KEY;
-delete process.env.NEAR_AI_API_KEY;
-delete process.env.NEAR_ENV;
-delete process.env.NEAR_ACCOUNT_ID;
-delete process.env.NEAR_PRIVATE_KEY;
 
 import assert from 'node:assert/strict';
 import test from 'node:test';

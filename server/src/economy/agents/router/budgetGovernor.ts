@@ -2,7 +2,7 @@ import type { GovernorPressureLevel, ProviderConfig, ProviderKey } from './types
 
 export interface GovernorOptions {
   providers: Partial<Record<ProviderKey, ProviderConfig>>;
-  /** The free providers whose budget the pressure is read from; defaults to every provider but NEAR AI. */
+  /** The free providers whose budget the pressure is read from; defaults to every provider. */
   pool?: ProviderKey[];
   normalCooldownMs?: number;
   stretchedCooldownMs?: number;
@@ -31,7 +31,7 @@ export class BudgetGovernor {
 
   constructor(options: GovernorOptions) {
     this.providers = options.providers;
-    this.pool = options.pool ?? (Object.keys(options.providers) as ProviderKey[]).filter((k) => k !== 'nearai');
+    this.pool = options.pool ?? (Object.keys(options.providers) as ProviderKey[]);
     this.normalCooldownMs = options.normalCooldownMs ?? 15000;
     this.stretchedCooldownMs = options.stretchedCooldownMs ?? 30000;
     this.batchFlushNormalMs = options.batchFlushNormalMs ?? 5000;

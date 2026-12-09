@@ -9,7 +9,6 @@ import { grantPlayerStartingPurse } from '../economy/ledgerService.js';
 import { RaidRoom } from './RaidRoom.js';
 import { setupRaidApi } from './api.js';
 import { RaidService } from './service.js';
-import { NearAiHallDecider } from './deciders.js';
 
 /**
  * The raid lane's own server for trying raids before they are wired into the main one.
@@ -26,7 +25,7 @@ if (devAuth) {
     return { userId: t.slice(4).toLowerCase() };
   });
 }
-const raids = new RaidService(db, { hallDecider: new NearAiHallDecider() });
+const raids = new RaidService(db);
 const transport = new WebSocketTransport();
 const app = transport.getExpressApp();
 setupApi(app);

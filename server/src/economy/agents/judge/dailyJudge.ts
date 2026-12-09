@@ -170,14 +170,12 @@ export async function runEveningChronicle(options: { router: ModelRouter; db?: D
   return { report, source: chronicle && result ? `${result.provider}:${result.model}` : 'written' };
 }
 
-let nearAiOffLogged = false;
 let judgeOffLogged = false;
 
 /**
  * The judge, four times a game day (at each phase): scores each keeper and leaves a directive for the next plans.
- * It runs on NEAR AI, and while NEAR AI has no key or has refused the account, on the strongest free models
- * (judgeOrder in balance.json); that is said once in the log. With no judge at all it stays off: one log line,
- * no calls, the last directives stand.
+ * It runs on the strongest free models (judgeOrder in balance.json). With no judge at all it stays off: one log
+ * line, no calls, the last directives stand.
  */
 export async function runDailyJudge(options: { router: ModelRouter; db?: DatabaseSync; now?: number; log?: (line: string) => void }): Promise<DailyJudgeReport | null> {
   const now = options.now ?? Date.now();
@@ -187,7 +185,7 @@ export async function runDailyJudge(options: { router: ModelRouter; db?: Databas
 
   if (!router.judgeAvailable()) {
     if (!judgeOffLogged) {
-      log(`judge off: no judge provider can answer (NEAR AI: ${router.offReason('nearai') ?? 'no NEAR_AI_API_KEY'})`);
+      log('judge off: no judge provider can answer');
       judgeOffLogged = true;
     }
     return null;
@@ -221,10 +219,6 @@ export async function runDailyJudge(options: { router: ModelRouter; db?: Databas
     responseFormat: { type: 'json_object' },
   });
 
-  if (!router.nearAiAvailable() && !nearAiOffLogged) {
-    log(`NEAR AI off (${router.offReason('nearai') ?? 'no NEAR_AI_API_KEY'}); judging on the free models until it is funded`);
-    nearAiOffLogged = true;
-  }
   const parsed = parseModelJson<{ agentGuidance?: Record<string, Partial<AgentGuidance>> }>(result?.content)?.agentGuidance;
   if (!parsed) return null;
   const agentGuidance: Record<string, AgentGuidance> = {};
@@ -247,5 +241,4 @@ export async function runDailyJudge(options: { router: ModelRouter; db?: Databas
 /** Lets the judge log its "off" lines again (tests). */
 export function resetJudgeLog(): void {
   judgeOffLogged = false;
-  nearAiOffLogged = false;
 }

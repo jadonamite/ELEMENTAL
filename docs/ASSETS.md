@@ -88,8 +88,6 @@ These source-code licenses permit commercial software under their conditions, wi
 | `postprocessing` | Element glow and image effects | Zlib; preserve source notice, identify altered source, do not misrepresent authorship. | Free library; no service quota. | [License](https://raw.githubusercontent.com/pmndrs/postprocessing/main/LICENSE.md), [package](https://github.com/pmndrs/postprocessing/blob/main/package.json); 2026-10-29 |
 | `howler` | Audio playback | MIT; retain copyright and permission notice. | Free library; no service quota. | [Publisher README and license](https://github.com/goldfire/howler.js/blob/master/README.md?plain=1); 2026-10-29 |
 | `colyseus` | Game server and player rooms | MIT; retain copyright and permission notice. | Free framework; hosted Cloud is separate. | [Publisher repository](https://github.com/colyseus/colyseus); 2026-10-29 |
-| `near-api-js` | NEAR account and contract calls | Publisher states MIT and Apache-2.0; retain both license texts and applicable notices. | Free library; network costs separate. | [Publisher licensing statement](https://github.com/near/near-api-js); 2026-10-29 |
-| `near-sdk-js` | NEAR contracts in JavaScript | Publisher states MIT and Apache-2.0; retain both license texts and applicable notices. | Free library; deployment costs separate. | [Publisher licensing statement](https://github.com/near/near-sdk-js); 2026-10-29 |
 | `@babylonjs/core` | Alternative 3D engine | Apache-2.0; preserve license/notices and mark distributed modifications. | Free library; no service quota. | [License](https://github.com/BabylonJS/Babylon.js/blob/master/license.md?plain=1); 2026-10-29 |
 
 ## Rules for the team

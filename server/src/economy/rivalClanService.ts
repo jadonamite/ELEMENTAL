@@ -41,8 +41,7 @@ export function getLastRivalTradeTime(db: DatabaseSync = getDatabase()): number 
 }
 
 /**
- * Executes an autonomous trade for the rival clan on its own ledger/NEAR account.
- * Follows AGENTS.md item 21 and the 14 Nov genesis account.
+ * Executes an autonomous trade for the rival clan on its own ledger account.
  */
 export function tickRivalClanTrade(
   params: { now: number; force?: boolean },

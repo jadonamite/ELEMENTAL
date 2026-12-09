@@ -20,7 +20,7 @@ export interface ModelRouterOptions {
   governor?: BudgetGovernor;
   providerConfigs?: Partial<Record<ProviderKey, ProviderConfig>>;
   order?: ProviderKey[];
-  /** Who judges, in order; NEAR AI first. */
+  /** Who judges, in order. */
   judgeOrder?: ProviderKey[];
   fetchFn?: typeof fetch;
   /** Reads a provider's key; the environment by default. */
@@ -39,8 +39,7 @@ const ACCOUNT_REFUSED = new Set([401, 402, 403]);
 /**
  * Every model call in the game goes through here. Plans, event flushes, conversations and the chronicle try the
  * free providers in order and get null when none can answer, so the caller falls back to its written lines.
- * The judge goes to NEAR AI, and while NEAR AI cannot answer, to the strongest free models (judgeOrder in
- * balance.json), each with its own judge model. A provider that refuses the account itself is switched off for the life
+ * The judge goes to the strongest free models (judgeOrder in balance.json), each with its own judge model. A provider that refuses the account itself is switched off for the life
  * of the process, with one log line.
  */
 export class ModelRouter {
@@ -58,8 +57,8 @@ export class ModelRouter {
   constructor(options: ModelRouterOptions = {}) {
     this.providerConfigs = options.providerConfigs ?? getProviderConfigs();
     this.keyFor = options.keyFor ?? ((env) => process.env[env] || undefined);
-    this.order = (options.order ?? getProviderOrder()).filter((k) => k !== 'nearai');
-    this.judgeOrder = (options.judgeOrder ?? getJudgeOrder()).filter((k) => k === 'nearai' || !!this.providerConfigs[k]?.models.judge);
+    this.order = options.order ?? getProviderOrder();
+    this.judgeOrder = (options.judgeOrder ?? getJudgeOrder()).filter((k) => !!this.providerConfigs[k]?.models.judge);
     const cooldowns = getRouterCooldowns();
     this.governor =
       options.governor ??
@@ -84,11 +83,6 @@ export class ModelRouter {
   /** True while some judge can be asked: a provider in the judge order with a key that has not refused us. */
   judgeAvailable(): boolean {
     return this.judgeOrder.some((k) => this.hasKey(k) && !this.switchedOff.has(k));
-  }
-
-  /** True while NEAR AI itself can judge. */
-  nearAiAvailable(): boolean {
-    return this.hasKey('nearai') && !this.switchedOff.has('nearai');
   }
 
   /** Why a provider was switched off, if it was. */

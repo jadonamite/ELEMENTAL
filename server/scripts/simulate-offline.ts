@@ -5,12 +5,9 @@ import { ensureSindrMerchants } from '../src/economy/agents/agentLoop.js';
 import { startEconomyLoop } from '../src/economy/worldLoop.js';
 import { verifyWorldSupply } from '../src/economy/ledgerService.js';
 
-// Unset every NEAR_* and *_CONTRACT_ID env var to guarantee offline safety,
-// as well as any remote AI provider keys so fast-forward offline simulation runs instantly.
+// Unset every remote AI provider key so the offline simulation runs instantly with no network calls.
 for (const key of Object.keys(process.env)) {
   if (
-    key.startsWith('NEAR_') ||
-    key.endsWith('_CONTRACT_ID') ||
     key.endsWith('_API_KEY') ||
     key.endsWith('_API_TOKEN') ||
     key.includes('CLOUDFLARE')

@@ -133,8 +133,6 @@ export function getServerUrl(): string {
 export interface SessionResponse {
   accountId: string;
   rising: DrawingResult | null;
-  grantContracts?: string[];
-  grantCaps?: Record<string, string>;
 }
 
 export async function postSession(token: string): Promise<SessionResponse> {

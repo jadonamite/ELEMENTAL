@@ -1556,7 +1556,6 @@
           "openrouter"
         ],
         "judgeOrder": [
-          "nearai",
           "nvidia",
           "groq"
         ],
@@ -1640,18 +1639,6 @@
             "rpd": 50,
             "timeoutMs": 25000,
             "talkTimeoutMs": 4000
-          },
-          "nearai": {
-            "name": "NEAR AI Cloud (Daily Judge)",
-            "baseUrl": "https://cloud-api.near.ai/v1",
-            "models": {
-              "judge": "google/gemini-2.5-flash-lite"
-            },
-            "rpm": 10,
-            "rpd": 50,
-            "timeoutMs": 25000,
-            "talkTimeoutMs": 4000,
-            "judgeTimeoutMs": 60000
           }
         }
       }

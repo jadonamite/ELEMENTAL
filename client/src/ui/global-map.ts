@@ -80,7 +80,6 @@ export function globalMapMarkup(inTown: boolean): string {
           <p class="atlas-travel-hint"></p>
         </div>
         <button type="button" class="home-btn primary atlas-enter" hidden>Enter Sindr</button>
-        <button type="button" class="home-btn atlas-market" hidden>Read Chromara’s market board</button>
         <p class="atlas-travel-note">Travel between regions is not available yet.</p>
       </aside>
     </section>`;
@@ -240,8 +239,6 @@ export function bindGlobalMap(
       button.setAttribute('aria-pressed', String(selected));
       button.classList.toggle('is-selected', selected);
     });
-    const market = root.querySelector<HTMLButtonElement>('.atlas-market');
-    if (market) market.hidden = id !== 'CHROMARA';
     title.textContent = region.name;
     description.textContent = region.detail;
     status.textContent = region.ready ? (inTown ? 'You are here' : 'Available now') : 'Not available yet';
@@ -422,9 +419,6 @@ export function bindGlobalMap(
   const resize = new ResizeObserver(() => { fit(); paint(); });
   if (map) resize.observe(map);
   enter?.addEventListener('click', navigateToSindr);
-  root.querySelector('.atlas-market')?.addEventListener('click', () => {
-    void import('../economy/market-board.js').then(m => m.openMarketBoard());
-  });
   const refresh = (): void => {
     select(currentSelected);
     drawGround();

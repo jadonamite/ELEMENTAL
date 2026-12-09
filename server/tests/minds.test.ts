@@ -57,7 +57,7 @@ test('Minds come from the world data: fifteen keepers in Sindr, everyone a perso
   assert.deepEqual(keepersIn('arena'), [], 'a zone without shops has no keepers');
 });
 
-test('Router: free providers in order, past a busy one; plans never go to NEAR AI', async () => {
+test('Router: free providers in order, past a busy one', async () => {
   const { router, calls } = fakeRouter({ responder: (c) => (c.provider === 'nvidia' ? 429 : 'x') });
   const result = await router.route({ intent: 'plan', messages: [{ role: 'user', content: '{}' }] });
   assert.equal(result?.provider, 'cloudflare');
@@ -65,7 +65,6 @@ test('Router: free providers in order, past a busy one; plans never go to NEAR A
   // The busy provider sits out its penalty: the next call starts at the second.
   await router.route({ intent: 'plan', messages: [{ role: 'user', content: '{}' }] });
   assert.deepEqual(calls.map((c) => c.provider), ['nvidia', 'cloudflare', 'cloudflare']);
-  assert.ok(!calls.some((c) => c.provider === 'nearai'));
 });
 
 test('Router: with no free provider answering, callers get null and fall back to written lines', async () => {
@@ -77,10 +76,10 @@ test('Router: with no free provider answering, callers get null and fall back to
   assert.ok(lines.some((l) => l.includes('no free provider could answer plan')));
 });
 
-test('NEAR AI 402: NEAR AI is switched off after one call, the strongest free model judges instead, and the chronicle runs free', async () => {
+test('Judge 402: a judge provider that refuses the account is switched off after one call, and the next in judge order judges', async () => {
   const db = freshDb();
   resetJudgeLog();
-  const { router, calls, lines } = fakeRouter({ responder: (c) => (c.provider === 'nearai' ? 402 : c.intent === 'chronicle' ? JSON.stringify({ title: 'T', headline: 'H', paragraphs: ['P one.'], shortNotices: ['N.'] }) : (defaultResponder(c))) });
+  const { router, calls, lines } = fakeRouter({ responder: (c) => (c.provider === 'nvidia' ? 402 : c.intent === 'chronicle' ? JSON.stringify({ title: 'T', headline: 'H', paragraphs: ['P one.'], shortNotices: ['N.'] }) : (defaultResponder(c))) });
   const judgeLines: string[] = [];
   for (let d = 0; d < 3; d++) {
     const report = await runDailyJudge({ router, db, now: D0 + d * DAY, log: (l) => judgeLines.push(l) });
@@ -88,18 +87,17 @@ test('NEAR AI 402: NEAR AI is switched off after one call, the strongest free mo
   }
   const judging = calls.filter((c) => c.intent === 'judge');
   assert.deepEqual(judging.map((c) => `${c.provider}:${c.model}`), [
-    'nearai:google/gemini-2.5-flash-lite',
     'nvidia:nvidia/nemotron-3-ultra-550b-a55b',
-    'nvidia:nvidia/nemotron-3-ultra-550b-a55b',
-    'nvidia:nvidia/nemotron-3-ultra-550b-a55b',
-  ], 'one NEAR AI call, then the largest free model');
-  assert.equal(lines.filter((l) => l.includes('nearai refused the account')).length, 1);
-  assert.equal(judgeLines.filter((l) => l.startsWith('NEAR AI off')).length, 1, 'said once');
-  assert.equal(router.nearAiAvailable(), false);
+    'groq:openai/gpt-oss-120b',
+    'groq:openai/gpt-oss-120b',
+    'groq:openai/gpt-oss-120b',
+  ], 'one NVIDIA call, then the next judge');
+  assert.equal(lines.filter((l) => l.includes('nvidia refused the account')).length, 1);
+  assert.equal(router.offReason('nvidia') !== undefined, true);
   assert.equal(router.judgeAvailable(), true);
 
   const { source, report } = await runEveningChronicle({ router, db, now: D0 + 19 * GAME_HOUR_MS });
-  assert.equal(source.split(':')[0], 'nvidia');
+  assert.equal(source.split(':')[0], 'cloudflare', 'the refused provider is off for every call');
   assert.equal(report.chronicle.headline, 'H');
   assert.equal(getLatestDailyJudgeReport(db)?.chronicle.headline, 'H');
 });
@@ -110,11 +108,11 @@ test('Judge off: with every judge provider refusing, the judge says so once and 
   const { router, calls } = fakeRouter({ responder: (c) => (c.intent === 'judge' ? 401 : 'x') });
   const judgeLines: string[] = [];
   for (let d = 0; d < 3; d++) assert.equal(await runDailyJudge({ router, db, now: D0 + d * DAY, log: (l) => judgeLines.push(l) }), null);
-  assert.equal(calls.filter((c) => c.intent === 'judge').length, 3, 'each judge provider asked once: NEAR AI, NVIDIA, Groq');
+  assert.equal(calls.filter((c) => c.intent === 'judge').length, 2, 'each judge provider asked once: NVIDIA, Groq');
   assert.equal(judgeLines.filter((l) => l.startsWith('judge off')).length, 1);
 });
 
-test('No merchant tick calls NEAR AI: through a whole day only the judge reaches it, four times, once per phase', async () => {
+test('Through a whole day the judge runs once per phase turn, and merchant ticks make no judge calls', async () => {
   const db = freshDb();
   resetJudgeLog();
   let t = D0 + 5 * GAME_HOUR_MS + 59 * 60_000; // 05:59, still night
@@ -132,9 +130,7 @@ test('No merchant tick calls NEAR AI: through a whole day only the judge reaches
     assert.ok(ticks >= 36, `merchants ticked through the day (${ticks})`);
     const phases = lines.filter((l) => / plans: /.test(l)).map((l) => l.split(' ')[1]);
     assert.deepEqual(phases, ['night', 'morning', 'midday', 'evening', 'night']);
-    const near = calls.filter((c) => c.url.includes('near.ai'));
-    assert.equal(near.length, 5, 'the judge at each of the five phase turns, nothing else');
-    assert.ok(near.every((c) => c.intent === 'judge'));
+    assert.equal(calls.filter((c) => c.intent === 'judge').length, 5, 'the judge at each of the five phase turns, nothing else');
     assert.ok(lines.some((l) => l.startsWith('evening chronicle')), 'the chronicle is written in the evening');
     // Per phase: the judge, one keepers call and three townsfolk calls (a dozen people each); one chronicle.
     const perIntent = calls.reduce<Record<string, number>>((a, c) => ((a[c.intent] = (a[c.intent] ?? 0) + 1), a), {});
@@ -146,7 +142,7 @@ test('No merchant tick calls NEAR AI: through a whole day only the judge reaches
     t = D0 + DAY + 60_000; // past midnight: a new day, same night phase
     await loop.step();
     assert.ok(lines.some((l) => l.startsWith('day passed')));
-    assert.equal(calls.filter((c) => c.url.includes('near.ai')).length, 5, 'no extra judge at midnight');
+    assert.equal(calls.filter((c) => c.intent === 'judge').length, 5, 'no extra judge at midnight');
     assert.equal(verifyWorldSupply(db), true);
   } finally {
     loop.stop();

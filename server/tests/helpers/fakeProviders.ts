@@ -17,7 +17,6 @@ const HOSTS: Array<[string, ProviderKey]> = [
   ['generativelanguage.googleapis.com', 'gemini'],
   ['api.groq.com', 'groq'],
   ['openrouter.ai', 'openrouter'],
-  ['near.ai', 'nearai'],
 ];
 
 export const providerOf = (url: string): string => HOSTS.find(([h]) => url.includes(h))?.[1] ?? 'unknown';
