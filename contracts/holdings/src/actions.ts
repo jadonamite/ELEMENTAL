@@ -14,6 +14,8 @@ export const ACTIONS = {
   "notes.issue": { contract: "notes", domain: "ELEMENTAL Notes", args: "bytes32 encryptedAmount", encrypted: true },
   "notes.transferNote": { contract: "notes", domain: "ELEMENTAL Notes", args: "uint256 noteId, address to", encrypted: false },
   "notes.redeem": { contract: "notes", domain: "ELEMENTAL Notes", args: "uint256 noteId", encrypted: false },
+  "drawing.move": { contract: "drawing", domain: "ELEMENTAL Drawing", args: "address to", encrypted: false },
+  "drawing.reveal": { contract: "drawing", domain: "ELEMENTAL Drawing", args: "", encrypted: false },
 } as const;
 
 export type ActionName = keyof typeof ACTIONS;
@@ -22,11 +24,16 @@ export type ContractName = (typeof ACTIONS)[ActionName]["contract"];
 /** The contract's ACTION_* constant: keccak256 of the action name. */
 export const actionId = (name: ActionName): Hex => keccak256(toBytes(name));
 
-export const actionTarget = (d: Deployment, name: ActionName): Address => d[ACTIONS[name].contract];
+export function actionTarget(d: Deployment, name: ActionName): Address {
+  const a = d[ACTIONS[name].contract];
+  if (!a) throw new Error(`${ACTIONS[name].contract} is not deployed`);
+  return a;
+}
 
 /** keccak256(abi.encode(<signed args>)), as the contract computes it. */
 export function argsHash(name: ActionName, args: readonly unknown[]): Hex {
-  return keccak256(encodeAbiParameters(parseAbiParameters(ACTIONS[name].args), args as any));
+  const spec = ACTIONS[name].args;
+  return keccak256(spec ? encodeAbiParameters(parseAbiParameters(spec), args as any) : "0x");
 }
 
 export const ACTION_TYPES = {

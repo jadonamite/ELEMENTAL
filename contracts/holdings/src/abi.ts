@@ -29,6 +29,28 @@ export const carriedAbi = parseAbi([
   "function untracked(address account) view returns (bool)",
 ]);
 
+export const drawingAbi = parseAbi([
+  "struct Auth { uint256 nonce; uint64 deadline; bytes signature; }",
+  "function stageOf(address player) view returns (uint8)",
+  "function resultOf(address player) view returns (bytes32)",
+  "function openResultOf(address player) view returns (uint8)",
+  "function rise(address player) returns (bytes32)",
+  "function move(address from, address to, Auth auth)",
+  "function reveal(address player, Auth auth)",
+  "function confirmReveal(address player, uint8 result, bytes decryptionProof)",
+  "event Rose(address indexed player, bytes32 result)",
+  "event RisingMoved(address indexed from, address indexed to)",
+  "event OpeningAsked(address indexed player, bytes32 result)",
+  "event Opened(address indexed player, uint8 result)",
+]);
+
+/** Drawing result code: 0-3 Shaper of these nations, 4-7 Hush of the same. */
+export const DRAWING_NATIONS = ["IGNIS", "AQUES", "TERRA", "AURA"] as const;
+export function drawingResult(code: number): { role: "Shaper" | "Hush"; element: (typeof DRAWING_NATIONS)[number] } {
+  if (!Number.isInteger(code) || code < 0 || code > 7) throw new Error(`not a Drawing result: ${code}`);
+  return { role: code >= 4 ? "Hush" : "Shaper", element: DRAWING_NATIONS[code % 4]! };
+}
+
 export const notesAbi = parseAbi([
   AUTH,
   "function bank(address player, bytes32 encryptedAmount, bytes inputProof, Auth auth) returns (bytes32)",

@@ -5,12 +5,12 @@ import { ethers, fhevm, network } from "hardhat";
 import { FhevmType } from "@fhevm/hardhat-plugin";
 import { createPublicClient, custom, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { ACTIONS, RelayRejected, actionId, checkRelayRequest, createHoldings, itemId, parseDeployment, type RelayRequest } from "../holdings/dist/index.js";
+import { ACTIONS, RelayRejected, actionId, actionTypedData, checkRelayRequest, createHoldings, drawingResult, itemId, parseDeployment, randomNonce, type ActionName, type RelayRequest } from "../holdings/dist/index.js";
 
 const SOURCE = ethers.keccak256(ethers.toUtf8Bytes("elemental.role.carried-source"));
 
 describe("holdings client (mock)", function () {
-  let admin: any, treasury: any, relayer: any, mockGame: any, chroma: any, items: any, notes: any;
+  let admin: any, treasury: any, relayer: any, mockGame: any, chroma: any, items: any, notes: any, drawing: any;
   let deployment: ReturnType<typeof parseDeployment>;
   const client = createPublicClient({ transport: custom(network.provider as any), pollingInterval: 20 });
   const sent: RelayRequest[] = [];
@@ -55,10 +55,12 @@ describe("holdings client (mock)", function () {
     await (await items.defineItem(itemId("shard_ignis"), 10n, true)).wait();
     mockGame = await (await ethers.getContractFactory("MockGame")).deploy(await items.getAddress(), K);
     await (await items.grantRole(ethers.keccak256(ethers.toUtf8Bytes("elemental.role.game")), await mockGame.getAddress())).wait();
+    drawing = await (await ethers.getContractFactory("Drawing")).deploy(admin.address);
+    await (await drawing.grantRole(ethers.keccak256(ethers.toUtf8Bytes("elemental.role.game")), relayer.address)).wait();
     const { chainId } = await ethers.provider.getNetwork();
     deployment = parseDeployment({
       chainId: Number(chainId),
-      contracts: Object.fromEntries(await Promise.all([["Chroma", chroma], ["Items", items], ["Notes", notes], ["Carried", carried]].map(async ([n, c]: any) => [n, { address: await c.getAddress() }]))),
+      contracts: Object.fromEntries(await Promise.all([["Chroma", chroma], ["Items", items], ["Notes", notes], ["Carried", carried], ["Drawing", drawing]].map(async ([n, c]: any) => [n, { address: await c.getAddress() }]))),
     });
     sent.length = 0;
   });
@@ -69,6 +71,7 @@ describe("holdings client (mock)", function () {
       "items.transfer": await items.ACTION_TRANSFER(), "items.setOperator": await items.ACTION_SET_OPERATOR(),
       "notes.bank": await notes.ACTION_BANK(), "notes.withdraw": await notes.ACTION_WITHDRAW(), "notes.issue": await notes.ACTION_ISSUE(),
       "notes.transferNote": await notes.ACTION_TRANSFER_NOTE(), "notes.redeem": await notes.ACTION_REDEEM(),
+      "drawing.move": await drawing.ACTION_MOVE(), "drawing.reveal": await drawing.ACTION_REVEAL(),
     };
     for (const name of Object.keys(ACTIONS) as (keyof typeof ACTIONS)[]) expect(actionId(name), name).to.equal(onChain[name]);
   });
@@ -116,5 +119,23 @@ describe("holdings client (mock)", function () {
     expect(await reject({ ...good, auth: { ...good.auth, deadline: String(now + 99_999n) } }, {})).to.match(/too far/);
     expect(await reject({ ...good, action: "notes.mint" as any })).to.match(/unknown action/);
     expect(await reject({ ...good, args: [good.args[0]] })).to.match(/takes 2 args/);
+  });
+
+  it("relays a guest Drawing to the player's wallet and opens it", async function () {
+    const guest = privateKeyToAccount(ethers.Wallet.createRandom().privateKey as Hex);
+    const player = privateKeyToAccount(ethers.Wallet.createRandom().privateKey as Hex);
+    const signed = async (who: typeof guest, action: ActionName, args: string[]): Promise<RelayRequest> => {
+      const nonce = randomNonce();
+      const deadline = BigInt((await ethers.provider.getBlock("latest"))!.timestamp + 600);
+      const signature = await who.signTypedData(actionTypedData(deployment, action, who.address, args, nonce, deadline) as any);
+      return { action, player: who.address, args, auth: { nonce: String(nonce), deadline: String(deadline), signature } };
+    };
+    await (await drawing.connect(relayer).rise(guest.address)).wait();
+    await client.waitForTransactionReceipt({ hash: await relay(await signed(guest, "drawing.move", [player.address])) });
+    await client.waitForTransactionReceipt({ hash: await relay(await signed(player, "drawing.reveal", [])) });
+    const proof = await fhevm.publicDecrypt([await drawing.resultOf(player.address)]);
+    const code = Number(Object.values(proof.clearValues)[0]);
+    await (await drawing.connect(admin).confirmReveal(player.address, code, proof.decryptionProof)).wait();
+    expect(drawingResult(Number(await drawing.openResultOf(player.address)))).to.deep.equal(drawingResult(code));
   });
 });
