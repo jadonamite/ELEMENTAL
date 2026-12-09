@@ -124,3 +124,18 @@ test('after a restart, queued jobs are sent and sent jobs are watched', async ()
   assert.deepEqual(chain.sent, ['0x01']);
   assert.deepEqual(queue.jobsFor('alice').map((j) => j.status).sort(), ['done', 'done']);
 });
+
+test('a payment is written down before it is encrypted, and waits out an encryption outage', async () => {
+  const db = freshDb();
+  const chain = fakeChain();
+  let outage = 2;
+  const queue = new ChainQueue({
+    db, client: chain.client, send: chain.send, log: () => {}, retryMs: 1,
+    preparePay: async (_s, pay) => { if (outage-- > 0) throw new Error('relayer 503'); return { to: WALLET_A, data: `0x${pay.amount.toString(16).padStart(2, '0')}` }; },
+  });
+  const job = queue.enqueue({ accountId: 'alice', sender: relayer, kind: 'arrival', pay: { to: WALLET_B, amount: 255n }, onceKey: 'arrival:alice' });
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM zama_once WHERE key = 'arrival:alice'").get()!.n, 1);
+  const sent = await job;
+  assert.equal(sent.status, 'sent');
+  assert.deepEqual(chain.sent, ['0xff']);
+});

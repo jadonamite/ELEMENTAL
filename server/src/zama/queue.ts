@@ -2,7 +2,7 @@
 // time per sending key (one key, one nonce sequence), and picked up again after a restart.
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import type { Account, Hex, PublicClient } from 'viem';
+import type { Account, Address, Hex, PublicClient } from 'viem';
 import { FeeCeilingError } from './chain.js';
 
 export type JobStatus = 'queued' | 'sent' | 'done' | 'failed';
@@ -20,7 +20,10 @@ export interface JobInput {
   accountId: string;
   sender: Account;
   kind: string;
-  call: { to: Hex; data: Hex };
+  /** A call ready to send (a player's signed action) ... */
+  call?: { to: Hex; data: Hex };
+  /** ... or a payment from the sender's own coin, encrypted only when it is about to be sent. */
+  pay?: { to: Address; amount: bigint };
   /** Unix seconds after which a still-unsent job is dropped (the player's signature has expired). */
   deadline?: bigint;
   /** A job that may run once only, ever (an arrival pouch); a second enqueue returns the first job. */
@@ -31,13 +34,15 @@ export interface QueueDeps {
   db: DatabaseSync;
   client: Pick<PublicClient, 'waitForTransactionReceipt'>;
   send: (sender: Account, call: { to: Hex; data: Hex }) => Promise<Hex>;
+  /** Turns a recorded payment into its call (encrypts the amount). Failures are retried, never dropped. */
+  preparePay?: (sender: Account, pay: { to: Address; amount: bigint }) => Promise<{ to: Hex; data: Hex }>;
   now?: () => number;
   /** Wait between retries while fees are above the ceiling. */
   retryMs?: number;
   log?: (line: string) => void;
 }
 
-interface Row { id: string; account_id: string; sender: string; kind: string; call_to: string; call_data: string; deadline: number | null; status: JobStatus; hash: string | null; error: string | null; created_at: number }
+interface Row { id: string; account_id: string; sender: string; kind: string; call_to: string; call_data: string; pay_to: string | null; pay_amount: string | null; deadline: number | null; status: JobStatus; hash: string | null; error: string | null; created_at: number }
 
 export class ChainQueue {
   private readonly lanes = new Map<string, Promise<unknown>>();
@@ -58,12 +63,14 @@ export class ChainQueue {
       const prior = db.prepare('SELECT job_id FROM zama_once WHERE key = ?').get(input.onceKey) as { job_id: string } | undefined;
       if (prior) return Promise.resolve(this.view(prior.job_id)!);
     }
+    if (!input.call === !input.pay) throw new Error('A job is either a call or a payment');
     const id = randomUUID();
     const at = this.now();
     db.exec('BEGIN');
     try {
-      db.prepare('INSERT INTO zama_jobs (id, account_id, sender, kind, call_to, call_data, deadline, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(id, input.accountId, input.sender.address, input.kind, input.call.to, input.call.data, input.deadline === undefined ? null : Number(input.deadline), 'queued', at, at);
+      db.prepare('INSERT INTO zama_jobs (id, account_id, sender, kind, call_to, call_data, pay_to, pay_amount, deadline, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(id, input.accountId, input.sender.address, input.kind, input.call?.to ?? '', input.call?.data ?? '', input.pay?.to ?? null, input.pay?.amount.toString() ?? null,
+          input.deadline === undefined ? null : Number(input.deadline), 'queued', at, at);
       if (input.onceKey) db.prepare('INSERT INTO zama_once (key, job_id, at) VALUES (?, ?, ?)').run(input.onceKey, id, at);
       db.exec('COMMIT');
     } catch (e) {
@@ -113,6 +120,18 @@ export class ChainQueue {
       if (!sender) return this.finish(row, 'failed', null, 'no key for this sender');
       for (;;) {
         if (row.deadline !== null && Math.floor(this.now() / 1000) > row.deadline) return this.finish(row, 'failed', null, 'signature expired before it could be sent');
+        if (!row.call_data) {
+          try {
+            const call = await this.deps.preparePay!(sender, { to: row.pay_to as Address, amount: BigInt(row.pay_amount!) });
+            this.deps.db.prepare('UPDATE zama_jobs SET call_to = ?, call_data = ?, error = NULL, updated_at = ? WHERE id = ?').run(call.to, call.data, this.now(), id);
+            row = this.row(id)!;
+          } catch (e) {
+            // The encryption service is out: the payment stays owed and is tried again.
+            this.deps.db.prepare('UPDATE zama_jobs SET error = ?, updated_at = ? WHERE id = ?').run(`waiting: ${short(e)}`, this.now(), id);
+            await new Promise((r) => setTimeout(r, this.deps.retryMs ?? 30_000));
+            continue;
+          }
+        }
         try {
           const hash = await this.deps.send(sender, { to: row.call_to as Hex, data: row.call_data as Hex });
           this.update(id, 'sent', hash, null);

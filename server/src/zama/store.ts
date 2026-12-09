@@ -17,6 +17,8 @@ export function migrateZama(db: DatabaseSync): void {
       kind TEXT NOT NULL,
       call_to TEXT NOT NULL,
       call_data TEXT NOT NULL,
+      pay_to TEXT,
+      pay_amount TEXT,
       deadline INTEGER,
       status TEXT NOT NULL,
       hash TEXT,

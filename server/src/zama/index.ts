@@ -24,7 +24,14 @@ export class ZamaService {
   constructor(readonly settings: ZamaSettings, private readonly db: DatabaseSync, owns?: WalletOwnership) {
     const client = chainClient(settings);
     this.wallets = new WalletBook(db, settings.relayers.length, owns);
-    this.queue = new ChainQueue({ db, client, send: (sender, call) => sendFrom(settings, sender, call) });
+    this.queue = new ChainQueue({
+      db, client,
+      send: (sender, call) => sendFrom(settings, sender, call),
+      preparePay: async (sender, pay) => {
+        const e = await encryptAs(settings, sender, settings.deployment.chroma, pay.amount);
+        return { to: settings.deployment.chroma, data: encodeFunctionData({ abi: chromaAbi, functionName: 'confidentialTransfer', args: [pay.to, e.handle, e.inputProof] }) as Hex };
+      },
+    });
     this.indexer = new Indexer(settings, db, this.wallets, client);
   }
 
@@ -79,10 +86,7 @@ export class ZamaService {
   async payFromTreasury(accountId: string, amount: bigint, kind: string, onceKey?: string): Promise<JobView> {
     const bound = this.wallets.of(accountId);
     if (!bound) throw new Error('No wallet linked');
-    const s = this.settings;
-    const e = await encryptAs(s, s.treasury, s.deployment.chroma, amount);
-    const data = encodeFunctionData({ abi: chromaAbi, functionName: 'confidentialTransfer', args: [bound.address, e.handle, e.inputProof] }) as Hex;
-    return this.queue.enqueue({ accountId, sender: s.treasury, kind, call: { to: s.deployment.chroma, data }, ...(onceKey ? { onceKey } : {}) });
+    return this.queue.enqueue({ accountId, sender: this.settings.treasury, kind, pay: { to: bound.address, amount }, ...(onceKey ? { onceKey } : {}) });
   }
 }
 
