@@ -8,6 +8,10 @@ import {PlayerAuth} from "../lib/PlayerAuth.sol";
 interface IItems {
     event ConfidentialTransfer(address indexed from, address indexed to, uint256 indexed id, euint64 amount);
     event OperatorSet(address indexed holder, address indexed operator, uint48 until);
+    event ItemDefined(uint256 indexed id, uint64 basePrice, bool taxable);
+
+    /// Public, set once per id: the base price keepers' floors roll from and carried value counts at.
+    function itemInfo(uint256 id) external view returns (uint64 basePrice, bool taxable, bool defined);
 
     function confidentialBalanceOf(address account, uint256 id) external view returns (euint64);
     function isOperator(address holder, address spender) external view returns (bool);

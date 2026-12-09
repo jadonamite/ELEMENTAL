@@ -8,25 +8,46 @@ import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {PlayerAuth} from "./lib/PlayerAuth.sol";
 import {GameRoles} from "./lib/GameRoles.sol";
+import {ICarried} from "./interfaces/ICarried.sol";
 
 /// @notice Every item kind in one contract, in ERC-7984's shape per item id. A transfer larger than the
 /// balance moves zero and does not revert, as in ERC-7984, so failures reveal nothing.
+/// Each item kind is defined once with a public base price and a taxable flag, and never changes: every
+/// move is reported to Carried at that price.
 contract Items is ZamaEthereumConfig, PlayerAuth, AccessControl {
     bytes32 public constant ACTION_TRANSFER = keccak256("items.transfer");
     bytes32 public constant ACTION_SET_OPERATOR = keccak256("items.setOperator");
 
+    struct ItemInfo {
+        uint64 basePrice;
+        bool taxable;
+        bool defined;
+    }
+
+    ICarried public immutable carried;
+    mapping(uint256 id => ItemInfo) public itemInfo;
     mapping(uint256 id => mapping(address account => euint64)) private _balances;
     mapping(address holder => mapping(address operator => uint48 until)) private _operators;
 
     event ConfidentialTransfer(address indexed from, address indexed to, uint256 indexed id, euint64 amount);
     event OperatorSet(address indexed holder, address indexed operator, uint48 until);
+    event ItemDefined(uint256 indexed id, uint64 basePrice, bool taxable);
 
     error ItemsInvalidReceiver(address to);
     error ItemsUnauthorizedSpender(address holder, address spender);
     error ItemsUnauthorizedUseOfEncryptedAmount(euint64 amount, address user);
+    error ItemsAlreadyDefined(uint256 id);
+    error ItemsUndefined(uint256 id);
 
-    constructor(address admin) EIP712("ELEMENTAL Items", "1") {
+    constructor(address admin, ICarried carried_) EIP712("ELEMENTAL Items", "1") {
         _grantRole(DEFAULT_ADMIN_ROLE, admin);
+        carried = carried_;
+    }
+
+    function defineItem(uint256 id, uint64 basePrice, bool taxable) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        if (itemInfo[id].defined) revert ItemsAlreadyDefined(id);
+        itemInfo[id] = ItemInfo({basePrice: basePrice, taxable: taxable, defined: true});
+        emit ItemDefined(id, basePrice, taxable);
     }
 
     function confidentialBalanceOf(address account, uint256 id) external view returns (euint64) {
@@ -78,6 +99,7 @@ contract Items is ZamaEthereumConfig, PlayerAuth, AccessControl {
     function mint(address to, uint256 id, euint64 amount) external onlyRole(GameRoles.GAME) returns (euint64 minted) {
         if (!FHE.isAllowed(amount, msg.sender)) revert ItemsUnauthorizedUseOfEncryptedAmount(amount, msg.sender);
         if (to == address(0)) revert ItemsInvalidReceiver(to);
+        if (!itemInfo[id].defined) revert ItemsUndefined(id);
         minted = _update(address(0), to, id, amount);
         FHE.allowTransient(minted, msg.sender);
     }
@@ -96,6 +118,7 @@ contract Items is ZamaEthereumConfig, PlayerAuth, AccessControl {
             FHE.allow(updated, to);
             _balances[ids[i]][to] = updated;
             FHE.allow(balance, to);
+            _report(from, to, ids[i], balance);
             emit ConfidentialTransfer(from, to, ids[i], balance);
         }
     }
@@ -133,6 +156,14 @@ contract Items is ZamaEthereumConfig, PlayerAuth, AccessControl {
         _balances[id][to] = updated;
         FHE.allowThis(transferred);
         FHE.allow(transferred, to);
+        _report(from, to, id, transferred);
         emit ConfidentialTransfer(from, to, id, transferred);
+    }
+
+    function _report(address from, address to, uint256 id, euint64 moved) private {
+        ItemInfo memory info = itemInfo[id];
+        euint64 value = FHE.mul(moved, info.basePrice);
+        FHE.allowTransient(value, address(carried));
+        carried.onMove(from, to, value, info.taxable);
     }
 }

@@ -1,4 +1,5 @@
-// Deploys Chroma, Items and Notes and records them in ../deployments/sepolia.json under their own keys.
+// Deploys Carried, Chroma, Items and Notes, wires them together, mints the genesis supply to the treasury,
+// defines the item kinds in ../deployments/items.json, and records everything in ../deployments/<network>.json.
 import { ethers, network } from "hardhat";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -21,9 +22,19 @@ async function main() {
     return c;
   }
 
-  const chroma = await deploy("Chroma", [deployer.address, treasury, GENESIS_SUPPLY]);
-  await deploy("Items", [deployer.address]);
-  await deploy("Notes", [deployer.address, await chroma.getAddress()]);
+  const step = async (label: string, tx: Promise<any>) => { const r = await (await tx).wait(); console.log(`${label} gas ${r.gasUsed}`); };
+
+  const carried = await deploy("Carried", [deployer.address]);
+  const K = await carried.getAddress();
+  const chroma = await deploy("Chroma", [deployer.address, K]);
+  const items = await deploy("Items", [deployer.address, K]);
+  const notes = await deploy("Notes", [deployer.address, await chroma.getAddress(), K]);
+  const SOURCE = await carried.SOURCE();
+  for (const c of [chroma, items, notes]) await step(`carried source ${await c.getAddress()}`, carried.grantRole(SOURCE, await c.getAddress()));
+  for (const u of [await notes.getAddress(), treasury]) await step(`untracked ${u}`, carried.setUntracked(u, true));
+  await step("genesis", chroma.mintGenesis(treasury, GENESIS_SUPPLY));
+  const kinds: { id: number; name: string; basePrice: number; taxable: boolean }[] = existsSync(`${dir}/items.json`) ? JSON.parse(readFileSync(`${dir}/items.json`, "utf8")).items : [];
+  for (const k of kinds) await step(`item ${k.id} ${k.name}`, items.defineItem(k.id, k.basePrice, k.taxable));
   record.treasury = treasury;
   record.genesisSupply = GENESIS_SUPPLY.toString();
   writeFileSync(file, JSON.stringify(record, null, 2) + "\n");

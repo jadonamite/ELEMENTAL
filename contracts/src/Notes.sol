@@ -9,10 +9,12 @@ import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {PlayerAuth} from "./lib/PlayerAuth.sol";
 import {GameRoles} from "./lib/GameRoles.sol";
 import {IChroma} from "./interfaces/IChroma.sol";
+import {ICarried} from "./interfaces/ICarried.sol";
 
 /// @notice The counting house. Banked coin is held here as CHROMA, with each player's share encrypted;
 /// robbery and death touch only carried coin. Notes are bearer items worth an encrypted amount of banked
 /// coin: the holder is public, the value is readable by every holder the note has passed through.
+/// A held note counts towards its holder's carried value at face value; banked coin does not.
 contract Notes is ZamaEthereumConfig, PlayerAuth, AccessControl {
     bytes32 public constant ACTION_BANK = keccak256("notes.bank");
     bytes32 public constant ACTION_WITHDRAW = keccak256("notes.withdraw");
@@ -26,6 +28,7 @@ contract Notes is ZamaEthereumConfig, PlayerAuth, AccessControl {
     }
 
     IChroma public immutable chroma;
+    ICarried public immutable carried;
     uint256 public noteCount;
     mapping(address player => euint64) private _banked;
     mapping(uint256 noteId => Note) private _notes;
@@ -39,9 +42,10 @@ contract Notes is ZamaEthereumConfig, PlayerAuth, AccessControl {
     error NotNoteOwner(uint256 noteId, address player);
     error InvalidReceiver(address to);
 
-    constructor(address admin, IChroma chroma_) EIP712("ELEMENTAL Notes", "1") {
+    constructor(address admin, IChroma chroma_, ICarried carried_) EIP712("ELEMENTAL Notes", "1") {
         _grantRole(DEFAULT_ADMIN_ROLE, admin);
         chroma = chroma_;
+        carried = carried_;
     }
 
     function bankedOf(address player) external view returns (euint64) {
@@ -90,6 +94,7 @@ contract Notes is ZamaEthereumConfig, PlayerAuth, AccessControl {
         FHE.allow(value, player);
         noteId = ++noteCount;
         _notes[noteId] = Note({owner: player, value: value});
+        _report(address(0), player, value);
         emit NoteIssued(noteId, player, value);
     }
 
@@ -104,6 +109,7 @@ contract Notes is ZamaEthereumConfig, PlayerAuth, AccessControl {
         Note memory n = _notes[noteId];
         if (n.owner != player) revert NotNoteOwner(noteId, player);
         delete _notes[noteId];
+        _report(player, address(0), n.value);
         _setBanked(player, FHE.add(_banked[player], n.value));
         emit NoteRedeemed(noteId, player, n.value);
     }
@@ -118,7 +124,13 @@ contract Notes is ZamaEthereumConfig, PlayerAuth, AccessControl {
         if (to == address(0)) revert InvalidReceiver(to);
         _notes[noteId].owner = to;
         FHE.allow(_notes[noteId].value, to);
+        _report(from, to, _notes[noteId].value);
         emit NoteMoved(noteId, from, to);
+    }
+
+    function _report(address from, address to, euint64 value) private {
+        FHE.allowTransient(value, address(carried));
+        carried.onMove(from, to, value, false);
     }
 
     /// Takes up to `amount` from the player's banked coin: all of it if banked, otherwise zero.
