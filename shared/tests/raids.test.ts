@@ -66,7 +66,7 @@ test('party: invite, accept, leader hand-over, size limit, no joining mid-raid',
 
 test('loot split: equal is fair within one unit, need honours declarations, leader assigns', () => {
   const kinds = cfg.itemKinds;
-  const haul = [{ kind: 'warden_core', qty: 1 }, { kind: 'ember_glass', qty: 3 }, { kind: 'old_iron', qty: 5 }, { kind: 'ignis_shard', qty: 4 }];
+  const haul = [{ kind: 'warden_core', qty: 1 }, { kind: 'ember_glass', qty: 3 }, { kind: 'old_iron', qty: 5 }, { kind: 'shard_ignis', qty: 4 }];
   const eq = splitLoot(haul, ['a', 'b', 'c'], 'equal', kinds, { leaderId: 'a' });
   const values = Object.values(eq).map((b) => bagValue(b, kinds));
   assert.ok(Math.max(...values) - Math.min(...values) <= 140, `equal shares ${values}`);
@@ -81,7 +81,7 @@ test('loot split: equal is fair within one unit, need honours declarations, lead
 });
 
 test('losing takes exactly a quarter of carried CHROMA and items, and wears gear heavily', () => {
-  const carried = { chroma: 403, items: { old_iron: 6, ember_glass: 2, ignis_shard: 4 }, gear: [{ id: 'g1', kind: 'ruin_blade', wear: 0.2 }] };
+  const carried = { chroma: 403, items: { old_iron: 6, ember_glass: 2, shard_ignis: 4 }, gear: [{ id: 'g1', kind: 'ruin_blade', wear: 0.2 }] };
   const r = applyRaidLoss(carried, cfg.loss, seededRng(7));
   assert.equal(r.lostChroma, 100);
   assert.equal(r.kept.chroma, 303);

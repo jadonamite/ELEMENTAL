@@ -1772,16 +1772,16 @@
         "basePrice": 140,
         "rarity": "rare"
       },
-      "ignis_shard": {
-        "name": "IGNIS Shard",
+      "shard_ignis": {
+        "name": "Crimson shard",
         "kind": "shard",
         "basePrice": 10,
         "rarity": "common"
       },
-      "aura_shard": {
-        "name": "AURA Shard",
+      "shard_aura": {
+        "name": "White shard",
         "kind": "shard",
-        "basePrice": 14,
+        "basePrice": 10,
         "rarity": "uncommon"
       },
       "ruin_blade": {
@@ -2039,7 +2039,7 @@
               "max": 3
             },
             {
-              "item": "ignis_shard",
+              "item": "shard_ignis",
               "chance": 0.8,
               "min": 1,
               "max": 3
@@ -2077,7 +2077,7 @@
               "max": 2
             },
             {
-              "item": "aura_shard",
+              "item": "shard_aura",
               "chance": 0.5,
               "min": 1,
               "max": 2
