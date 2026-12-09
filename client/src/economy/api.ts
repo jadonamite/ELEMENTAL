@@ -69,7 +69,7 @@ export function isGuestSession(): boolean {
   return getStoredAuthToken() === null;
 }
 
-async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!hasGameServer()) throw new EconomyError('Unavailable', 503);
   const token = getStoredAuthToken();
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };

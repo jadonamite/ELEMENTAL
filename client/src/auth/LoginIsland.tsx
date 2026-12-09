@@ -2,6 +2,7 @@ import { StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { getAccessToken, PrivyProvider, useLogin, usePrivy } from '@privy-io/react-auth';
 import type { DrawingResult } from '../opening.js';
+import { privyAppId, privyConfig } from '../zama/privy.js';
 import {
   postSession,
   hasGameServer,
@@ -157,21 +158,14 @@ export function mountLoginIsland(
   props: LoginIslandProps,
 ): { unmount: () => void } {
   const root: Root = createRoot(container);
-  const appId = (import.meta as unknown as { env?: { VITE_PRIVY_APP_ID?: string } }).env
-    ?.VITE_PRIVY_APP_ID;
+  const appId = privyAppId();
 
   root.render(
     <StrictMode>
       {appId ? (
         <PrivyProvider
           appId={appId}
-          config={{
-            loginMethods: ['google', 'email'],
-            appearance: {
-              theme: 'dark',
-              showWalletLoginFirst: false,
-            },
-          }}
+          config={privyConfig}
         >
           <LoginCard {...props} />
         </PrivyProvider>

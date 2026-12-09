@@ -239,3 +239,11 @@
 @media (prefers-reduced-motion: reduce) {
   .counting-house-panel { animation: none; }
 }
+
+.counting-house-verify {
+  display: inline-block;
+  margin-top: 12px;
+  color: inherit;
+  opacity: 0.8;
+  text-decoration: underline;
+}

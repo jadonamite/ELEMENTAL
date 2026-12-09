@@ -27,6 +27,7 @@ import { TradeWindow } from './trade-window.js';
 import { isOutlawHolder, onGround, placesFor, PLACE_REACH, TRADE_REACH, SINDR_MERCHANTS } from '../../../shared/src/index.js';
 import { stallsShut } from '../../../shared/src/net/clock.js';
 import { WorldLoot } from './world-loot.js';
+import { chainSession, type ChainNews, type ChainSession } from '../zama/chain.js';
 
 // The money loop in the town: loot that falls where enemies die, picked up by walking over it, sold at
 // the market stalls, banked at counting houses, read on the notice board, and traded hand to hand with
@@ -101,6 +102,9 @@ export class TownEconomy {
   private door: MoneyDoor = httpDoor;
   /** True once the server has told us the purse at least once. */
   private known = false;
+  /** A signed-in player's coin lives on chain once this is set; the server ledger no longer holds it. */
+  private chain: ChainSession | null = null;
+  private chainOff: (() => void) | null = null;
   /** The pile an outlaw took from the hero, while he holds it. */
   private heldDrop: string | null = null;
 
@@ -126,7 +130,7 @@ export class TownEconomy {
     });
     this.shop = new ShopWindow({
       satchel: () => this.items,
-      coin: () => this.coin,
+      coin: () => this.purseCoin,
       changed: () => this.refresh(),
       trade: (action, merchantId, item) => this.shuttered
         ? Promise.reject(new Error('The stalls are shuttered for the night'))
@@ -137,13 +141,14 @@ export class TownEconomy {
       sold: (merchant) => this.events.stallSold?.(merchant),
     });
     this.countingHouse = new CountingHouseWindow({
-      coin: () => this.coin,
+      coin: () => this.purseCoin,
       accountId: () => this.accountId,
       changed: () => this.refresh(),
       deposit: (houseId, amount) => this.door.deposit(houseId, amount),
       withdraw: (houseId, noteId) => this.door.withdraw(houseId, noteId),
       notes: (houseId) => this.door.notes(houseId, this.accountId ?? undefined),
       isGuest: () => isGuestSession(),
+      chain: () => this.chain,
     });
     this.noticeBoard = new NoticeBoardWindow({
       standing: () => this.standingNow,
@@ -153,7 +158,7 @@ export class TownEconomy {
       isGuest: () => isGuestSession(),
     });
     this.tradeWindow = new TradeWindow({
-      coin: () => this.coin,
+      coin: () => this.purseCoin,
       satchel: () => this.items,
       changed: () => this.refresh(),
       offer: (partnerId, chroma, items) => this.door.offerTrade(partnerId, chroma, items),
@@ -164,7 +169,7 @@ export class TownEconomy {
     });
     this.satchelWindow = new SatchelWindow({
       satchel: () => this.items,
-      coin: () => this.coin,
+      coin: () => this.purseCoin,
       worn: () => this.worn,
       wear: (item) => this.wear(item),
       changed: () => this.refresh(),
@@ -176,7 +181,7 @@ export class TownEconomy {
   get carried(): { chroma: number; weight: number } | null {
     if (!this.enabled || !this.known) return null;
     const weight = Object.values(this.items).reduce((sum, n) => sum + n, 0);
-    return { chroma: this.coin, weight };
+    return { chroma: this.purseCoin, weight };
   }
 
   get satchelItems(): Record<string, number> {
@@ -382,6 +387,7 @@ export class TownEconomy {
       this.items = p.items;
       this.known = true;
     });
+    room.on('chain', (m) => this.chain?.news(m as ChainNews));
     room.on('loot', (m) => this.loot?.replace((m as { piles: LootPile[] }).piles));
     room.on('loot_new', (m) => {
       const pile = (m as { pile: LootPile }).pile;
@@ -492,6 +498,7 @@ export class TownEconomy {
   }
 
   dispose(): void {
+    this.chainOff?.();
     this.loot?.dispose();
     this.shop?.dispose();
     this.countingHouse?.dispose();
@@ -515,6 +522,16 @@ export class TownEconomy {
       // Default is rags
     }
     await this.refresh();
+    const chain = await chainSession();
+    if (chain && this.enabled) {
+      this.chain = chain;
+      this.chainOff = chain.subscribe(() => this.countingHouse?.chainChanged());
+    }
+  }
+
+  /** The purse as the player sees it: decrypted from the chain when their coin lives there. */
+  private get purseCoin(): number {
+    return this.chain ? Number(this.chain.view.purse ?? 0n) : this.coin;
   }
 
   async refresh(): Promise<void> {

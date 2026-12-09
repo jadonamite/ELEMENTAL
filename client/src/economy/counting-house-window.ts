@@ -1,4 +1,5 @@
 import { type CountingHouseNote } from './api.js';
+import type { ChainSession } from '../zama/chain.js';
 import './counting-house-window.css';
 
 export interface CountingHouseWindowEvents {
@@ -9,6 +10,8 @@ export interface CountingHouseWindowEvents {
   withdraw(houseId: string, noteId: string): Promise<{ withdrawnAmount: number; note: CountingHouseNote }>;
   notes(houseId: string): Promise<CountingHouseNote[]>;
   isGuest(): boolean;
+  /** Set once the player's coin lives on chain: the house then banks it there. */
+  chain?(): ChainSession | null;
 }
 
 function escape(text: string): string {
@@ -54,6 +57,7 @@ export class CountingHouseWindow {
   close(): void {
     this.el.hidden = true;
     this.houseId = null;
+    this.chainNotice = '';
     document.body.classList.remove('counting-house-open');
     document.querySelector<HTMLCanvasElement>('canvas')?.focus();
   }
@@ -66,6 +70,12 @@ export class CountingHouseWindow {
   private async render(notice = ''): Promise<void> {
     const id = this.houseId;
     if (!id) return;
+
+    const chain = this.events.chain?.() ?? null;
+    if (chain) {
+      this.renderChain(id, chain, notice);
+      return;
+    }
 
     if (this.events.isGuest()) {
       this.el.innerHTML = `
@@ -165,6 +175,82 @@ export class CountingHouseWindow {
     `;
 
     this.bindEvents(id, purseCoin);
+  }
+
+  /** The chain settled something or decrypted a balance: redraw if the house is open. */
+  chainChanged(): void {
+    if (this.isOpen && this.events.chain?.()) void this.render(this.chainNotice);
+  }
+
+  private chainNotice = '';
+
+  /**
+   * The counting house on chain: coin moves between purse and vault by amount. Both sums are
+   * decrypted in this browser; the chain itself shows only sealed handles.
+   */
+  private renderChain(houseId: string, chain: ChainSession, notice: string): void {
+    const v = chain.view;
+    const purse = v.purse === null ? null : Number(v.purse);
+    const vault = v.banked === null ? null : Number(v.banked);
+    const sum = (n: number | null) => (n === null ? 'reading' : `${n.toLocaleString()} CHROMA`);
+    const settling = v.settling !== null;
+    const verify = v.lastTx ? `<a class="counting-house-verify" href="${escape(chain.txUrl(v.lastTx))}" target="_blank" rel="noreferrer">See it on the chain</a>` : '';
+    const status = settling ? `<p class="counting-house-notice" role="status">${escape(v.settling!)}. The house is sealing the sum. This takes about half a minute.</p>`
+      : notice ? `<p class="counting-house-notice" role="status">${escape(notice)}</p>` : '';
+    this.el.innerHTML = `
+      <div class="counting-house-panel">
+        <div class="counting-house-header">
+          <div>
+            <h2 class="counting-house-title">Counting House</h2>
+            <div class="counting-house-subtitle">Depository of Sindr</div>
+            <div class="counting-house-balances">
+              <span>Purse: <strong>${sum(purse)}</strong></span>
+              <span>Vault: <strong>${sum(vault)}</strong></span>
+            </div>
+          </div>
+          <button class="counting-house-close" type="button">Close</button>
+        </div>
+        <div class="counting-house-body">
+          ${status}
+          <div class="counting-house-section">
+            <h3 class="counting-house-heading">Move CHROMA</h3>
+            <p class="counting-house-hint">Coin in the vault cannot be robbed or dropped. Only you can read either sum.</p>
+            <div class="counting-house-deposit-row">
+              <input type="number" class="counting-house-input" min="1" step="1" placeholder="Amount" ${settling ? 'disabled' : ''} />
+              <div class="counting-house-quick-btns">
+                <button type="button" class="counting-house-quick-btn" data-val="10" ${settling ? 'disabled' : ''}>10</button>
+                <button type="button" class="counting-house-quick-btn" data-val="50" ${settling ? 'disabled' : ''}>50</button>
+                <button type="button" class="counting-house-quick-btn" data-val="100" ${settling ? 'disabled' : ''}>100</button>
+              </div>
+              <button type="button" class="counting-house-btn counting-house-deposit-btn" ${settling || !purse ? 'disabled' : ''}>Deposit</button>
+              <button type="button" class="counting-house-btn counting-house-withdraw-btn" ${settling || !vault ? 'disabled' : ''}>Withdraw</button>
+            </div>
+            ${verify}
+          </div>
+        </div>
+      </div>
+    `;
+    this.bindClose();
+    const input = this.el.querySelector<HTMLInputElement>('.counting-house-input');
+    this.el.querySelectorAll<HTMLButtonElement>('.counting-house-quick-btn').forEach((btn) => {
+      btn.addEventListener('click', () => { if (input && btn.dataset.val) input.value = btn.dataset.val; });
+    });
+    const move = (kind: 'deposit' | 'withdraw', have: number | null) => async () => {
+      const amount = input ? parseInt(input.value, 10) : NaN;
+      if (!Number.isSafeInteger(amount) || amount <= 0) { this.chainNotice = 'Enter a whole amount'; this.chainChanged(); return; }
+      if (have !== null && amount > have) { this.chainNotice = kind === 'deposit' ? 'You do not carry that much CHROMA' : 'The vault does not hold that much'; this.chainChanged(); return; }
+      this.chainNotice = '';
+      try {
+        const moved = kind === 'deposit' ? await chain.bank(BigInt(amount)) : await chain.withdraw(BigInt(amount));
+        this.chainNotice = moved === 0n ? 'Nothing moved: the sum was more than you hold.'
+          : `${kind === 'deposit' ? 'Deposited' : 'Withdrew'} ${moved.toLocaleString()} CHROMA.`;
+      } catch (err) {
+        this.chainNotice = err instanceof Error ? err.message : 'The house could not settle that';
+      }
+      if (this.houseId === houseId) this.chainChanged();
+    };
+    this.el.querySelector('.counting-house-deposit-btn')?.addEventListener('click', move('deposit', purse));
+    this.el.querySelector('.counting-house-withdraw-btn')?.addEventListener('click', move('withdraw', vault));
   }
 
   private bindClose(): void {

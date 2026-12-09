@@ -8,6 +8,9 @@ export default defineConfig({
   envDir: '..',
   // near-api-js depends on packages that expect Node's process, Buffer and util.
   plugins: [react(), nodePolyfills({ include: ['process', 'buffer', 'util'], globals: { process: true, Buffer: true } })],
+  // The encryption library loads its WASM and worker itself; prebundling breaks those paths.
+  optimizeDeps: { exclude: ['@zama-fhe/sdk', '@fhevm/sdk'] },
+  worker: { format: 'es' },
   build: {
     rollupOptions: {
       // Privy imports optional Solana packages this game doesn't install.
