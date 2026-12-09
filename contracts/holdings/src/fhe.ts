@@ -1,0 +1,37 @@
+// Encryption and user decryption, kept behind a small interface so the same holdings code runs on
+// the Zama browser SDK and on the Hardhat mock.
+import type { Address, Hex } from "viem";
+
+export interface Fhe {
+  /** Encrypts a uint64 bound to (user, contract). For relayed calls, user is the relayer's address. */
+  encrypt64(value: bigint, contract: Address, user: Address): Promise<{ handle: Hex; inputProof: Hex }>;
+  /** Decrypts a handle the player is allowed to read. */
+  decrypt64(handle: Hex, contract: Address): Promise<bigint>;
+  /** Signs the decryption permit for these contracts, if the implementation needs one. */
+  grantPermit?(contracts: Address[]): Promise<void>;
+}
+
+/** The part of `ZamaSDK` (@zama-fhe/sdk 3.9.x) this package uses. */
+export interface ZamaSdkLike {
+  encrypt(params: { values: readonly { type: "euint64"; value: bigint }[]; contractAddress: Address; userAddress: Address }): Promise<{ readonly encryptedValues: readonly Hex[]; inputProof: Hex }>;
+  decryption: { decryptValues(inputs: { encryptedValue: Hex; contractAddress: Address }[]): Promise<Record<Hex, unknown>> };
+  permits: { grantPermit(contracts: Address[]): Promise<void> };
+}
+
+export function zamaFhe(sdk: ZamaSdkLike): Fhe {
+  return {
+    async encrypt64(value, contract, user) {
+      const r = await sdk.encrypt({ values: [{ type: "euint64", value }], contractAddress: contract, userAddress: user });
+      const handle = r.encryptedValues[0];
+      if (!handle) throw new Error("encrypt returned no handle");
+      return { handle, inputProof: r.inputProof };
+    },
+    async decrypt64(handle, contract) {
+      const out = await sdk.decryption.decryptValues([{ encryptedValue: handle, contractAddress: contract }]);
+      const v = out[handle] ?? out[handle.toLowerCase() as Hex];
+      if (v === undefined) throw new Error(`no clear value for ${handle}`);
+      return BigInt(v as bigint);
+    },
+    grantPermit: (contracts) => sdk.permits.grantPermit(contracts),
+  };
+}

@@ -1,0 +1,130 @@
+{
+  "items": [
+    {
+      "key": "shard_ignis",
+      "id": "73556242809912924120955853362600920886469707234588877317009282135976277844467",
+      "name": "Crimson shard",
+      "basePrice": 10,
+      "taxable": true
+    },
+    {
+      "key": "shard_aques",
+      "id": "46834019420338254814943460808030125153974680725932325246805312380691628672317",
+      "name": "Azure shard",
+      "basePrice": 10,
+      "taxable": true
+    },
+    {
+      "key": "shard_terra",
+      "id": "33312328730178879294893356315249267722989061151153598991668993422132681439429",
+      "name": "Ochre shard",
+      "basePrice": 10,
+      "taxable": true
+    },
+    {
+      "key": "shard_aura",
+      "id": "66872604146068222158003702887362479732618836096025804744207486969445547594618",
+      "name": "White shard",
+      "basePrice": 10,
+      "taxable": true
+    },
+    {
+      "key": "material",
+      "id": "99240841505015105419033970981811731824434649145613432206502050257261105735428",
+      "name": "Raw material",
+      "basePrice": 15,
+      "taxable": true
+    },
+    {
+      "key": "old_iron",
+      "id": "8675250295269429075925007052381161703850805781639486361625990408582318337970",
+      "name": "Old Iron",
+      "basePrice": 12,
+      "taxable": true
+    },
+    {
+      "key": "ember_glass",
+      "id": "70129582764196847286130176858778646907322189838250112025911227722990247892106",
+      "name": "Ember Glass",
+      "basePrice": 40,
+      "taxable": true
+    },
+    {
+      "key": "waystone_dust",
+      "id": "9090624195382232209184909018167010689139322113032554576889139023805191028796",
+      "name": "Waystone Dust",
+      "basePrice": 90,
+      "taxable": true
+    },
+    {
+      "key": "warden_core",
+      "id": "109309423120154806724245051113622779987197226815176628671589242950479701927716",
+      "name": "Warden's Core",
+      "basePrice": 140,
+      "taxable": true
+    },
+    {
+      "key": "potion",
+      "id": "59710498985667419432302744797435570258945459414554425870464196060764290947237",
+      "name": "Potion",
+      "basePrice": 20,
+      "taxable": false
+    },
+    {
+      "key": "supplies",
+      "id": "16801276753702606449426187462758068582577897233019241509605589154199864730326",
+      "name": "Supplies",
+      "basePrice": 25,
+      "taxable": false
+    },
+    {
+      "key": "item",
+      "id": "8976442865170203578092587981055197506424357949289128393410069698948498931697",
+      "name": "Gear",
+      "basePrice": 150,
+      "taxable": false
+    },
+    {
+      "key": "ruin_blade",
+      "id": "47020082437166655040480201582283921427546016078261355255198064730238935276252",
+      "name": "Pre-Edict Blade",
+      "basePrice": 150,
+      "taxable": false
+    },
+    {
+      "key": "carved_bracer",
+      "id": "81788425169709228407452720279495963584815619645706218060113831744261544575947",
+      "name": "Carved Bracer",
+      "basePrice": 95,
+      "taxable": false
+    },
+    {
+      "key": "armour_shaper_ignis",
+      "id": "46227127457501688676482254409603403690608625553025131666740460765740897049822",
+      "name": "IGNIS Shaper armour",
+      "basePrice": 60,
+      "taxable": false
+    },
+    {
+      "key": "armour_shaper_aques",
+      "id": "7812835887630261936545870403456872313541136181740379159024928033547772470322",
+      "name": "AQUES Shaper armour",
+      "basePrice": 90,
+      "taxable": false
+    },
+    {
+      "key": "armour_shaper_aura",
+      "id": "5894055694980877141973978493794682905811234506712962464574206217308355596339",
+      "name": "AURA Shaper armour",
+      "basePrice": 90,
+      "taxable": false
+    },
+    {
+      "key": "undervault_key",
+      "id": "74129499873362535727110500284589443289554156128050827573375841272455328054721",
+      "name": "Undervault Key",
+      "basePrice": 45,
+      "taxable": false
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "network": "sepolia",
+  "chainId": 11155111,
+  "contracts": {
+    "Chroma": {
+      "address": "0xD1A84ED292BD74b0C275E061d3bc61a4083a1624",
+      "tx": "0xd5ddd676bdcb7f1e4ed4cd980a50dfa1305d7803cc74130508b4c4345b3f4352",
+      "block": 12300581,
+      "deployedAt": "2026-12-09T06:48:38.968Z"
+    },
+    "Items": {
+      "address": "0xD76E7df85158e2B8358A1d648548F2489BdB257C",
+      "tx": "0x418ce92badb7325fc57dd0f6a0b2da3a15bc7acc4be503f5dce83a5e081e8d43",
+      "block": 12300582,
+      "deployedAt": "2026-12-09T06:48:49.642Z"
+    },
+    "Notes": {
+      "address": "0x25E7424B69b3666810a3ae632ef3744F0fDD2904",
+      "tx": "0x7793e9062889a063a0d3a730e704a7047b0af694eba7ff98ab1df736922b30d1",
+      "block": 12300583,
+      "deployedAt": "2026-12-09T06:49:01.923Z"
+    },
+    "Carried": {
+      "address": "0x47A2BCD18a81d10dB7220f98F15f57D3D0B99bb6",
+      "tx": "0x6bb47192d0c346d50e2f1e75c630ce1173ef9f7d79a4d012e7cb9e228049afde",
+      "block": 12300580,
+      "deployedAt": "2026-12-09T06:48:27.265Z"
+    }
+  },
+  "treasury": "0xF64915f951Ef8a8307783B7feF702F856aDc01eB",
+  "genesisSupply": "100000000"
+}

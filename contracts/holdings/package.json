@@ -1,0 +1,14 @@
+{
+  "name": "@elemental/holdings",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Typed client for ELEMENTAL's coin, items and notes: signed relayed actions, encrypted inputs and read-back.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js", "require": "./dist/index.js" } },
+  "files": ["dist"],
+  "scripts": { "build": "tsc -p .", "typecheck": "tsc -p . --noEmit" },
+  "dependencies": { "viem": "^2" },
+  "devDependencies": { "@zama-fhe/sdk": "3.9.2", "typescript": "^5.9.3" }
+}
