@@ -56,29 +56,40 @@ export class ChainQueue {
     this.log = deps.log ?? ((l) => console.log(`[chain] ${l}`));
   }
 
-  /** Records the job and resolves once it is sent (status "sent", with its hash) or has failed. */
+  /**
+   * Records the job inside whatever transaction the caller has open (a savepoint), so a job exists
+   * only if the game change it belongs to was kept. Sending starts once that work has finished.
+   * Resolves when the job is sent (status "sent", with its hash) or has failed.
+   */
   enqueue(input: JobInput): Promise<JobView> {
     const db = this.deps.db;
+    if (!input.call === !input.pay) throw new Error('A job is either a call or a payment');
     if (input.onceKey) {
       const prior = db.prepare('SELECT job_id FROM zama_once WHERE key = ?').get(input.onceKey) as { job_id: string } | undefined;
       if (prior) return Promise.resolve(this.view(prior.job_id)!);
     }
-    if (!input.call === !input.pay) throw new Error('A job is either a call or a payment');
     const id = randomUUID();
     const at = this.now();
-    db.exec('BEGIN');
+    db.exec('SAVEPOINT zama_enqueue');
     try {
       db.prepare('INSERT INTO zama_jobs (id, account_id, sender, kind, call_to, call_data, pay_to, pay_amount, deadline, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .run(id, input.accountId, input.sender.address, input.kind, input.call?.to ?? '', input.call?.data ?? '', input.pay?.to ?? null, input.pay?.amount.toString() ?? null,
           input.deadline === undefined ? null : Number(input.deadline), 'queued', at, at);
       if (input.onceKey) db.prepare('INSERT INTO zama_once (key, job_id, at) VALUES (?, ?, ?)').run(input.onceKey, id, at);
-      db.exec('COMMIT');
+      db.exec('RELEASE zama_enqueue');
     } catch (e) {
-      db.exec('ROLLBACK');
+      db.exec('ROLLBACK TO zama_enqueue');
+      db.exec('RELEASE zama_enqueue');
       throw e;
     }
     this.senders.set(input.sender.address.toLowerCase(), input.sender);
-    return this.schedule(id);
+    return new Promise((resolve, reject) => {
+      setImmediate(() => {
+        // The caller's transaction rolled back: the job was never kept.
+        if (!this.row(id)) return reject(new Error('The change this job belonged to was not kept'));
+        this.schedule(id).then(resolve, reject);
+      });
+    });
   }
 
   /** After a restart: wait for every sent job and send every queued one again. */

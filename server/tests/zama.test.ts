@@ -139,3 +139,19 @@ test('a payment is written down before it is encrypted, and waits out an encrypt
   assert.equal(sent.status, 'sent');
   assert.deepEqual(chain.sent, ['0xff']);
 });
+
+test('a job queued inside a game transaction is kept and sent only if that transaction is', async () => {
+  const db = freshDb();
+  const chain = fakeChain();
+  const queue = new ChainQueue({ db, client: chain.client, send: chain.send, log: () => {} });
+  db.exec('BEGIN');
+  const kept = queue.enqueue({ accountId: 'alice', sender: relayer, kind: 'arrival', call: { to: WALLET_A, data: '0x01' }, onceKey: 'arrival:alice' });
+  db.exec('COMMIT');
+  db.exec('BEGIN');
+  const dropped = queue.enqueue({ accountId: 'bob', sender: relayer, kind: 'arrival', call: { to: WALLET_B, data: '0x02' }, onceKey: 'arrival:bob' });
+  db.exec('ROLLBACK');
+  assert.equal((await kept).status, 'sent');
+  await assert.rejects(dropped, /not kept/);
+  assert.deepEqual(chain.sent, ['0x01']);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM zama_once WHERE key = 'arrival:bob'").get()!.n, 0);
+});
