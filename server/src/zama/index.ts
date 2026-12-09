@@ -7,7 +7,8 @@ import { ARRIVAL_GRANT, TREASURY_ACCOUNT_ID } from '@elements/shared';
 import { getDatabase } from '../db.js';
 import { getAccountBalance, recordTransaction } from '../economy/ledgerService.js';
 import { chainClient, sendFrom } from './chain.js';
-import { encryptAs } from './fhe.js';
+import { DrawingDesk } from './drawing.js';
+import { encryptAs, fheFor } from './fhe.js';
 import { Indexer } from './indexer.js';
 import { ChainQueue, type JobView } from './queue.js';
 import { zamaSettings, type ZamaSettings } from './settings.js';
@@ -20,6 +21,8 @@ export class ZamaService {
   readonly wallets: WalletBook;
   readonly queue: ChainQueue;
   readonly indexer: Indexer;
+  /** Null until the Drawing contract is deployed. */
+  readonly drawing: DrawingDesk | null;
 
   constructor(readonly settings: ZamaSettings, private readonly db: DatabaseSync, owns?: WalletOwnership) {
     const client = chainClient(settings);
@@ -33,6 +36,9 @@ export class ZamaService {
       },
     });
     this.indexer = new Indexer(settings, db, this.wallets, client);
+    this.drawing = settings.deployment.drawing
+      ? new DrawingDesk({ settings, db, queue: this.queue, wallets: this.wallets, client, fhe: () => fheFor(settings, settings.treasury) })
+      : null;
   }
 
   start(): void {
@@ -48,7 +54,7 @@ export class ZamaService {
       enabled: true,
       chainId: s.deployment.chainId,
       rpcUrl: s.rpcUrl,
-      contracts: { chroma: s.deployment.chroma, items: s.deployment.items, notes: s.deployment.notes, carried: s.deployment.carried },
+      contracts: { chroma: s.deployment.chroma, items: s.deployment.items, notes: s.deployment.notes, carried: s.deployment.carried, drawing: s.deployment.drawing ?? null },
       wallet: bound?.address ?? null,
       relayer: bound ? s.relayers[bound.relayer]!.address : null,
     };

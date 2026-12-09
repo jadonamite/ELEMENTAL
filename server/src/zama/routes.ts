@@ -2,12 +2,55 @@
 // account's recent chain jobs (the pending inbox).
 import type { Application, Request, Response } from 'express';
 import type { RelayRequest } from '@elemental/holdings';
+import { DrawingRefused } from './drawing.js';
 import { isAccountAllowed } from '../rate-limit.js';
 import { zama } from './index.js';
 
 type RequireAccount = (req: Request, res: Response) => Promise<string | null>;
 
-export function registerZamaRoutes(app: Application, requireAccount: RequireAccount): void {
+const refusal = (res: Response, e: unknown) => {
+  res.status(e instanceof DrawingRefused ? 409 : 502).json({ error: e instanceof Error ? e.message : 'Refused' });
+};
+
+export function registerZamaRoutes(app: Application, requireAccount: RequireAccount, ipOf: (req: Request) => string): void {
+  // The Drawing. A guest rolls on a key their browser holds; signed in, that roll moves to their wallet
+  // (or their wallet rolls), and opening it stores their nation.
+  app.post('/api/zama/drawing/rise', async (req, res) => {
+    const desk = zama()?.drawing;
+    if (!desk) { res.status(503).json({ error: 'The Drawing is not on chain' }); return; }
+    try {
+      const job = await desk.riseGuest(String(req.body?.address ?? ''), req.body?.signature, ipOf(req));
+      res.json({ job });
+    } catch (e) { refusal(res, e); }
+  });
+
+  app.post('/api/zama/drawing/rise-mine', async (req, res) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    const desk = zama()?.drawing;
+    if (!desk) { res.status(503).json({ error: 'The Drawing is not on chain' }); return; }
+    try { res.json({ job: await desk.riseMine(accountId) }); } catch (e) { refusal(res, e); }
+  });
+
+  app.post('/api/zama/drawing/move', async (req, res) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    const desk = zama()?.drawing;
+    if (!desk) { res.status(503).json({ error: 'The Drawing is not on chain' }); return; }
+    try { res.json({ job: await desk.moveGuest(accountId, req.body as RelayRequest) }); } catch (e) { refusal(res, e); }
+  });
+
+  app.post('/api/zama/drawing/open', async (req, res) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    const desk = zama()?.drawing;
+    if (!desk) { res.status(503).json({ error: 'The Drawing is not on chain' }); return; }
+    try {
+      const r = await desk.open(accountId);
+      res.json({ rising: { role: r.role, element: r.element ?? null } });
+    } catch (e) { refusal(res, e); }
+  });
+
   app.get('/api/zama/config', async (req, res) => {
     const accountId = await requireAccount(req, res);
     if (!accountId) return;

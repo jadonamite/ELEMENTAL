@@ -33,7 +33,13 @@ export function migrateZama(db: DatabaseSync): void {
       job_id TEXT NOT NULL,
       at INTEGER NOT NULL
     );
-    CREATE TABLE IF NOT EXISTS zama_state (
+    CREATE TABLE IF NOT EXISTS zama_rises (
+      address TEXT PRIMARY KEY,
+      ip TEXT NOT NULL,
+      at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS zama_rises_ip ON zama_rises (ip, at);
+        CREATE TABLE IF NOT EXISTS zama_state (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );

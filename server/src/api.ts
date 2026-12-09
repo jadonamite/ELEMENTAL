@@ -5,6 +5,7 @@ import { getDatabase } from './db.js';
 import { isOutlawKind, localOutlawKey, type Killer, type LootPile } from '@elements/shared';
 import { verifyToken } from './auth.js';
 import { registerZamaRoutes } from './zama/routes.js';
+import { zama } from './zama/index.js';
 import { createGuestRising, createOrGetAccount, createOrGetRising, getRising, getControlProgress, saveControlProgress } from './db.js';
 import { isAccountAllowed, isIpAllowed } from './rate-limit.js';
 import { isOutsider } from './net/money.js';
@@ -159,6 +160,11 @@ export function setupApi(app: Application): void {
       res.status(429).json({ error: 'Too many requests' });
       return;
     }
+    // With the Drawing on chain, a guest rolls there instead (POST /api/zama/drawing/rise).
+    if (zama()?.drawing) {
+      res.status(409).json({ error: 'The Drawing is on chain' });
+      return;
+    }
     const guest = createGuestRising(ip);
     if (!guest) {
       res.status(429).json({ error: 'Too many Drawings from this address today' });
@@ -182,8 +188,14 @@ export function setupApi(app: Application): void {
       return;
     }
 
+    // With the Drawing on chain the server never rolls for an account: the result comes from the chain.
+    const onChain = zama()?.drawing;
     const ticket = typeof req.body?.guestTicket === 'string' ? req.body.guestTicket : undefined;
-    const rising = createOrGetRising(accountId, undefined, undefined, ticket);
+    const rising = onChain ? getRising(accountId) : createOrGetRising(accountId, undefined, undefined, ticket);
+    if (!rising) {
+      res.status(409).json({ error: 'The Drawing is on chain' });
+      return;
+    }
 
     res.json({
       accountId: accountId,
@@ -215,7 +227,7 @@ export function setupApi(app: Application): void {
     res.json({ progress: saveControlProgress(accountId, req.body.progress) });
   });
 
-  registerZamaRoutes(app, requireAccount);
+  registerZamaRoutes(app, requireAccount, extractIp);
 
   app.get('/api/story/mission', async (req: Request, res: Response) => {
     const accountId = await requireAccount(req, res);

@@ -515,28 +515,28 @@ export function createOrGetRising(
   const rolled: { role: RisingRole; element?: Element | null } = claim ?? roll(rand);
   // A guest ticket rolled before the nation draw existed: its Hush draws the nation now.
   if (rolled.role === 'Hush' && !rolled.element) rolled.element = drawNation(rand);
+  return storeRising(accountId, { role: rolled.role, element: rolled.element ?? null }, db, now);
+}
 
+/** Stores an account's Drawing result, once; a second store returns the first. */
+export function storeRising(
+  accountId: string,
+  result: { role: RisingRole; element: Element | null },
+  db: DatabaseSync = getDatabase(),
+  now = Date.now(),
+): RisingRecord {
+  createOrGetAccount(accountId, db);
   try {
     // A new character starts at the bottom of the climb; only a master's trial raises it.
     db.prepare('INSERT INTO risings (account_id, role, element, created_at, tier) VALUES (?, ?, ?, ?, ?)').run(
       accountId,
-      rolled.role,
-      rolled.element ?? null,
+      result.role,
+      result.element,
       now,
       CLIMB.startTier,
     );
-    db.prepare('UPDATE accounts SET role = ?, element = ? WHERE id = ?').run(
-      rolled.role,
-      rolled.element ?? null,
-      accountId,
-    );
-    return {
-      account_id: accountId,
-      role: rolled.role,
-      element: rolled.element ?? null,
-      created_at: now,
-      tier: CLIMB.startTier,
-    };
+    db.prepare('UPDATE accounts SET role = ?, element = ? WHERE id = ?').run(result.role, result.element, accountId);
+    return { account_id: accountId, role: result.role, element: result.element, created_at: now, tier: CLIMB.startTier };
   } catch {
     const current = getRising(accountId, db);
     if (current) {

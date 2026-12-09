@@ -5,10 +5,12 @@ import type { Address, Hex } from "viem";
 export interface Fhe {
   /** Encrypts a uint64 bound to (user, contract). For relayed calls, user is the relayer's address. */
   encrypt64(value: bigint, contract: Address, user: Address): Promise<{ handle: Hex; inputProof: Hex }>;
-  /** Decrypts a handle the player is allowed to read. */
+  /** Decrypts a handle the player is allowed to read (any unsigned type, as a bigint). */
   decrypt64(handle: Hex, contract: Address): Promise<bigint>;
   /** Signs the decryption permit for these contracts, if the implementation needs one. */
   grantPermit?(contracts: Address[]): Promise<void>;
+  /** Decrypts a handle made publicly decryptable, with the proof a contract checks (FHE.checkSignatures). */
+  publicDecrypt?(handle: Hex): Promise<{ value: bigint; proof: Hex }>;
 }
 
 /** The part of `ZamaSDK` (@zama-fhe/sdk 3.9.x) this package uses. */
@@ -16,6 +18,12 @@ export interface ZamaSdkLike {
   encrypt(params: { values: readonly { type: "euint64"; value: bigint }[]; contractAddress: Address; userAddress: Address }): Promise<{ readonly encryptedValues: readonly Hex[]; inputProof: Hex }>;
   decryption: { decryptValues(inputs: { encryptedValue: Hex; contractAddress: Address }[]): Promise<Record<Hex, unknown>> };
   permits: { grantPermit(contracts: Address[]): Promise<void> };
+  relayer: {
+    decryptPublicValuesWithSignatures(params: { encryptedValues: Hex[] }): Promise<{
+      clearValues: readonly { value: unknown }[];
+      checkSignaturesArgs: { decryptionProof: Hex };
+    }>;
+  };
 }
 
 export function zamaFhe(sdk: ZamaSdkLike): Fhe {
@@ -33,5 +41,11 @@ export function zamaFhe(sdk: ZamaSdkLike): Fhe {
       return BigInt(v as bigint);
     },
     grantPermit: (contracts) => sdk.permits.grantPermit(contracts),
+    async publicDecrypt(handle) {
+      const r = await sdk.relayer.decryptPublicValuesWithSignatures({ encryptedValues: [handle] });
+      const v = r.clearValues[0]?.value;
+      if (v === undefined) throw new Error(`no public value for ${handle}`);
+      return { value: BigInt(v as bigint), proof: r.checkSignaturesArgs.decryptionProof };
+    },
   };
 }
