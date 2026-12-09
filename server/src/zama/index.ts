@@ -48,15 +48,22 @@ export class ZamaService {
 
   /** What the browser needs to act: contracts, chain, and this account's relayer and wallet. */
   publicConfig(accountId: string) {
-    const s = this.settings;
     const bound = this.wallets.of(accountId);
+    return {
+      ...this.chainFacts(),
+      wallet: bound?.address ?? null,
+      relayer: bound ? this.settings.relayers[bound.relayer]!.address : null,
+    };
+  }
+
+  /** What anyone may know before signing in: the chain and the contract addresses. */
+  chainFacts() {
+    const s = this.settings;
     return {
       enabled: true,
       chainId: s.deployment.chainId,
       rpcUrl: s.rpcUrl,
       contracts: { chroma: s.deployment.chroma, items: s.deployment.items, notes: s.deployment.notes, carried: s.deployment.carried, drawing: s.deployment.drawing ?? null },
-      wallet: bound?.address ?? null,
-      relayer: bound ? s.relayers[bound.relayer]!.address : null,
     };
   }
 

@@ -11,10 +11,9 @@ import {
   hasGameServer,
   isOfflineMode,
   mountLoginIsland,
-  postGuestRising,
-  postRising,
   postSession,
 } from './auth/index.js';
+import { accountRising, guestRising, hasGuestDrawing } from './zama/drawing.js';
 import { drawNation, roll } from '../../shared/src/rising/roll.js';
 import type { RisingResult } from '../../shared/src/rising/types.js';
 import { playDrawingReveal, prepareDrawing, type DrawingKit } from './opening/drawing-reveal.js';
@@ -195,8 +194,8 @@ export class OpeningFlow {
         return;
       }
       const ticket = getGuestTicket();
-      if (ticket) {
-        const claimed = await postRising(token, ticket);
+      if (ticket || hasGuestDrawing()) {
+        const claimed = await accountRising(token, ticket);
         clearGuestTicket();
         localStorage.setItem(STORAGE_DRAWING_KEY, JSON.stringify(claimed));
         this.close(claimed);
@@ -342,7 +341,7 @@ export class OpeningFlow {
     if (this.isOffline || isOfflineMode()) return { result: performDrawingRoll(), offline: true };
     try {
       const token = this.authToken ?? getStoredAuthToken();
-      const result = token ? await postRising(token, getGuestTicket()) : await postGuestRising();
+      const result = token ? await accountRising(token, getGuestTicket()) : await guestRising();
       if (token) clearGuestTicket();
       return { result, offline: false };
     } catch {

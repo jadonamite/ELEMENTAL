@@ -1,17 +1,13 @@
 // The signed-in player's holdings on chain: coin in the purse and coin in the counting house.
 // Amounts are decrypted here, in the player's own browser; the game server only ever relays
 // actions the player's wallet signed, and sees handles, never amounts.
-import { createPublicClient, getAddress, http, type Address, type Hex } from 'viem';
-import { sepolia } from 'viem/chains';
-import { createHoldings, walletSigner, zamaFhe, type Deployment, type RelayRequest } from '@elemental/holdings';
+import { getAddress, type Address, type Hex } from 'viem';
+import { createHoldings, walletSigner, type ActionName, type Deployment, type RelayRequest } from '@elemental/holdings';
+import { basicsFrom, fheFor, type ChainFacts } from './sdk.js';
 import { call } from '../economy/api.js';
 import { startWalletHost } from './wallet-host.js';
 
-interface ServerChainConfig {
-  enabled: boolean;
-  chainId?: number;
-  rpcUrl?: string;
-  contracts?: { chroma: string; items: string; notes: string; carried: string };
+interface ServerChainConfig extends ChainFacts {
   wallet?: string | null;
   relayer?: string | null;
 }
@@ -55,41 +51,25 @@ export class ChainSession {
     if (config.wallet !== wallet.address) {
       config = await call<ServerChainConfig>('/api/zama/wallet', { method: 'POST', body: JSON.stringify({ address: wallet.address }) });
     }
-    if (!config.contracts || !config.relayer || !config.rpcUrl || !config.chainId) throw new Error('The chain answered without its settings');
-    const deployment: Deployment = {
-      chainId: config.chainId,
-      chroma: getAddress(config.contracts.chroma),
-      items: getAddress(config.contracts.items),
-      notes: getAddress(config.contracts.notes),
-      carried: getAddress(config.contracts.carried),
-    };
-    const publicClient = createPublicClient({ chain: sepolia, transport: http(config.rpcUrl) });
-    const [{ ZamaSDK }, { web }, { createConfig }, { sepolia: sepoliaFhe }] = await Promise.all([
-      import('@zama-fhe/sdk'),
-      import('@zama-fhe/sdk/web'),
-      import('@zama-fhe/sdk/viem'),
-      import('@zama-fhe/sdk/chains'),
-    ]);
-    const fheChain = { ...sepoliaFhe, network: config.rpcUrl } as const;
-    const sdk = new ZamaSDK(createConfig({
-      chains: [fheChain],
-      publicClient,
-      walletClient: wallet.client,
-      relayers: { [fheChain.id]: web({ offloadEncrypt: 'auto' }) },
-      runtime: self.crossOriginIsolated ? { numberOfThreads: navigator.hardwareConcurrency } : { singleThread: true },
-    } as any));
+    const basics = basicsFrom(config);
+    if (!basics || !config.relayer) throw new Error('The chain answered without its settings');
     const holdings = createHoldings({
-      deployment,
+      deployment: basics.deployment,
       player: walletSigner(wallet.client as any, wallet.address),
       relayer: getAddress(config.relayer),
-      fhe: zamaFhe(sdk as any),
-      client: publicClient as any,
+      fhe: await fheFor(basics, wallet.client),
+      client: basics.publicClient as any,
       relay: async (request: RelayRequest) => (await call<{ hash: Hex }>('/api/zama/relay', { method: 'POST', body: JSON.stringify(request) })).hash,
     });
     await holdings.grantPermit();
-    const session = new ChainSession(holdings, deployment, wallet.address);
+    const session = new ChainSession(holdings, basics.deployment, wallet.address);
     void session.refresh();
     return session;
+  }
+
+  /** Signs and relays an action that carries no amount, such as opening the Drawing. */
+  act(action: ActionName, args: unknown[]): Promise<{ hash: Hex }> {
+    return this.holdings.act(action, args);
   }
 
   subscribe(fn: (view: ChainHoldingsView) => void): () => void {
@@ -123,7 +103,7 @@ export class ChainSession {
 
   /** Purse into the counting house. Returns the amount that actually moved (zero if the purse was short). */
   bank(amount: bigint): Promise<bigint> {
-    return this.act('Depositing', async () => {
+    return this.settle('Depositing', async () => {
       // The counting house draws from the purse, so it must be the purse's operator first (once).
       if (!(await this.holdings.isOperator('chroma', this.deployment.notes))) {
         await this.holdings.allowOperator('chroma', this.deployment.notes, NEVER_EXPIRES);
@@ -134,14 +114,14 @@ export class ChainSession {
 
   /** Counting house back into the purse. */
   withdraw(amount: bigint): Promise<bigint> {
-    return this.act('Withdrawing', () => this.holdings.withdraw(amount));
+    return this.settle('Withdrawing', () => this.holdings.withdraw(amount));
   }
 
   txUrl(hash: Hex): string {
     return `https://sepolia.etherscan.io/tx/${hash}`;
   }
 
-  private async act(label: string, run: () => Promise<{ hash: Hex; moved: bigint }>): Promise<bigint> {
+  private async settle(label: string, run: () => Promise<{ hash: Hex; moved: bigint }>): Promise<bigint> {
     if (this.view.settling) throw new Error('Wait for the last one to settle');
     this.view.settling = label;
     this.emit();

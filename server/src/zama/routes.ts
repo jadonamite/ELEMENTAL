@@ -51,6 +51,10 @@ export function registerZamaRoutes(app: Application, requireAccount: RequireAcco
     } catch (e) { refusal(res, e); }
   });
 
+  app.get('/api/zama/public', (_req, res) => {
+    res.json(zama()?.chainFacts() ?? { enabled: false });
+  });
+
   app.get('/api/zama/config', async (req, res) => {
     const accountId = await requireAccount(req, res);
     if (!accountId) return;

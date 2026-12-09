@@ -1,12 +1,12 @@
 import type { DrawingResult } from '../opening.js';
 import { mountLoginIsland } from './LoginIsland.js';
+import { accountRising } from '../zama/drawing.js';
 import {
   clearGuestTicket,
   getGuestTicket,
   getStoredAuthToken,
   hasGameServer,
   isOfflineMode,
-  postRising,
   postSession,
   setStoredAuthToken,
   setStoredAccountId,
@@ -29,7 +29,7 @@ export async function saveProgressAtGate(): Promise<DrawingResult | null> {
     try {
       const session = await postSession(token);
       setStoredAccountId(session.accountId);
-      return await postRising(token, getGuestTicket());
+      return await accountRising(token, getGuestTicket());
     } catch {
       setStoredAuthToken(null);
     }
@@ -57,7 +57,7 @@ export async function saveProgressAtGate(): Promise<DrawingResult | null> {
       copy: GATE_COPY,
       onOffline: () => finish(null),
       onSuccess: (payload) => {
-        const claim = payload.rising ? Promise.resolve(payload.rising) : postRising(payload.token, getGuestTicket());
+        const claim = payload.rising ? Promise.resolve(payload.rising) : accountRising(payload.token, getGuestTicket());
         void claim
           .then((result) => {
             clearGuestTicket();

@@ -4,7 +4,7 @@
 // without reverting, so `moved` is the only honest answer to "did it work".
 import { isAddressEqual, parseEventLogs, zeroHash, type Address, type Hex, type Log, type TransactionReceipt } from "viem";
 import { chromaAbi, itemsAbi, notesAbi } from "./abi.js";
-import { actionTypedData, randomNonce, type ActionName } from "./actions.js";
+import { ACTIONS, actionTypedData, randomNonce, type ActionName } from "./actions.js";
 import { itemId, type Deployment } from "./deployment.js";
 import type { Fhe } from "./fhe.js";
 import type { RelayRequest } from "./relay.js";
@@ -122,6 +122,13 @@ export function createHoldings(o: HoldingsOptions) {
     /** Lets a game contract move this player's coin or items until `until` (unix seconds). */
     async allowOperator(contract: "chroma" | "items", operator: Address, until: bigint): Promise<{ hash: Hex }> {
       const r = await send(contract === "chroma" ? "chroma.setOperator" : "items.setOperator", [operator, until]);
+      return { hash: r.transactionHash };
+    },
+
+    /** Signs and relays any action that carries no encrypted amount (a Drawing reveal, a hand-over). */
+    async act(action: ActionName, args: unknown[]): Promise<{ hash: Hex }> {
+      if (ACTIONS[action].encrypted) throw new Error(`${action} carries an encrypted amount; use its own method`);
+      const r = await send(action, args);
       return { hash: r.transactionHash };
     },
 
