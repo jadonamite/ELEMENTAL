@@ -49,3 +49,14 @@ export function zamaFhe(sdk: ZamaSdkLike): Fhe {
     },
   };
 }
+
+/**
+ * A read refused because the decryption service has not yet seen a grant made in a recent block.
+ * The SDK reports it as NOT_ENTITLED (older versions: "not authorized"); asking again shortly succeeds.
+ */
+export function grantNotSeenYet(e: unknown): boolean {
+  for (let x: any = e; x; x = x.cause) {
+    if (x.code === "NOT_ENTITLED" || /not (yet )?(authori[sz]ed|entitled)/i.test(String(x.message ?? x))) return true;
+  }
+  return false;
+}

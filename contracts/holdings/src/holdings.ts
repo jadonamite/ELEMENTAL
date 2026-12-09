@@ -6,7 +6,7 @@ import { isAddressEqual, parseEventLogs, zeroHash, type Address, type Hex, type 
 import { chromaAbi, itemsAbi, lootAbi, notesAbi } from "./abi.js";
 import { ACTIONS, actionTypedData, randomNonce, type ActionName } from "./actions.js";
 import { itemId, type Deployment } from "./deployment.js";
-import type { Fhe } from "./fhe.js";
+import { grantNotSeenYet, type Fhe } from "./fhe.js";
 import type { RelayRequest } from "./relay.js";
 
 /** Signs EIP-712 typed data as the player. A viem LocalAccount fits; for a wallet client use `walletSigner`. */
@@ -60,7 +60,7 @@ export function createHoldings(o: HoldingsOptions) {
       try {
         return await o.fhe.decrypt64(handle, contract);
       } catch (e: any) {
-        if (i >= retry.tries || !/not (yet )?authori[sz]ed/i.test(String(e?.message ?? e))) throw e;
+        if (i >= retry.tries || !grantNotSeenYet(e)) throw e;
         await new Promise((r) => setTimeout(r, retry.delayMs));
       }
     }

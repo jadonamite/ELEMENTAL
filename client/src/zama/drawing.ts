@@ -4,7 +4,7 @@
 import { createWalletClient, getAddress, http, type Address, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { sepolia } from 'viem/chains';
-import { actionTypedData, drawingAbi, drawingResult, randomNonce, type RelayRequest } from '@elemental/holdings';
+import { actionTypedData, drawingAbi, drawingResult, grantNotSeenYet, randomNonce, type RelayRequest } from '@elemental/holdings';
 import { call } from '../economy/api.js';
 import { postGuestRising, postRising } from '../auth/server-api.js';
 import type { DrawingResult } from '../opening.js';
@@ -119,7 +119,7 @@ async function retry<T>(fn: () => Promise<T>, tries = 10): Promise<T> {
     try {
       return await fn();
     } catch (e) {
-      if (i >= tries || !/not (yet )?authori[sz]ed/i.test(String((e as Error)?.message ?? e))) throw e;
+      if (i >= tries || !grantNotSeenYet(e)) throw e;
       await new Promise((r) => setTimeout(r, 3000));
     }
   }

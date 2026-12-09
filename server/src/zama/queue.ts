@@ -39,6 +39,8 @@ export interface QueueDeps {
   now?: () => number;
   /** Wait between retries while fees are above the ceiling. */
   retryMs?: number;
+  /** Wait before checking a revert at estimation again, about one block. */
+  recheckMs?: number;
   log?: (line: string) => void;
 }
 
@@ -115,22 +117,29 @@ export class ChainQueue {
     return () => this.settled.delete(fn);
   }
 
+  /**
+   * A key sends its next job only once the last one has settled (mined or failed): a job may depend
+   * on the one before it (a chest claimed after it is rolled), and gas is estimated against mined state.
+   * Resolves when this job is sent.
+   */
   private schedule(id: string): Promise<JobView> {
     const row = this.row(id)!;
     const lane = row.sender.toLowerCase();
     const tail = this.lanes.get(lane) ?? Promise.resolve();
-    const sent = tail.then(() => this.sendOne(id));
-    this.lanes.set(lane, sent.catch(() => undefined));
-    return sent;
+    const step = tail.then(() => this.sendOne(id));
+    this.lanes.set(lane, step.then((r) => r.settled, () => undefined));
+    return step.then((r) => r.view);
   }
 
-  private async sendOne(id: string): Promise<JobView> {
+  private async sendOne(id: string): Promise<{ view: JobView; settled: Promise<unknown> }> {
+    const done = (view: JobView) => ({ view, settled: Promise.resolve() });
     let row = this.row(id)!;
     if (row.status === 'queued') {
       const sender = this.senders.get(row.sender.toLowerCase());
-      if (!sender) return this.finish(row, 'failed', null, 'no key for this sender');
+      if (!sender) return done(this.finish(row, 'failed', null, 'no key for this sender'));
+      let rechecked = false;
       for (;;) {
-        if (row.deadline !== null && Math.floor(this.now() / 1000) > row.deadline) return this.finish(row, 'failed', null, 'signature expired before it could be sent');
+        if (row.deadline !== null && Math.floor(this.now() / 1000) > row.deadline) return done(this.finish(row, 'failed', null, 'signature expired before it could be sent'));
         if (!row.call_data) {
           try {
             const call = await this.deps.preparePay!(sender, { to: row.pay_to as Address, amount: BigInt(row.pay_amount!) });
@@ -153,12 +162,17 @@ export class ChainQueue {
             await new Promise((r) => setTimeout(r, this.deps.retryMs ?? 30_000));
             continue;
           }
-          return this.finish(row, 'failed', null, short(e));
+          // The node that estimated may be a block behind the one the player read: one more look.
+          if (!rechecked && /revert/i.test(short(e))) {
+            rechecked = true;
+            await new Promise((r) => setTimeout(r, this.deps.recheckMs ?? 12_000));
+            continue;
+          }
+          return done(this.finish(row, 'failed', null, short(e)));
         }
       }
     }
-    if (row.status === 'sent') void this.watch(row);
-    return toView(row);
+    return { view: toView(row), settled: row.status === 'sent' ? this.watch(row) : Promise.resolve() };
   }
 
   private async watch(row: Row): Promise<void> {

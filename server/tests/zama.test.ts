@@ -62,20 +62,20 @@ function fakeChain() {
   };
 }
 
-test('jobs send in order per key, record the hash, and settle on the receipt', async () => {
+test('a key sends its next job only after the last one is mined, and each records its hash', async () => {
   const db = freshDb();
   const chain = fakeChain();
   const queue = new ChainQueue({ db, client: chain.client, send: chain.send, log: () => {} });
   const settled: string[] = [];
   queue.onSettled((j) => settled.push(`${j.kind}:${j.status}`));
-  const [a, b] = await Promise.all([
-    queue.enqueue({ accountId: 'alice', sender: relayer, kind: 'one', call: { to: WALLET_A, data: '0x01' } }),
-    queue.enqueue({ accountId: 'alice', sender: relayer, kind: 'two', call: { to: WALLET_A, data: '0x02' } }),
-  ]);
-  assert.deepEqual(chain.sent, ['0x01', '0x02']);
-  assert.equal(a.status, 'sent');
-  assert.ok(b.hash);
+  const a = queue.enqueue({ accountId: 'alice', sender: relayer, kind: 'one', call: { to: WALLET_A, data: '0x01' } });
+  const b = queue.enqueue({ accountId: 'alice', sender: relayer, kind: 'two', call: { to: WALLET_A, data: '0x02' } });
+  assert.equal((await a).status, 'sent');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(chain.sent, ['0x01'], 'the second waits for the first to be mined');
   chain.release();
+  assert.ok((await b).hash);
+  assert.deepEqual(chain.sent, ['0x01', '0x02']);
   await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(settled.sort(), ['one:done', 'two:done']);
   assert.equal(queue.jobsFor('alice').length, 2);
@@ -154,4 +154,16 @@ test('a job queued inside a game transaction is kept and sent only if that trans
   await assert.rejects(dropped, /not kept/);
   assert.deepEqual(chain.sent, ['0x01']);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM zama_once WHERE key = 'arrival:bob'").get()!.n, 0);
+});
+
+test('a revert at estimation is checked once more a block later before the job fails', async () => {
+  const db = freshDb();
+  let tries = 0;
+  const send = async () => { tries++; if (tries === 1) throw new Error('Execution reverted for an unknown reason.'); return `0x${'1'.padStart(64, '0')}` as Hex; };
+  const queue = new ChainQueue({ db, client: fakeChain().client, send, log: () => {}, recheckMs: 1 });
+  assert.equal((await queue.enqueue({ accountId: 'alice', sender: relayer, kind: 'loot.open', call: { to: WALLET_A, data: '0x01' } })).status, 'sent');
+  let fails = 0;
+  const always = new ChainQueue({ db, client: fakeChain().client, send: async () => { fails++; throw new Error('execution reverted'); }, log: () => {}, recheckMs: 1 });
+  assert.equal((await always.enqueue({ accountId: 'alice', sender: relayer, kind: 'loot.open', call: { to: WALLET_A, data: '0x02' } })).status, 'failed');
+  assert.equal(fails, 2);
 });
