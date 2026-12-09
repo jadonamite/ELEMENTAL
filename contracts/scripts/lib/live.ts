@@ -39,6 +39,11 @@ export function mnemonicSigner(index = 0) {
   return new FeeWallet(w.privateKey, ethers.provider);
 }
 
+// The game server's relayer pool: account 1' of the same phrase (the server's ZAMA_SERVER_MNEMONIC).
+export function serverRelayerAddresses(count = Number(process.env.ZAMA_RELAYER_COUNT ?? 4)): string[] {
+  return Array.from({ length: count }, (_, i) => ethers.HDNodeWallet.fromPhrase(vars.get("MNEMONIC"), undefined, `m/44'/60'/1'/0/${i}`).address);
+}
+
 export function keySigner(privateKey: string) {
   return new FeeWallet(privateKey.trim(), ethers.provider);
 }

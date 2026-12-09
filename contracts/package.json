@@ -6,7 +6,8 @@
     "compile": "hardhat compile",
     "test": "npm run build:holdings && hardhat test",
     "deploy:sepolia": "hardhat run scripts/deploy.ts --network sepolia",
-    "build:holdings": "npm --prefix holdings run build"
+    "build:holdings": "npm --prefix holdings run build",
+    "deploy:features": "hardhat run scripts/deploy-features.ts --network sepolia"
   },
   "dependencies": {
     "@fhevm/solidity": "0.13.4",

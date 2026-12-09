@@ -1,30 +1,17 @@
 // Deploys Carried, Chroma, Items and Notes, wires them together, mints the genesis supply to the treasury,
 // defines the item kinds in ../deployments/items.json, and records everything in ../deployments/<network>.json.
-import { ethers, network } from "hardhat";
-import { mnemonicSigner, paidGwei } from "./lib/live";
+import { existsSync } from "node:fs";
+import { mnemonicSigner } from "./lib/live";
 import { defineCatalogue, loadCatalogue } from "./lib/items";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { DEPLOYMENTS, deployInto, openRecord, step } from "./lib/record";
 
 const GENESIS_SUPPLY = BigInt(process.env.GENESIS_SUPPLY ?? "100000000");
 
 async function main() {
   const deployer = mnemonicSigner(0);
   const treasury = process.env.TREASURY ?? deployer.address;
-  const dir = "../deployments";
-  const file = `${dir}/${network.name}.json`;
-  if (!existsSync(dir)) mkdirSync(dir);
-  const record = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { network: network.name, chainId: Number(network.config.chainId), contracts: {} };
-
-  async function deploy(name: string, args: unknown[]) {
-    const c = await (await ethers.getContractFactory(name, deployer)).deploy(...args);
-    const r = await c.deploymentTransaction()!.wait();
-    const address = await c.getAddress();
-    record.contracts[name] = { address, tx: r!.hash, block: r!.blockNumber, deployedAt: new Date().toISOString() };
-    console.log(`${name} ${address} gas ${r!.gasUsed} at ${paidGwei(r!)} gwei`);
-    return c;
-  }
-
-  const step = async (label: string, tx: Promise<any>) => { const r = await (await tx).wait(); console.log(`${label} gas ${r.gasUsed} at ${paidGwei(r)} gwei`); };
+  const { record, save } = openRecord();
+  const deploy = (name: string, args: unknown[]) => deployInto(record, name, args, deployer);
 
   const carried = await deploy("Carried", [deployer.address]);
   const K = await carried.getAddress();
@@ -35,9 +22,9 @@ async function main() {
   for (const c of [chroma, items, notes]) await step(`carried source ${await c.getAddress()}`, carried.grantRole(SOURCE, await c.getAddress()));
   for (const u of [await notes.getAddress(), treasury]) await step(`untracked ${u}`, carried.setUntracked(u, true));
   await step("genesis", chroma.mintGenesis(treasury, GENESIS_SUPPLY));
-  if (existsSync(`${dir}/items.json`)) await defineCatalogue(await items.getAddress(), deployer, loadCatalogue(`${dir}/items.json`));
+  if (existsSync(`${DEPLOYMENTS}/items.json`)) await defineCatalogue(await items.getAddress(), deployer, loadCatalogue(`${DEPLOYMENTS}/items.json`));
   record.treasury = treasury;
   record.genesisSupply = GENESIS_SUPPLY.toString();
-  writeFileSync(file, JSON.stringify(record, null, 2) + "\n");
+  save();
 }
 main().catch((e) => { console.error(e); process.exit(1); });
