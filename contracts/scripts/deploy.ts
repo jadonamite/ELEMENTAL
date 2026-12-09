@@ -2,6 +2,7 @@
 // defines the item kinds in ../deployments/items.json, and records everything in ../deployments/<network>.json.
 import { ethers, network } from "hardhat";
 import { mnemonicSigner, paidGwei } from "./lib/live";
+import { defineCatalogue, loadCatalogue } from "./lib/items";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const GENESIS_SUPPLY = BigInt(process.env.GENESIS_SUPPLY ?? "100000000");
@@ -34,8 +35,7 @@ async function main() {
   for (const c of [chroma, items, notes]) await step(`carried source ${await c.getAddress()}`, carried.grantRole(SOURCE, await c.getAddress()));
   for (const u of [await notes.getAddress(), treasury]) await step(`untracked ${u}`, carried.setUntracked(u, true));
   await step("genesis", chroma.mintGenesis(treasury, GENESIS_SUPPLY));
-  const kinds: { id: number; name: string; basePrice: number; taxable: boolean }[] = existsSync(`${dir}/items.json`) ? JSON.parse(readFileSync(`${dir}/items.json`, "utf8")).items : [];
-  for (const k of kinds) await step(`item ${k.id} ${k.name}`, items.defineItem(k.id, k.basePrice, k.taxable));
+  if (existsSync(`${dir}/items.json`)) await defineCatalogue(await items.getAddress(), deployer, loadCatalogue(`${dir}/items.json`));
   record.treasury = treasury;
   record.genesisSupply = GENESIS_SUPPLY.toString();
   writeFileSync(file, JSON.stringify(record, null, 2) + "\n");
