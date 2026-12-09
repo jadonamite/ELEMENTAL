@@ -1,0 +1,161 @@
+// Every server-sent transaction goes through here: written down before it is sent, sent one at a
+// time per sending key (one key, one nonce sequence), and picked up again after a restart.
+import { randomUUID } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import type { Account, Hex, PublicClient } from 'viem';
+import { FeeCeilingError } from './chain.js';
+
+export type JobStatus = 'queued' | 'sent' | 'done' | 'failed';
+
+export interface JobView {
+  id: string;
+  kind: string;
+  status: JobStatus;
+  hash: string | null;
+  error: string | null;
+  createdAt: number;
+}
+
+export interface JobInput {
+  accountId: string;
+  sender: Account;
+  kind: string;
+  call: { to: Hex; data: Hex };
+  /** Unix seconds after which a still-unsent job is dropped (the player's signature has expired). */
+  deadline?: bigint;
+  /** A job that may run once only, ever (an arrival pouch); a second enqueue returns the first job. */
+  onceKey?: string;
+}
+
+export interface QueueDeps {
+  db: DatabaseSync;
+  client: Pick<PublicClient, 'waitForTransactionReceipt'>;
+  send: (sender: Account, call: { to: Hex; data: Hex }) => Promise<Hex>;
+  now?: () => number;
+  /** Wait between retries while fees are above the ceiling. */
+  retryMs?: number;
+  log?: (line: string) => void;
+}
+
+interface Row { id: string; account_id: string; sender: string; kind: string; call_to: string; call_data: string; deadline: number | null; status: JobStatus; hash: string | null; error: string | null; created_at: number }
+
+export class ChainQueue {
+  private readonly lanes = new Map<string, Promise<unknown>>();
+  private readonly senders = new Map<string, Account>();
+  private readonly settled = new Set<(job: JobView & { accountId: string }) => void>();
+  private readonly now: () => number;
+  private readonly log: (line: string) => void;
+
+  constructor(private readonly deps: QueueDeps) {
+    this.now = deps.now ?? Date.now;
+    this.log = deps.log ?? ((l) => console.log(`[chain] ${l}`));
+  }
+
+  /** Records the job and resolves once it is sent (status "sent", with its hash) or has failed. */
+  enqueue(input: JobInput): Promise<JobView> {
+    const db = this.deps.db;
+    if (input.onceKey) {
+      const prior = db.prepare('SELECT job_id FROM zama_once WHERE key = ?').get(input.onceKey) as { job_id: string } | undefined;
+      if (prior) return Promise.resolve(this.view(prior.job_id)!);
+    }
+    const id = randomUUID();
+    const at = this.now();
+    db.exec('BEGIN');
+    try {
+      db.prepare('INSERT INTO zama_jobs (id, account_id, sender, kind, call_to, call_data, deadline, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(id, input.accountId, input.sender.address, input.kind, input.call.to, input.call.data, input.deadline === undefined ? null : Number(input.deadline), 'queued', at, at);
+      if (input.onceKey) db.prepare('INSERT INTO zama_once (key, job_id, at) VALUES (?, ?, ?)').run(input.onceKey, id, at);
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+    this.senders.set(input.sender.address.toLowerCase(), input.sender);
+    return this.schedule(id);
+  }
+
+  /** After a restart: wait for every sent job and send every queued one again. */
+  resume(senders: Account[]): void {
+    for (const a of senders) this.senders.set(a.address.toLowerCase(), a);
+    const open = this.deps.db.prepare("SELECT id FROM zama_jobs WHERE status IN ('queued', 'sent') ORDER BY created_at").all() as Array<{ id: string }>;
+    for (const { id } of open) void this.schedule(id).catch(() => undefined);
+    if (open.length) this.log(`resumed ${open.length} jobs`);
+  }
+
+  jobsFor(accountId: string, limit = 20): JobView[] {
+    const rows = this.deps.db.prepare('SELECT * FROM zama_jobs WHERE account_id = ? ORDER BY created_at DESC LIMIT ?').all(accountId, limit) as unknown as Row[];
+    return rows.map(toView);
+  }
+
+  view(id: string): JobView | null {
+    const row = this.deps.db.prepare('SELECT * FROM zama_jobs WHERE id = ?').get(id) as unknown as Row | undefined;
+    return row ? toView(row) : null;
+  }
+
+  onSettled(fn: (job: JobView & { accountId: string }) => void): () => void {
+    this.settled.add(fn);
+    return () => this.settled.delete(fn);
+  }
+
+  private schedule(id: string): Promise<JobView> {
+    const row = this.row(id)!;
+    const lane = row.sender.toLowerCase();
+    const tail = this.lanes.get(lane) ?? Promise.resolve();
+    const sent = tail.then(() => this.sendOne(id));
+    this.lanes.set(lane, sent.catch(() => undefined));
+    return sent;
+  }
+
+  private async sendOne(id: string): Promise<JobView> {
+    let row = this.row(id)!;
+    if (row.status === 'queued') {
+      const sender = this.senders.get(row.sender.toLowerCase());
+      if (!sender) return this.finish(row, 'failed', null, 'no key for this sender');
+      for (;;) {
+        if (row.deadline !== null && Math.floor(this.now() / 1000) > row.deadline) return this.finish(row, 'failed', null, 'signature expired before it could be sent');
+        try {
+          const hash = await this.deps.send(sender, { to: row.call_to as Hex, data: row.call_data as Hex });
+          this.update(id, 'sent', hash, null);
+          row = this.row(id)!;
+          break;
+        } catch (e) {
+          if (e instanceof FeeCeilingError) {
+            await new Promise((r) => setTimeout(r, this.deps.retryMs ?? 30_000));
+            continue;
+          }
+          return this.finish(row, 'failed', null, short(e));
+        }
+      }
+    }
+    if (row.status === 'sent') void this.watch(row);
+    return toView(row);
+  }
+
+  private async watch(row: Row): Promise<void> {
+    try {
+      const receipt = await this.deps.client.waitForTransactionReceipt({ hash: row.hash as Hex });
+      this.finish(row, receipt.status === 'success' ? 'done' : 'failed', row.hash, receipt.status === 'success' ? null : 'reverted');
+    } catch (e) {
+      this.finish(row, 'failed', row.hash, short(e));
+    }
+  }
+
+  private finish(row: Row, status: JobStatus, hash: string | null, error: string | null): JobView {
+    this.update(row.id, status, hash, error);
+    const view = toView(this.row(row.id)!);
+    if (status === 'failed') this.log(`${row.kind} ${row.id} failed: ${error}`);
+    for (const fn of this.settled) fn({ ...view, accountId: row.account_id });
+    return view;
+  }
+
+  private row(id: string): Row | undefined {
+    return this.deps.db.prepare('SELECT * FROM zama_jobs WHERE id = ?').get(id) as unknown as Row | undefined;
+  }
+
+  private update(id: string, status: JobStatus, hash: string | null, error: string | null): void {
+    this.deps.db.prepare('UPDATE zama_jobs SET status = ?, hash = COALESCE(?, hash), error = ?, updated_at = ? WHERE id = ?').run(status, hash, error, this.now(), id);
+  }
+}
+
+const toView = (r: Row): JobView => ({ id: r.id, kind: r.kind, status: r.status, hash: r.hash, error: r.error, createdAt: r.created_at });
+const short = (e: unknown) => (e instanceof Error ? (e as { shortMessage?: string }).shortMessage ?? e.message : String(e)).slice(0, 300);

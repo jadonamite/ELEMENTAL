@@ -1,4 +1,5 @@
 import { roomPosition } from '../story/missionEncounter.js';
+import { zama } from '../zama/index.js';
 import { missionGateCheckpoint, missionSnapshot } from '../story/missionService.js';
 import { Room, type Client } from '@colyseus/core';
 import { randomUUID } from 'node:crypto';
@@ -95,6 +96,8 @@ export class ZoneRoom extends Room {
   private disposed = false;
   private readonly outgoing = new Map<string, RegionTransfer>();
   private readonly incoming = new Map<string, RegionTransfer>();
+  /** Each signed-in player's chain news subscription, by session. */
+  private readonly chainNews = new Map<string, () => void>();
 
   /** Seconds since the room opened: the clock every client syncs to. */
   now(): number {
@@ -394,6 +397,10 @@ export class ZoneRoom extends Room {
   }
 
   override onJoin(client: Client, options: unknown, who: Identity): void {
+    if (!isGuest(who.accountId)) {
+      const stop = zama()?.indexer.listen(who.accountId, (news) => client.send('chain', news));
+      if (stop) this.chainNews.set(client.sessionId, stop);
+    }
     const region = nationalRegion(this.world.zone);
     const token = options && typeof options === 'object' ? (options as Record<string, unknown>).handoff : undefined;
     let player: ServerPlayer;
@@ -464,6 +471,8 @@ export class ZoneRoom extends Room {
   }
 
   override onLeave(client: Client): void {
+    this.chainNews.get(client.sessionId)?.();
+    this.chainNews.delete(client.sessionId);
     const outgoing = this.outgoing.get(client.sessionId);
     if (outgoing?.state === 'committed') outgoing.finish();
     else outgoing?.rollback();

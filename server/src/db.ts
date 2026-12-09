@@ -1,4 +1,5 @@
 import { migrateMissionEncounters } from './story/missionEncounter.js';
+import { migrateZama } from './zama/store.js';
 import { migrateMissions } from './story/missionService.js';
 import { CLIMB, normalizeControlProgress, mergeControlProgress, type ControlProgress } from '@elements/shared';
 import { DatabaseSync } from 'node:sqlite';
@@ -330,6 +331,7 @@ export function migrateDatabase(database: DatabaseSync): void {
 
   migrateMissions(database);
   migrateMissionEncounters(database);
+  migrateZama(database);
 
   const ledgerCount = database
     .prepare('SELECT count(*) as count FROM ledger_entries')

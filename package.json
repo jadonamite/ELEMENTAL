@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "workspaces": [
+    "contracts/holdings",
     "client",
     "server",
     "shared"
@@ -12,10 +13,10 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "predev": "npm run build --workspace @elements/shared",
+    "predev": "npm run build --workspace @elemental/holdings && npm run build --workspace @elements/shared",
     "dev": "concurrently --kill-others --names client,server \"npm run dev --workspace @elements/client\" \"npm run dev --workspace @elements/server\"",
     "test": "npm test --workspace @elements/shared && npm test --workspace @elements/server && npm test --workspace @elements/client",
-    "build": "npm run build --workspace @elements/shared && npm run build --workspace @elements/server && npm run build --workspace @elements/client",
+    "build": "npm run build --workspace @elemental/holdings && npm run build --workspace @elements/shared && npm run build --workspace @elements/server && npm run build --workspace @elements/client",
     "typecheck": "npm run typecheck --workspaces",
     "assets:pack": "npm run assets:pack --workspace @elements/client --"
   },

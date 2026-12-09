@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import type { Account, Hex } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { TREASURY_ACCOUNT_ID } from '@elements/shared';
+import { migrateDatabase, setDatabase } from '../src/db.js';
+import { getAccountBalance, recordTransaction } from '../src/economy/ledgerService.js';
+import { FeeCeilingError } from '../src/zama/chain.js';
+import { ChainQueue } from '../src/zama/queue.js';
+import { ChainAccountError } from '../src/zama/store.js';
+import { WalletBook } from '../src/zama/wallets.js';
+
+const WALLET_A = '0x1111111111111111111111111111111111111111';
+const WALLET_B = '0x2222222222222222222222222222222222222222';
+const relayer = privateKeyToAccount(`0x${'11'.repeat(32)}`);
+
+function freshDb(): DatabaseSync {
+  const db = new DatabaseSync(':memory:');
+  migrateDatabase(db);
+  setDatabase(db);
+  return db;
+}
+
+const owns = (map: Record<string, string>) => async (account: string, address: string) => map[account]?.toLowerCase() === address.toLowerCase();
+
+test('a wallet binds only to the account that owns it, and only once', async () => {
+  const db = freshDb();
+  const book = new WalletBook(db, 4, owns({ alice: WALLET_A, bob: WALLET_A }));
+  await assert.rejects(book.bind('alice', WALLET_B), /not yours/);
+  await assert.rejects(book.bind('alice', 'not-an-address'), /Not a wallet/);
+  const bound = await book.bind('alice', WALLET_A);
+  assert.equal(bound.address, WALLET_A);
+  assert.ok(bound.relayer >= 0 && bound.relayer < 4);
+  await assert.rejects(book.bind('bob', WALLET_A), /another account/);
+  assert.equal(book.byAddress(WALLET_A)?.accountId, 'alice');
+});
+
+test('the ledger refuses to move coin for an account on chain', async () => {
+  const db = freshDb();
+  recordTransaction({ from: TREASURY_ACCOUNT_ID, to: 'alice', amount: 40, reason: 'player_starting_grant' }, db);
+  const book = new WalletBook(db, 4, owns({ alice: WALLET_A }));
+  let carried = 0;
+  await book.bind('alice', WALLET_A, Date.now(), () => {
+    carried = getAccountBalance('alice', db);
+    recordTransaction({ from: 'alice', to: TREASURY_ACCOUNT_ID, amount: carried, reason: 'moved_on_chain' }, db);
+  });
+  assert.equal(carried, 40);
+  assert.equal(getAccountBalance('alice', db), 0);
+  assert.throws(() => recordTransaction({ from: TREASURY_ACCOUNT_ID, to: 'alice', amount: 5, reason: 'bounty_payout' }, db), ChainAccountError);
+});
+
+function fakeChain() {
+  const sent: Hex[] = [];
+  let release!: () => void;
+  const receipts = new Promise<void>((r) => (release = r));
+  return {
+    sent,
+    release: () => release(),
+    client: { waitForTransactionReceipt: async () => { await receipts; return { status: 'success' } as any; } },
+    send: async (_s: Account, call: { data: Hex }) => { sent.push(call.data); return `0x${String(sent.length).padStart(64, '0')}` as Hex; },
+  };
+}
+
+test('jobs send in order per key, record the hash, and settle on the receipt', async () => {
+  const db = freshDb();
+  const chain = fakeChain();
+  const queue = new ChainQueue({ db, client: chain.client, send: chain.send, log: () => {} });
+  const settled: string[] = [];
+  queue.onSettled((j) => settled.push(`${j.kind}:${j.status}`));
+  const [a, b] = await Promise.all([
+    queue.enqueue({ accountId: 'alice', sender: relayer, kind: 'one', call: { to: WALLET_A, data: '0x01' } }),
+    queue.enqueue({ accountId: 'alice', sender: relayer, kind: 'two', call: { to: WALLET_A, data: '0x02' } }),
+  ]);
+  assert.deepEqual(chain.sent, ['0x01', '0x02']);
+  assert.equal(a.status, 'sent');
+  assert.ok(b.hash);
+  chain.release();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(settled.sort(), ['one:done', 'two:done']);
+  assert.equal(queue.jobsFor('alice').length, 2);
+});
+
+test('a once-only job is never queued twice', async () => {
+  const db = freshDb();
+  const chain = fakeChain();
+  const queue = new ChainQueue({ db, client: chain.client, send: chain.send, log: () => {} });
+  const first = await queue.enqueue({ accountId: 'alice', sender: relayer, kind: 'arrival', call: { to: WALLET_A, data: '0x01' }, onceKey: 'arrival:alice' });
+  const second = await queue.enqueue({ accountId: 'alice', sender: relayer, kind: 'arrival', call: { to: WALLET_A, data: '0x01' }, onceKey: 'arrival:alice' });
+  assert.equal(first.id, second.id);
+  assert.equal(chain.sent.length, 1);
+});
+
+test('high fees wait; an expired signature is dropped unsent', async () => {
+  const db = freshDb();
+  let tries = 0;
+  let clock = 1_000_000;
+  const queue = new ChainQueue({
+    db, retryMs: 1, log: () => {}, now: () => clock,
+    client: { waitForTransactionReceipt: async () => ({ status: 'success' }) as any },
+    send: async () => { tries++; if (tries < 3) throw new FeeCeilingError('high'); return `0x${'ab'.repeat(32)}`; },
+  });
+  const ok = await queue.enqueue({ accountId: 'alice', sender: relayer, kind: 'pay', call: { to: WALLET_A, data: '0x01' }, deadline: 2000n });
+  assert.equal(ok.status, 'sent');
+  assert.equal(tries, 3);
+  clock = 3_000_000;
+  const late = await queue.enqueue({ accountId: 'alice', sender: relayer, kind: 'pay', call: { to: WALLET_A, data: '0x01' }, deadline: 2000n });
+  assert.equal(late.status, 'failed');
+  assert.match(late.error ?? '', /expired/);
+});
+
+test('after a restart, queued jobs are sent and sent jobs are watched', async () => {
+  const db = freshDb();
+  const chain = fakeChain();
+  const at = Date.now();
+  db.exec('BEGIN');
+  db.prepare("INSERT INTO zama_jobs (id, account_id, sender, kind, call_to, call_data, status, hash, created_at, updated_at) VALUES ('j1', 'alice', ?, 'pay', ?, '0x01', 'queued', NULL, ?, ?)").run(relayer.address, WALLET_A, at, at);
+  db.prepare("INSERT INTO zama_jobs (id, account_id, sender, kind, call_to, call_data, status, hash, created_at, updated_at) VALUES ('j2', 'alice', ?, 'pay', ?, '0x02', 'sent', ?, ?, ?)").run(relayer.address, WALLET_A, `0x${'cd'.repeat(32)}`, at, at);
+  db.exec('COMMIT');
+  const queue = new ChainQueue({ db, client: chain.client, send: chain.send, log: () => {} });
+  queue.resume([relayer]);
+  chain.release();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(chain.sent, ['0x01']);
+  assert.deepEqual(queue.jobsFor('alice').map((j) => j.status).sort(), ['done', 'done']);
+});

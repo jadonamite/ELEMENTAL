@@ -1,0 +1,53 @@
+// The browser's chain endpoints: config, wallet binding, relaying a signed action, and the
+// account's recent chain jobs (the pending inbox).
+import type { Application, Request, Response } from 'express';
+import type { RelayRequest } from '@elemental/holdings';
+import { isAccountAllowed } from '../rate-limit.js';
+import { zama } from './index.js';
+
+type RequireAccount = (req: Request, res: Response) => Promise<string | null>;
+
+export function registerZamaRoutes(app: Application, requireAccount: RequireAccount): void {
+  app.get('/api/zama/config', async (req, res) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    const z = zama();
+    res.json(z ? z.publicConfig(accountId) : { enabled: false });
+  });
+
+  app.post('/api/zama/wallet', async (req, res) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    const z = zama();
+    if (!z) { res.status(503).json({ error: 'The chain is not open' }); return; }
+    if (!isAccountAllowed(accountId)) { res.status(429).json({ error: 'Too many requests' }); return; }
+    try {
+      await z.bindWallet(accountId, String(req.body?.address ?? ''));
+      res.json(z.publicConfig(accountId));
+    } catch (e) {
+      res.status(400).json({ error: e instanceof Error ? e.message : 'Wallet not linked' });
+    }
+  });
+
+  app.post('/api/zama/relay', async (req, res) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    const z = zama();
+    if (!z) { res.status(503).json({ error: 'The chain is not open' }); return; }
+    if (!isAccountAllowed(accountId)) { res.status(429).json({ error: 'Too many requests' }); return; }
+    try {
+      const job = await z.relay(accountId, req.body as RelayRequest);
+      if (job.status === 'failed') { res.status(502).json({ error: job.error ?? 'Not sent', job }); return; }
+      res.json({ hash: job.hash, job });
+    } catch (e) {
+      res.status(400).json({ error: e instanceof Error ? e.message : 'Refused' });
+    }
+  });
+
+  app.get('/api/zama/jobs', async (req, res) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    const z = zama();
+    res.json({ jobs: z ? z.queue.jobsFor(accountId) : [] });
+  });
+}

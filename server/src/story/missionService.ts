@@ -6,6 +6,8 @@ import {
 import { getDatabase, getRising } from '../db.js';
 import { getAccountBalance, recordTransaction } from '../economy/ledgerService.js';
 import { addItems, getSatchel, removeItems, withSavepoint } from '../economy/satchelService.js';
+import { zama } from '../zama/index.js';
+import { isChainAccount } from '../zama/store.js';
 
 export function migrateMissions(db: DatabaseSync): void {
   db.exec(`CREATE TABLE IF NOT EXISTS character_missions (
@@ -71,7 +73,9 @@ export function missionChoice(
     if (event === 'take_pouch' && !state.flags.arrival_grant_paid) {
       // Preserve historical grants at their original amount, including the earlier 100 CHROMA purse.
       const paid = db.prepare("SELECT id FROM ledger_entries WHERE receiver = ? AND reason = 'player_starting_grant'").get(accountId);
-      if (!paid) recordTransaction({ id: `arrival:${accountId}`, from: TREASURY_ACCOUNT_ID, to: accountId, amount: ARRIVAL_GRANT, reason: 'player_starting_grant', refId: accountId }, db);
+      // An account on chain is paid by the treasury on chain (once, by key); the ledger stays out of it.
+      if (isChainAccount(accountId, db)) void zama()?.payArrival(accountId).catch((e) => console.log(`[chain] arrival for ${accountId} failed: ${e}`));
+      else if (!paid) recordTransaction({ id: `arrival:${accountId}`, from: TREASURY_ACCOUNT_ID, to: accountId, amount: ARRIVAL_GRANT, reason: 'player_starting_grant', refId: accountId }, db);
       db.prepare('UPDATE risings SET tier = MAX(1, tier) WHERE account_id = ?').run(accountId);
     }
     if (event === 'buy_meal') {

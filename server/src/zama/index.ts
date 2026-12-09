@@ -1,0 +1,111 @@
+// The game server's side of the chain: bound wallets, the relayer pool, the send queue, treasury
+// payments and the indexer. `zama()` is null when chain settings are absent.
+import type { DatabaseSync } from 'node:sqlite';
+import { encodeFunctionData, getAddress, type Hex } from 'viem';
+import { checkRelayRequest, chromaAbi, type RelayRequest } from '@elemental/holdings';
+import { ARRIVAL_GRANT, TREASURY_ACCOUNT_ID } from '@elements/shared';
+import { getDatabase } from '../db.js';
+import { getAccountBalance, recordTransaction } from '../economy/ledgerService.js';
+import { chainClient, sendFrom } from './chain.js';
+import { encryptAs } from './fhe.js';
+import { Indexer } from './indexer.js';
+import { ChainQueue, type JobView } from './queue.js';
+import { zamaSettings, type ZamaSettings } from './settings.js';
+import { WalletBook, type WalletOwnership } from './wallets.js';
+
+export type { ChainNews } from './indexer.js';
+export type { JobView } from './queue.js';
+
+export class ZamaService {
+  readonly wallets: WalletBook;
+  readonly queue: ChainQueue;
+  readonly indexer: Indexer;
+
+  constructor(readonly settings: ZamaSettings, private readonly db: DatabaseSync, owns?: WalletOwnership) {
+    const client = chainClient(settings);
+    this.wallets = new WalletBook(db, settings.relayers.length, owns);
+    this.queue = new ChainQueue({ db, client, send: (sender, call) => sendFrom(settings, sender, call) });
+    this.indexer = new Indexer(settings, db, this.wallets, client);
+  }
+
+  start(): void {
+    this.queue.resume([...this.settings.relayers, this.settings.treasury]);
+    this.indexer.start();
+  }
+
+  /** What the browser needs to act: contracts, chain, and this account's relayer and wallet. */
+  publicConfig(accountId: string) {
+    const s = this.settings;
+    const bound = this.wallets.of(accountId);
+    return {
+      enabled: true,
+      chainId: s.deployment.chainId,
+      rpcUrl: s.rpcUrl,
+      contracts: { chroma: s.deployment.chroma, items: s.deployment.items, notes: s.deployment.notes, carried: s.deployment.carried },
+      wallet: bound?.address ?? null,
+      relayer: bound ? s.relayers[bound.relayer]!.address : null,
+    };
+  }
+
+  /**
+   * Binds the account's wallet. From here its coin lives on chain only: whatever the ledger still
+   * held for it goes back to the treasury, and the treasury pays the same amount on chain, once.
+   */
+  async bindWallet(accountId: string, address: string) {
+    let carried = 0;
+    const bound = await this.wallets.bind(accountId, address, Date.now(), () => {
+      carried = getAccountBalance(accountId, this.db);
+      if (carried > 0) recordTransaction({ id: `carry:${accountId}`, from: accountId, to: TREASURY_ACCOUNT_ID, amount: carried, reason: 'moved_on_chain', refId: accountId }, this.db);
+    });
+    if (carried > 0) void this.payFromTreasury(accountId, BigInt(carried), 'carry_over', `carry:${accountId}`).catch((e) => console.log(`[chain] carry-over for ${accountId} failed: ${e}`));
+    return bound;
+  }
+
+  /** The registrar's arrival pouch, paid on chain once per account. */
+  payArrival(accountId: string): Promise<JobView> {
+    return this.payFromTreasury(accountId, BigInt(ARRIVAL_GRANT), 'arrival_pouch', `arrival:${accountId}`);
+  }
+
+  /** Checks a player's signed request and queues it on their relayer. */
+  async relay(accountId: string, request: RelayRequest): Promise<JobView> {
+    const bound = this.wallets.of(accountId);
+    if (!bound) throw new Error('Link your wallet first');
+    if (getAddress(request.player) !== bound.address) throw new Error('That request is not signed for your wallet');
+    const call = await checkRelayRequest(this.settings.deployment, request, { client: chainClient(this.settings) as any });
+    return this.queue.enqueue({ accountId, sender: this.settings.relayers[bound.relayer]!, kind: request.action, call, deadline: BigInt(request.auth.deadline) });
+  }
+
+  /** The treasury pays coin to an account's wallet. `onceKey` makes a payment that can happen only once. */
+  async payFromTreasury(accountId: string, amount: bigint, kind: string, onceKey?: string): Promise<JobView> {
+    const bound = this.wallets.of(accountId);
+    if (!bound) throw new Error('No wallet linked');
+    const s = this.settings;
+    const e = await encryptAs(s, s.treasury, s.deployment.chroma, amount);
+    const data = encodeFunctionData({ abi: chromaAbi, functionName: 'confidentialTransfer', args: [bound.address, e.handle, e.inputProof] }) as Hex;
+    return this.queue.enqueue({ accountId, sender: s.treasury, kind, call: { to: s.deployment.chroma, data }, ...(onceKey ? { onceKey } : {}) });
+  }
+}
+
+let service: ZamaService | null | undefined;
+
+export function zama(): ZamaService | null {
+  if (service !== undefined) return service;
+  const s = zamaSettings();
+  service = s ? new ZamaService(s, getDatabase()) : null;
+  return service;
+}
+
+/** Tests swap in their own service, or none. */
+export function setZama(next: ZamaService | null): void {
+  service = next;
+}
+
+export function startZama(): void {
+  const z = zama();
+  if (!z) {
+    console.log('[chain] off: set ZAMA_RPC_URL, ZAMA_SERVER_MNEMONIC and ZAMA_TREASURY_KEY to turn it on');
+    return;
+  }
+  z.start();
+  console.log(`[chain] on: ${z.settings.relayers.length} relayers, treasury ${z.settings.treasury.address}`);
+}

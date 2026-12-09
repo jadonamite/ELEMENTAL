@@ -4,6 +4,7 @@ import { ARMOUR } from './economy/armourService.js';
 import { getDatabase } from './db.js';
 import { isOutlawKind, localOutlawKey, type Killer, type LootPile } from '@elements/shared';
 import { verifyToken } from './auth.js';
+import { registerZamaRoutes } from './zama/routes.js';
 import { createGuestRising, createOrGetAccount, createOrGetRising, getRising, getControlProgress, saveControlProgress } from './db.js';
 import { isAccountAllowed, isIpAllowed } from './rate-limit.js';
 import { isOutsider } from './net/money.js';
@@ -213,6 +214,8 @@ export function setupApi(app: Application): void {
     }
     res.json({ progress: saveControlProgress(accountId, req.body.progress) });
   });
+
+  registerZamaRoutes(app, requireAccount);
 
   app.get('/api/story/mission', async (req: Request, res: Response) => {
     const accountId = await requireAccount(req, res);

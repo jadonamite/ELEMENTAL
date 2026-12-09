@@ -29,7 +29,8 @@ export type LedgerReason =
   | 'upkeep_fee'
   | 'shop_purchase'
   | 'shop_upkeep'
-  | 'shop_withdrawal';
+  | 'shop_withdrawal'
+  | 'moved_on_chain';
 
 export interface LedgerEntry {
   id: string;

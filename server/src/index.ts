@@ -4,6 +4,7 @@ import { WebSocketTransport } from '@colyseus/ws-transport';
 import { setupApi } from './api.js';
 import { setTokenVerifier } from './auth.js';
 import { startEconomyLoop } from './economy/index.js';
+import { startZama } from './zama/index.js';
 import { recordWin } from './economy/climbService.js';
 import { onKill } from './net/kill-hook.js';
 import { isGuest } from './net/money.js';
@@ -54,6 +55,7 @@ const { server, transport } = buildServer();
 const host = process.env.HOST || '127.0.0.1';
 await server.listen(port, host);
 startEconomyLoop();
+startZama();
 console.log(`ELEMENTS server listening on http://${host}:${port}`);
 
 export { server, transport, port };

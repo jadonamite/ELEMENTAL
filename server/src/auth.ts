@@ -9,7 +9,7 @@ export type TokenVerifier = (token: string) => Promise<VerifiedAuthUser>;
 let customVerifier: TokenVerifier | null = null;
 let privyClientInstance: PrivyClient | null = null;
 
-function getPrivyClient(): PrivyClient {
+export function getPrivyClient(): PrivyClient {
   if (privyClientInstance) {
     return privyClientInstance;
   }

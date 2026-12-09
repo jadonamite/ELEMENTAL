@@ -1,0 +1,50 @@
+// The server's chain records: which wallet each account bound, every server-sent transaction, and
+// the indexer's position. Player wealth itself is never stored here.
+import type { DatabaseSync } from 'node:sqlite';
+
+export function migrateZama(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS zama_wallets (
+      account_id TEXT PRIMARY KEY,
+      address TEXT NOT NULL UNIQUE,
+      relayer INTEGER NOT NULL,
+      bound_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS zama_jobs (
+      id TEXT PRIMARY KEY,
+      account_id TEXT NOT NULL,
+      sender TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      call_to TEXT NOT NULL,
+      call_data TEXT NOT NULL,
+      deadline INTEGER,
+      status TEXT NOT NULL,
+      hash TEXT,
+      error TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS zama_jobs_account ON zama_jobs (account_id, created_at);
+    CREATE INDEX IF NOT EXISTS zama_jobs_open ON zama_jobs (status);
+    CREATE TABLE IF NOT EXISTS zama_once (
+      key TEXT PRIMARY KEY,
+      job_id TEXT NOT NULL,
+      at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS zama_state (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+  `);
+}
+
+/** True when the account's coin lives on chain: the server ledger may no longer move it. */
+export function isChainAccount(accountId: string, db: DatabaseSync): boolean {
+  return db.prepare('SELECT 1 FROM zama_wallets WHERE account_id = ?').get(accountId) !== undefined;
+}
+
+export class ChainAccountError extends Error {
+  constructor() {
+    super('This counter has not moved onto the chain yet');
+  }
+}

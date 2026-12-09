@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { ChainAccountError, isChainAccount } from '../zama/store.js';
 import { randomUUID } from 'node:crypto';
 import {
   type LedgerEntry,
@@ -133,6 +134,8 @@ export function recordTransaction(
   if (entry.from === entry.to) {
     throw new Error('Ledger validation error: Sender and receiver cannot be the same');
   }
+  // A player whose wallet is bound keeps coin on chain only; the ledger never holds it again.
+  if (isChainAccount(entry.from, db) || isChainAccount(entry.to, db)) throw new ChainAccountError();
 
   if (entry.reason !== 'genesis') {
     const senderBal = getAccountBalance(entry.from, db);
