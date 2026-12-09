@@ -224,6 +224,9 @@ export function migrateDatabase(database: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_loot_piles_expires ON loot_piles(expires_at);
     CREATE INDEX IF NOT EXISTS idx_loot_piles_claimed ON loot_piles(claimed);
   `);
+  // A pile whose contents are sealed on chain names its chest kind: a loot table, or 'seized'.
+  const pileColumns = database.prepare('PRAGMA table_info(loot_piles)').all() as Array<{ name: string }>;
+  if (!pileColumns.some(c => c.name === 'chest')) database.exec('ALTER TABLE loot_piles ADD COLUMN chest TEXT');
   // A Sentry fines each red flag once; the flag itself still fades on its own time.
   // The tier climb: wins toward the next tier and a paid trial per fighter; each master's fee and how many students climbed.
   database.exec(`

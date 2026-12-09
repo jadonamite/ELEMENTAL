@@ -249,3 +249,7 @@
   font-size: var(--font-size-xs);
   color: var(--color-text-secondary);
 }
+
+.satchel-row.is-found {
+  border-color: var(--color-ignis-crimson);
+}

@@ -172,6 +172,8 @@ export interface LootPile {
   expiresAt: number;
   source: LootSource;
   nation?: Colour | string | null | undefined;
+  /** Set when part of the pile is a sealed chest on chain: its loot table, or 'seized'. */
+  chest?: string | null | undefined;
   claimed?: boolean | undefined;
   claimedBy?: string | null | undefined;
   claimedAt?: number | null | undefined;

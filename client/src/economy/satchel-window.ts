@@ -17,9 +17,22 @@ export interface SatchelWindowEvents {
   satchel(): Record<string, number>;
   /** Null while the purse is still being read (decrypted from the chain). */
   coin(): number | null;
+  /** Chests picked up and still sealed. */
+  chests(): Array<{ pileId: string; chest: string }>;
+  /** Opens one; resolves with what it held, in words. */
+  openChest(pileId: string): Promise<string>;
   worn(): { item: string | null; outfit: string; armour: number };
   wear(itemId: string | null): Promise<{ item: string | null; outfit: string; armour: number }>;
   changed(): Promise<void>;
+}
+
+/** A sealed chest as the satchel names it, from the kind of fight it came out of. */
+export function chestName(chest: string): string {
+  if (chest === 'seized') return 'A fallen traveller\'s bundle';
+  const [source, kind, nation] = chest.split('.');
+  if (source === 'monster') return kind === 'chromara' ? 'A Chromara beast\'s hoard' : `A beast's hoard, ${kind}`;
+  const who = kind === 'other' ? 'foe' : kind;
+  return `A ${who}'s chest, ${nation}`;
 }
 
 function escape(text: string): string {
@@ -30,6 +43,8 @@ export class SatchelWindow {
   private readonly el: HTMLDivElement;
   private busy = false;
   private note = '';
+  /** The chest just picked up, shown first with the choice to open it or keep it sealed. */
+  private found: string | null = null;
 
   private readonly onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Escape' && this.isOpen) {
@@ -73,6 +88,7 @@ export class SatchelWindow {
   close(): void {
     this.el.hidden = true;
     this.note = '';
+    this.found = null;
     document.body.classList.remove('satchel-open');
     document.querySelector<HTMLCanvasElement>('canvas')?.focus();
   }
@@ -85,6 +101,16 @@ export class SatchelWindow {
   dispose(): void {
     window.removeEventListener('keydown', this.onKey, { capture: true });
     this.el.remove();
+  }
+
+  /** A sealed chest was just picked up: open the satchel on it. */
+  async showChest(pileId: string): Promise<void> {
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.found = pileId;
+    this.note = '';
+    this.el.hidden = false;
+    document.body.classList.add('satchel-open');
+    await this.render();
   }
 
   /** The purse changed while the satchel is open. */
@@ -149,6 +175,26 @@ export class SatchelWindow {
 
     const noteHtml = this.note ? `<p class="satchel-note">${escape(this.note)}</p>` : '';
 
+    // The chest just picked up may not be the player's on chain yet; it is listed until it is.
+    const chests = [...this.events.chests()];
+    if (this.found && !chests.some((c) => c.pileId === this.found)) chests.unshift({ pileId: this.found, chest: '' });
+    chests.sort((a, b) => Number(b.pileId === this.found) - Number(a.pileId === this.found));
+    const chestsHtml = chests.length === 0 ? '' : `
+      <div class="satchel-list-section">
+        <span class="satchel-section-label">Sealed Chests</span>
+        <ul class="satchel-items">${chests.map((c) => `
+          <li class="satchel-row ${c.pileId === this.found ? 'is-found' : ''}">
+            <div class="satchel-item-info">
+              <span class="satchel-item-name">${escape(c.chest ? chestName(c.chest) : 'The chest you just picked up')}</span>
+              <span class="satchel-item-detail">${c.pileId === this.found ? 'Nobody knows what is inside, you included, until you open it' : 'Sealed'}</span>
+            </div>
+            <div class="satchel-item-actions">
+              ${c.pileId === this.found ? `<button type="button" class="satchel-btn satchel-btn-subtle" data-keep ${this.busy ? 'disabled' : ''}>Keep sealed</button>` : ''}
+              <button type="button" class="satchel-btn satchel-btn-action" data-open-chest="${escape(c.pileId)}" ${this.busy ? 'disabled' : ''}>${this.busy && this.opening === c.pileId ? 'Opening' : 'Open'}</button>
+            </div>
+          </li>`).join('')}</ul>
+      </div>`;
+
     this.el.innerHTML = `
       <div class="satchel-panel">
         <header class="satchel-header">
@@ -163,6 +209,7 @@ export class SatchelWindow {
         </header>
         <div class="satchel-body">
           ${noteHtml}
+          ${chestsHtml}
           ${wornHtml}
           <div class="satchel-list-section">
             <span class="satchel-section-label">Carried Items</span>
@@ -185,11 +232,40 @@ export class SatchelWindow {
       void this.handleWear(null);
     });
 
+    this.el.querySelector('[data-keep]')?.addEventListener('click', () => {
+      this.found = null;
+      this.close();
+    });
+
+    for (const btn of this.el.querySelectorAll<HTMLButtonElement>('[data-open-chest]')) {
+      btn.addEventListener('click', () => void this.handleOpen(btn.dataset.openChest!));
+    }
+
     for (const btn of this.el.querySelectorAll<HTMLButtonElement>('[data-wear]')) {
       btn.addEventListener('click', () => {
         const target = btn.dataset.wear;
         void this.handleWear(target === 'takeoff' ? null : target ?? null);
       });
+    }
+  }
+
+  private opening: string | null = null;
+
+  private async handleOpen(pileId: string): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    this.opening = pileId;
+    this.note = '';
+    await this.render();
+    try {
+      this.note = await this.events.openChest(pileId);
+      if (this.found === pileId) this.found = null;
+    } catch (err) {
+      this.note = err instanceof Error ? err.message : 'The chest would not open';
+    } finally {
+      this.busy = false;
+      this.opening = null;
+      await this.render();
     }
   }
 

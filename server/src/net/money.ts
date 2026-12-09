@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   calculateVillainDrop,
   isOutlawKind,
+  lootTableKey,
   rollArmourDrop,
   type Killer,
   type LootPile,
@@ -9,9 +10,11 @@ import {
 } from '@elements/shared';
 import { armour } from './balance.js';
 import { getDatabase, getRising } from '../db.js';
+import { SEIZED } from '../zama/loot.js';
 import {
   addRedFlag,
   claimBounty,
+  chestsFor,
   createLootPileFromFight,
   getAccountBalance,
   getAccountNotes,
@@ -68,12 +71,17 @@ export function dropForKill(kill: KillReport, rng: () => number = Math.random, d
   if (isGuest(kill.killerAccountId)) return null;
   const nation = ZONE_NATION[kill.zone] ?? 'IGNIS';
   const position = persistentPosition(kill.zone, { x: kill.x, y: 0, z: kill.z });
+  // A player on chain wins a sealed chest the contract rolls, from the same odds.
+  const chest = chestsFor(kill.killerAccountId, db)
+    ? lootTableKey(kill.kind === 'hound' ? 'monster' : 'villain', LOOT_KIND[kill.kind] ?? kill.kind, nation)
+    : undefined;
   if (kill.kind === 'hound') {
     return createLootPileFromFight(
-      { x: position.x, z: position.z, zone: kill.zone, source: 'monster', nation, zoneKind: 'nation', winnerId: kill.killerAccountId, rng },
+      { x: position.x, z: position.z, zone: kill.zone, source: 'monster', nation, zoneKind: 'nation', winnerId: kill.killerAccountId, rng, chest },
       db,
     );
   }
+  if (chest) return createLootPileFromFight({ x: position.x, z: position.z, zone: kill.zone, source: 'villain', nation, winnerId: kill.killerAccountId, chest }, db);
   const odds = calculateVillainDrop(LOOT_KIND[kill.kind] ?? kill.kind);
   const shards: Record<string, number> = rng() < odds.shardChance ? { [nation]: 1 } : {};
   // A defeated foe may be carrying armour: it is won, not given.
@@ -92,7 +100,9 @@ export function dropForDeath(
   const rising = getRising(accountId, db);
   const nation = rising?.element ?? ZONE_NATION[zone] ?? 'IGNIS';
   const position = persistentPosition(zone, { x, y: 0, z });
-  return createLootPileFromFight({ x: position.x, z: position.z, zone, source: 'player_death', sourceAccountId: accountId, nation, killer }, db);
+  // A player on chain drops their carried coin and chain items sealed; the satchel still drops in the open.
+  const chest = chestsFor(accountId, db) ? SEIZED : undefined;
+  return createLootPileFromFight({ x: position.x, z: position.z, zone, source: 'player_death', sourceAccountId: accountId, nation, killer, chest }, db);
 }
 
 /** The key an outlaw in a zone holds loot under: enemy ids repeat across zones. */

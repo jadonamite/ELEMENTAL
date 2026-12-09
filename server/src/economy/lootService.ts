@@ -27,6 +27,22 @@ import { armour } from '../net/balance.js';
 import { getDatabase, getRising } from '../db.js';
 import { getAccountBalance, recordTransaction } from './ledgerService.js';
 import { addItems, getSatchel, recordItemMove, removeItems, withSavepoint } from './satchelService.js';
+import { zama } from '../zama/index.js';
+import type { LootDesk } from '../zama/loot.js';
+import { ChainAccountError, isChainAccount } from '../zama/store.js';
+
+/** The chest desk, or the refusal every counter gives when the chain half is missing. */
+function chainLoot(): LootDesk {
+  const desk = zama()?.loot;
+  if (!desk) throw new ChainAccountError();
+  return desk;
+}
+
+/** The loot desk, when chests are on chain and this account plays on chain. */
+export function chestsFor(accountId: string, db: DatabaseSync = getDatabase()): LootDesk | null {
+  const desk = zama()?.loot ?? null;
+  return desk && isChainAccount(accountId, db) ? desk : null;
+}
 
 const CLIENT_KILL_MIN_GAP_MS = 1500;
 
@@ -42,6 +58,7 @@ interface RawLootPileRow {
   expires_at: number;
   source: string;
   nation: string | null;
+  chest: string | null;
   claimed: number;
   claimed_by: string | null;
   claimed_at: number | null;
@@ -72,6 +89,7 @@ function mapRowToPile(row: RawLootPileRow): LootPile {
     expiresAt: row.expires_at,
     source: row.source as LootSource,
     nation: (row.nation as Colour) ?? undefined,
+    chest: row.chest,
     claimed: row.claimed === 1,
     claimedBy: row.claimed_by,
     claimedAt: row.claimed_at,
@@ -89,6 +107,8 @@ export interface CreateLootPileParams {
   nation?: Colour | string | null | undefined;
   ownerId?: string | null | undefined;
   sourceAccountId?: string | undefined;
+  /** Seal a chest on chain in this pile: a loot table key, or SEIZED with sourceAccountId the fallen player. */
+  chest?: string | undefined;
   now?: number | undefined;
   ownerSeconds?: number | undefined;
   expireMinutes?: number | undefined;
@@ -145,8 +165,8 @@ export function createLootPile(
 
   db.prepare(
     `INSERT INTO loot_piles (
-      id, x, z, zone, contents, dropped_at, owner_id, owner_until, expires_at, source, nation, claimed, claimed_by, claimed_at, expired
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, 0)`,
+      id, x, z, zone, contents, dropped_at, owner_id, owner_until, expires_at, source, nation, chest, claimed, claimed_by, claimed_at, expired
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, 0)`,
   ).run(
     pile.id,
     pile.x,
@@ -159,9 +179,15 @@ export function createLootPile(
     pile.expiresAt,
     pile.source,
     pile.nation ?? null,
+    params.chest ?? null,
   );
 
-  return pile;
+  if (params.chest) {
+    const desk = chainLoot();
+    desk.seal(pile.id, params.chest, params.sourceAccountId).catch((e) => console.log(`[chain] chest for ${pile.id} failed: ${e}`));
+  }
+
+  return { ...pile, chest: params.chest ?? null };
 }
 
 export interface CreateFightLootPileParams {
@@ -174,6 +200,8 @@ export interface CreateFightLootPileParams {
   zoneKind?: string | undefined;
   winnerId?: string | null | undefined;
   sourceAccountId?: string | undefined;
+  /** The fight's drop is sealed in a chest on chain under this table (or SEIZED for a player on chain). */
+  chest?: string | undefined;
   /** For a player's death: who caused it, which decides who may take the drop. */
   killer?: Killer | undefined;
   now?: number | undefined;
@@ -186,7 +214,10 @@ export function createLootPileFromFight(
   db: DatabaseSync = getDatabase(),
 ): LootPile | null {
   let contents: LootContents;
-  if (params.source === 'villain') {
+  if (params.chest && params.source !== 'player_death') {
+    // The chest's contents are rolled by the contract, in the open nowhere.
+    contents = { chroma: 0, shards: { IGNIS: 0, AQUES: 0, TERRA: 0, AURA: 0 }, materials: {} };
+  } else if (params.source === 'villain') {
     contents = villainDrop(params.carried, params.rng);
   } else if (params.source === 'monster') {
     contents = monsterDrop(params.nation ?? 'IGNIS', params.zoneKind ?? 'nation', params.rng);
@@ -202,7 +233,7 @@ export function createLootPileFromFight(
   }
 
   // Nothing to drop leaves nothing on the ground.
-  if (itemsFromLoot(contents).length === 0 && contents.chroma <= 0) return null;
+  if (!params.chest && itemsFromLoot(contents).length === 0 && contents.chroma <= 0) return null;
 
   const pileId = params.id ?? `pile_${randomUUID()}`;
   let nation = params.nation;
@@ -244,6 +275,7 @@ export function createLootPileFromFight(
           ? deathClaim(params.killer ?? { kind: 'none' }, params.sourceAccountId)
           : { ownerId: params.winnerId ?? null }),
         sourceAccountId: params.sourceAccountId,
+        chest: params.chest,
         now: params.now,
       },
       db,
@@ -277,7 +309,7 @@ export function releaseOutlawHold(
 export function getLootPileById(pileId: string, db: DatabaseSync = getDatabase()): LootPile | null {
   const row = db
     .prepare(
-      `SELECT id, x, z, zone, contents, dropped_at, owner_id, owner_until, expires_at, source, nation, claimed, claimed_by, claimed_at, expired
+      `SELECT id, x, z, zone, contents, dropped_at, owner_id, owner_until, expires_at, source, nation, chest, claimed, claimed_by, claimed_at, expired
        FROM loot_piles WHERE id = ?`,
     )
     .get(pileId) as RawLootPileRow | undefined;
@@ -303,7 +335,7 @@ export function listLootPiles(
   const now = params.now ?? Date.now();
   const rows = db
     .prepare(
-      `SELECT id, x, z, zone, contents, dropped_at, owner_id, owner_until, expires_at, source, nation, claimed, claimed_by, claimed_at, expired
+      `SELECT id, x, z, zone, contents, dropped_at, owner_id, owner_until, expires_at, source, nation, chest, claimed, claimed_by, claimed_at, expired
        FROM loot_piles WHERE zone = ?`,
     )
     .all(params.zone) as unknown as RawLootPileRow[];
@@ -347,7 +379,7 @@ export function claimLootPile(
 ): { pile: LootPile; contents: LootContents } {
   const row = db
     .prepare(
-      `SELECT id, x, z, zone, contents, dropped_at, owner_id, owner_until, expires_at, source, nation, claimed, claimed_by, claimed_at, expired
+      `SELECT id, x, z, zone, contents, dropped_at, owner_id, owner_until, expires_at, source, nation, chest, claimed, claimed_by, claimed_at, expired
        FROM loot_piles WHERE id = ?`,
     )
     .get(params.pileId) as RawLootPileRow | undefined;
@@ -385,7 +417,19 @@ export function claimLootPile(
       `UPDATE loot_piles SET claimed = 1, claimed_by = ?, claimed_at = ? WHERE id = ?`,
     ).run(params.accountId, now, pile.id);
 
-    if (pile.contents.chroma > 0) {
+    // A sealed chest becomes the walker's on chain; it stays sealed until they open it.
+    if (pile.chest) {
+      chainLoot().claim(pile.id, params.accountId).catch((e) => console.log(`[chain] claim of ${pile.id} failed: ${e}`));
+    }
+
+    if (pile.contents.chroma > 0 && isChainAccount(params.accountId, db)) {
+      // Open coin found by a player on chain: it returns to the treasury here and the treasury pays it on chain.
+      const service = zama();
+      if (!service) throw new ChainAccountError();
+      recordTransaction({ from: pile.id, to: TREASURY_ACCOUNT_ID, amount: pile.contents.chroma, reason: 'moved_on_chain', refId: pile.id }, db);
+      service.payFromTreasury(params.accountId, BigInt(pile.contents.chroma), 'loot_claim', `pile:${pile.id}`)
+        .catch((e) => console.log(`[chain] coin from ${pile.id} failed: ${e}`));
+    } else if (pile.contents.chroma > 0) {
       recordTransaction(
         {
           from: pile.id,
@@ -434,7 +478,7 @@ export function sweepExpiredPiles(
 ): { sweptPiles: LootPile[]; reclaimedChroma: number } {
   const rows = db
     .prepare(
-      `SELECT id, x, z, zone, contents, dropped_at, owner_id, owner_until, expires_at, source, nation, claimed, claimed_by, claimed_at, expired
+      `SELECT id, x, z, zone, contents, dropped_at, owner_id, owner_until, expires_at, source, nation, chest, claimed, claimed_by, claimed_at, expired
        FROM loot_piles WHERE claimed = 0 AND expired = 0 AND expires_at <= ?`,
     )
     .all(now) as unknown as RawLootPileRow[];

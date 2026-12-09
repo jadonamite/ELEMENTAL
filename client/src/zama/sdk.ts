@@ -9,7 +9,7 @@ export interface ChainFacts {
   enabled: boolean;
   chainId?: number;
   rpcUrl?: string;
-  contracts?: { chroma: string; items: string; notes: string; carried: string; drawing?: string | null };
+  contracts?: { chroma: string; items: string; notes: string; carried: string; drawing?: string | null; loot?: string | null };
 }
 
 export interface ChainBasics {
@@ -29,6 +29,7 @@ export function basicsFrom(facts: ChainFacts): ChainBasics | null {
       notes: getAddress(c.notes),
       carried: getAddress(c.carried),
       ...(c.drawing ? { drawing: getAddress(c.drawing) } : {}),
+      ...(c.loot ? { loot: getAddress(c.loot) } : {}),
     },
     rpcUrl: facts.rpcUrl,
     publicClient: createPublicClient({ chain: sepolia, transport: http(facts.rpcUrl) }) as PublicClient,

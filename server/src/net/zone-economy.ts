@@ -44,6 +44,7 @@ export const pileView = (p: LootPile): Record<string, unknown> => ({
   expiresAt: p.expiresAt,
   nation: p.nation,
   source: p.source,
+  chest: p.chest ?? null,
 });
 
 interface Offer {

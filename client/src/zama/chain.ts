@@ -1,8 +1,10 @@
 // The signed-in player's holdings on chain: coin in the purse and coin in the counting house.
 // Amounts are decrypted here, in the player's own browser; the game server only ever relays
 // actions the player's wallet signed, and sees handles, never amounts.
-import { getAddress, type Address, type Hex } from 'viem';
-import { createHoldings, walletSigner, type ActionName, type Deployment, type RelayRequest } from '@elemental/holdings';
+import { getAddress, isAddressEqual, type Address, type Hex } from 'viem';
+import { chestIdOf, createHoldings, itemId, lootAbi, walletSigner, type ActionName, type Deployment, type RelayRequest } from '@elemental/holdings';
+import { armourCatalogue, chainLootTables } from '@elements/shared';
+import balance from '../../../shared/balance.json';
 import { basicsFrom, fheFor, type ChainFacts } from './sdk.js';
 import { call } from '../economy/api.js';
 import { startWalletHost } from './wallet-host.js';
@@ -19,10 +21,25 @@ export interface ChainNews {
   tx: Hex;
 }
 
+/** A chest the player picked up and has not opened. `chest` is its loot table, or 'seized'. */
+export interface SealedChest {
+  pileId: string;
+  chest: string;
+}
+
+/** Every item a chest can pay out, so the items a player holds on chain can be read. */
+const CHAIN_ITEMS = [...new Set(chainLootTables(armourCatalogue((balance as any).economy?.armour)).flatMap((t) => t.groups.flat().map((o) => o.item)))];
+
+/** How long a picked-up chest may take to become the player's on chain. */
+const CLAIM_WAIT_MS = 120_000;
+
 export interface ChainHoldingsView {
   /** Null until the first decryption has finished. */
   purse: bigint | null;
   banked: bigint | null;
+  /** Items held on chain (from opened chests), by item id; null until read. */
+  items: Record<string, number> | null;
+  chests: SealedChest[];
   /** An action of the player's is on its way to the chain. */
   settling: string | null;
   lastTx: Hex | null;
@@ -33,12 +50,17 @@ type Holdings = ReturnType<typeof createHoldings>;
 const NEVER_EXPIRES = 2n ** 47n;
 
 export class ChainSession {
-  readonly view: ChainHoldingsView = { purse: null, banked: null, settling: null, lastTx: null };
+  readonly view: ChainHoldingsView = { purse: null, banked: null, items: null, chests: [], settling: null, lastTx: null };
   private readonly listeners = new Set<(view: ChainHoldingsView) => void>();
   private refreshing: Promise<void> | null = null;
   private refreshAgain = false;
 
-  private constructor(private readonly holdings: Holdings, private readonly deployment: Deployment, readonly address: Address) {}
+  private constructor(
+    private readonly holdings: Holdings,
+    private readonly deployment: Deployment,
+    private readonly client: { readContract(args: any): Promise<unknown> },
+    readonly address: Address,
+  ) {}
 
   /**
    * Starts the player's chain session, or answers null when the server has no chain open.
@@ -62,7 +84,7 @@ export class ChainSession {
       relay: async (request: RelayRequest) => (await call<{ hash: Hex }>('/api/zama/relay', { method: 'POST', body: JSON.stringify(request) })).hash,
     });
     await holdings.grantPermit();
-    const session = new ChainSession(holdings, basics.deployment, wallet.address);
+    const session = new ChainSession(holdings, basics.deployment, basics.publicClient as any, wallet.address);
     void session.refresh();
     return session;
   }
@@ -92,9 +114,16 @@ export class ChainSession {
     this.refreshing = (async () => {
       do {
         this.refreshAgain = false;
-        const [purse, banked] = await Promise.all([this.holdings.purse(), this.holdings.banked()]);
+        const [purse, banked, counts, chests] = await Promise.all([
+          this.holdings.purse(),
+          this.holdings.banked(),
+          Promise.all(CHAIN_ITEMS.map((item) => this.holdings.itemCount(item))),
+          this.sealedChests(),
+        ]);
         this.view.purse = purse;
         this.view.banked = banked;
+        this.view.items = Object.fromEntries(CHAIN_ITEMS.map((item, i) => [item, Number(counts[i])]).filter(([, n]) => (n as number) > 0));
+        this.view.chests = chests;
         this.emit();
       } while (this.refreshAgain);
     })().finally(() => (this.refreshing = null));
@@ -115,6 +144,55 @@ export class ChainSession {
   /** Counting house back into the purse. */
   withdraw(amount: bigint): Promise<bigint> {
     return this.settle('Withdrawing', () => this.holdings.withdraw(amount));
+  }
+
+  /**
+   * Opens a chest the player picked up: waits until the pickup has made it theirs on chain, then
+   * their wallet signs the opening. Returns what came out, read from the opening itself.
+   */
+  async openChest(pileId: string): Promise<{ coin: bigint; items: Record<string, number>; hash: Hex }> {
+    if (this.view.settling) throw new Error('Wait for the last one to settle');
+    this.view.settling = 'Opening the chest';
+    this.emit();
+    try {
+      const chestId = chestIdOf(pileId);
+      const until = Date.now() + CLAIM_WAIT_MS;
+      while (!(await this.ownsChest(chestId))) {
+        if (Date.now() > until) throw new Error('The chest is still on its way to you; try again shortly');
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+      const opened = await this.holdings.openChest(chestId);
+      const names = new Map(CHAIN_ITEMS.map((item) => [itemId(item), item]));
+      const items: Record<string, number> = {};
+      for (const { id, count } of opened.items) {
+        const name = names.get(id);
+        if (name && count > 0n) items[name] = Number(count);
+      }
+      this.view.lastTx = opened.hash;
+      await this.refresh();
+      return { coin: opened.coin, items, hash: opened.hash };
+    } finally {
+      this.view.settling = null;
+      this.emit();
+    }
+  }
+
+  /** Chests the server saw this player pick up that the contract still holds sealed for them. */
+  private async sealedChests(): Promise<SealedChest[]> {
+    if (!this.deployment.loot) return [];
+    const { chests } = await call<{ chests: SealedChest[] }>('/api/zama/chests');
+    const owned = await Promise.all(chests.map((c) => this.ownsChest(chestIdOf(c.pileId))));
+    return chests.filter((_, i) => owned[i]).map(({ pileId, chest }) => ({ pileId, chest }));
+  }
+
+  /** False too while the chest is not yet rolled, or once it is opened (the contract no longer knows it). */
+  private async ownsChest(chestId: bigint): Promise<boolean> {
+    try {
+      const [owner] = (await this.client.readContract({ address: this.deployment.loot!, abi: lootAbi, functionName: 'chestOf', args: [chestId] })) as [Address];
+      return isAddressEqual(owner, this.address);
+    } catch {
+      return false;
+    }
   }
 
   txUrl(hash: Hex): string {

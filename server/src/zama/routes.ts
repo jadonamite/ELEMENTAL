@@ -97,4 +97,12 @@ export function registerZamaRoutes(app: Application, requireAccount: RequireAcco
     const z = zama();
     res.json({ jobs: z ? z.queue.jobsFor(accountId) : [] });
   });
+
+  // Chests this account picked up; the browser asks the contract which are still sealed.
+  app.get('/api/zama/chests', async (req, res) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    const desk = zama()?.loot;
+    res.json({ chests: desk ? desk.chestsOf(accountId) : [] });
+  });
 }

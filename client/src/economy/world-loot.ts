@@ -94,6 +94,8 @@ export interface WorldLootEvents {
   picked(text: string): void;
   satchelChanged(): void;
   claim(pileId: string, x: number, z: number): Promise<LootContents>;
+  /** A sealed chest was picked up: the player chooses to open it or keep it sealed. */
+  chestFound?(pileId: string): void;
 }
 
 /** Procedural radial falloff texture so the ground light pool fades softly with no hard edge. */
@@ -826,8 +828,10 @@ export class WorldLoot {
     try {
       const contents = await this.events.claim(s.pile.id, x, z);
       s.claimDone = true;
-      this.events.picked(`Picked up ${describeLoot(contents.chroma, lootItems(contents))}`);
+      const open = lootItems(contents);
+      if (contents.chroma > 0 || Object.keys(open).length > 0) this.events.picked(`Picked up ${describeLoot(contents.chroma, open)}`);
       this.events.satchelChanged();
+      if (s.pile.chest) this.events.chestFound?.(s.pile.id);
     } catch (err) {
       s.opening = false;
       s.openProgress = 0;

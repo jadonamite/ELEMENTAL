@@ -19,7 +19,7 @@ import {
 import type { LootPile, Merchant, Quote, SentryFine, Standing } from './api.js';
 import { CountingHouseWindow } from './counting-house-window.js';
 import { httpDoor, RoomDoor, type MoneyDoor, type RoomChannel, type TradeState } from './door.js';
-import { itemName } from './items.js';
+import { describeLoot, itemName } from './items.js';
 import { NoticeBoardWindow } from './notice-board-window.js';
 import { SatchelWindow } from './satchel-window.js';
 import { ShopWindow } from './shop-window.js';
@@ -127,6 +127,10 @@ export class TownEconomy {
         this.events.lootClaimed?.(pileId);
         return res;
       },
+      chestFound: (pileId) => {
+        void this.chain?.refresh();
+        void this.satchelWindow?.showChest(pileId);
+      },
     });
     this.shop = new ShopWindow({
       satchel: () => this.items,
@@ -168,8 +172,10 @@ export class TownEconomy {
       isGuest: () => isGuestSession(),
     });
     this.satchelWindow = new SatchelWindow({
-      satchel: () => this.items,
+      satchel: () => this.satchelView,
       coin: () => (this.chain && this.chain.view.purse === null ? null : this.purseCoin),
+      chests: () => this.chain?.view.chests ?? [],
+      openChest: (pileId) => this.openChest(pileId),
       worn: () => this.worn,
       wear: (item) => this.wear(item),
       changed: () => this.refresh(),
@@ -530,6 +536,21 @@ export class TownEconomy {
         this.satchelWindow?.purseChanged();
       });
     }
+  }
+
+  /** What the satchel shows: items the server holds, plus items held on chain from opened chests. */
+  private get satchelView(): Record<string, number> {
+    const all = { ...this.items };
+    for (const [item, n] of Object.entries(this.chain?.view.items ?? {})) all[item] = (all[item] ?? 0) + n;
+    return all;
+  }
+
+  private async openChest(pileId: string): Promise<string> {
+    if (!this.chain) throw new Error('Sign in to open chests');
+    const { coin, items } = await this.chain.openChest(pileId);
+    const text = coin > 0n || Object.keys(items).length > 0 ? `The chest held ${describeLoot(Number(coin), items)}` : 'The chest was empty';
+    this.events.notice(text);
+    return text;
   }
 
   /** The purse as the player sees it: decrypted from the chain when their coin lives there. */

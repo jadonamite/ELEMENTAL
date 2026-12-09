@@ -23,6 +23,8 @@ export interface LootPile {
   claimed: boolean;
   nation?: string | null;
   source?: string | null;
+  /** Part of the pile is a sealed chest on chain: its loot table, or 'seized'. */
+  chest?: string | null;
 }
 
 export interface QuoteStep {
