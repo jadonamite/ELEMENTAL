@@ -169,7 +169,7 @@ export class TownEconomy {
     });
     this.satchelWindow = new SatchelWindow({
       satchel: () => this.items,
-      coin: () => this.purseCoin,
+      coin: () => (this.chain && this.chain.view.purse === null ? null : this.purseCoin),
       worn: () => this.worn,
       wear: (item) => this.wear(item),
       changed: () => this.refresh(),
@@ -525,7 +525,10 @@ export class TownEconomy {
     const chain = await chainSession();
     if (chain && this.enabled) {
       this.chain = chain;
-      this.chainOff = chain.subscribe(() => this.countingHouse?.chainChanged());
+      this.chainOff = chain.subscribe(() => {
+        this.countingHouse?.chainChanged();
+        this.satchelWindow?.purseChanged();
+      });
     }
   }
 

@@ -15,7 +15,8 @@ const armourPieces = ((balance as unknown as { economy?: { armour?: { pieces?: R
 
 export interface SatchelWindowEvents {
   satchel(): Record<string, number>;
-  coin(): number;
+  /** Null while the purse is still being read (decrypted from the chain). */
+  coin(): number | null;
   worn(): { item: string | null; outfit: string; armour: number };
   wear(itemId: string | null): Promise<{ item: string | null; outfit: string; armour: number }>;
   changed(): Promise<void>;
@@ -86,6 +87,11 @@ export class SatchelWindow {
     this.el.remove();
   }
 
+  /** The purse changed while the satchel is open. */
+  purseChanged(): void {
+    if (this.isOpen) void this.render();
+  }
+
   private async render(): Promise<void> {
     const coin = this.events.coin();
     const satchel = this.events.satchel();
@@ -150,7 +156,7 @@ export class SatchelWindow {
             <h2 class="satchel-title">Satchel</h2>
             <div class="satchel-subtitle">What you carry on the road</div>
             <div class="satchel-money">
-              <span class="satchel-purse">Purse <strong>${coin.toLocaleString()}</strong> CHROMA</span>
+              <span class="satchel-purse">Purse <strong>${coin === null ? 'reading' : coin.toLocaleString()}</strong>${coin === null ? '' : ' CHROMA'}</span>
             </div>
           </div>
           <button type="button" class="satchel-close" aria-label="Close satchel">Close</button>
