@@ -3,6 +3,7 @@
 import { ethers, fhevm } from "hardhat";
 import { FhevmType } from "@fhevm/hardhat-plugin";
 import { readFileSync } from "node:fs";
+import { keySigner, mnemonicSigner, paidGwei } from "./lib/live";
 
 const TYPES = { Action: [
   { name: "player", type: "address" }, { name: "action", type: "bytes32" }, { name: "args", type: "bytes32" },
@@ -11,10 +12,10 @@ const TYPES = { Action: [
 async function main() {
   await fhevm.initializeCLIApi();
   const rec = JSON.parse(readFileSync("../deployments/sepolia.json", "utf8"));
-  const [treasury] = await ethers.getSigners();
+  const treasury = mnemonicSigner(0);
   const keyFile = process.env.RELAYER_KEY_FILE;
   if (!keyFile) throw new Error("set RELAYER_KEY_FILE to a file holding a funded relayer private key");
-  const relayer = new ethers.Wallet(readFileSync(keyFile, "utf8").trim(), ethers.provider);
+  const relayer = keySigner(readFileSync(keyFile, "utf8"));
   const player = ethers.Wallet.createRandom().connect(ethers.provider);
   const other = ethers.Wallet.createRandom();
   const chroma = await ethers.getContractAt("Chroma", rec.contracts.Chroma.address);
@@ -35,7 +36,7 @@ async function main() {
       catch (e: any) { if (i >= 10 || !/not authorized/.test(e.message)) throw e; await new Promise((r) => setTimeout(r, 3000)); }
     }
   };
-  const timed = async (label: string, p: Promise<any>) => { const t = Date.now(); const r = await (await p).wait(); console.log(`${label}: status ${r.status} gas ${r.gasUsed} ${Date.now() - t} ms ${r.hash}`); return r; };
+  const timed = async (label: string, p: Promise<any>) => { const t = Date.now(); const r = await (await p).wait(); console.log(`${label}: status ${r.status} gas ${r.gasUsed} at ${paidGwei(r)} gwei ${Date.now() - t} ms ${r.hash}`); return r; };
 
   console.log(`player ${player.address}`);
   let e = await fhevm.encryptUint(FhevmType.euint64, 1000n, C, treasury.address);

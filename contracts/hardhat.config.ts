@@ -18,7 +18,8 @@ const config: HardhatUserConfig = {
   networks: {
     hardhat: { accounts: { mnemonic: MNEMONIC }, chainId: 31337 },
     sepolia: {
-      accounts: { mnemonic: MNEMONIC, path: "m/44'/60'/0'/0/", count: 3 },
+      // No accounts here: scripts send through scripts/lib/live.ts, which sets the fees.
+      accounts: [],
       chainId: 11155111,
       url: SEPOLIA_RPC_URL,
       timeout: 120_000,
