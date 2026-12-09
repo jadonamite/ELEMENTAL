@@ -33,10 +33,10 @@
       "deployedAt": "2026-12-09T12:47:02.700Z"
     },
     "Loot": {
-      "address": "0xa8a83172581E041E6D09f2AE4a0A97d611c37857",
-      "tx": "0xc6c285cd1a17abb21180450d7c1b44b4b962547dae35763c5b26da829f8a463e",
-      "block": 12302423,
-      "deployedAt": "2026-12-09T13:17:32.766Z"
+      "address": "0xC7245fD0E08df6840D70cB98c1D12A623331fb8A",
+      "tx": "0xdc1c5da7586e7a5d2a86445e23d4595216caa78cf7d64f32cd3c4f4223d0537e",
+      "block": 12302579,
+      "deployedAt": "2026-12-09T13:51:03.806Z"
     }
   },
   "treasury": "0xF64915f951Ef8a8307783B7feF702F856aDc01eB",
@@ -49,6 +49,14 @@
       "block": 12302373,
       "deployedAt": "2026-12-09T13:07:05.004Z",
       "retiredAt": "2026-12-09T13:17:15.754Z"
+    },
+    {
+      "name": "Loot",
+      "address": "0xa8a83172581E041E6D09f2AE4a0A97d611c37857",
+      "tx": "0xc6c285cd1a17abb21180450d7c1b44b4b962547dae35763c5b26da829f8a463e",
+      "block": 12302423,
+      "deployedAt": "2026-12-09T13:17:32.766Z",
+      "retiredAt": "2026-12-09T13:50:49.448Z"
     }
   ]
 }

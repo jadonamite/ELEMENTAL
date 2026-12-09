@@ -97,6 +97,27 @@ describe("Lane C: loot chests (mock)", function () {
     expect(await held(other, SHARD)).to.equal(shards);
   });
 
+  it("an unclaimed chest is reclaimed: seized goods go back to the treasury, a roll is discarded", async function () {
+    const e = await fhevm.encryptUint(FhevmType.euint64, 50n, C, treasury.address);
+    await (await chroma.connect(treasury)["confidentialTransfer(address,bytes32,bytes)"](player.address, e.externalEuint, e.inputProof)).wait();
+    const before = await coin(treasury);
+    const seized = nextChest++;
+    await (await loot.connect(server).seize(seized, player.address, ethers.ZeroAddress, [SHARD])).wait();
+    await expectRejected(loot.connect(player).reclaim(seized), "player reclaims");
+    await (await loot.connect(server).reclaim(seized)).wait();
+    expect(await coin(treasury)).to.equal(before + 50n);
+    await expectRejected(loot.connect(server).reclaim(seized), "reclaimed twice");
+
+    const rolled = nextChest++;
+    await (await loot.connect(server).roll(rolled, VILLAIN, ethers.ZeroAddress)).wait();
+    await (await loot.connect(server).reclaim(rolled)).wait();
+    expect(await coin(treasury)).to.equal(before + 50n, "a discarded roll pays nobody");
+
+    const owned = nextChest++;
+    await (await loot.connect(server).roll(owned, VILLAIN, player.address)).wait();
+    await expectRejected(loot.connect(server).reclaim(owned), "a chest someone holds");
+  });
+
   it("refuses overlapping or out-of-range table options", async function () {
     await expectRejected(loot.defineTable(VILLAIN, 1n, [[{ itemId: SHARD, from: 0, to: 600, count: 1n }, { itemId: ARMOUR, from: 500, to: 700, count: 1n }]]), "overlap");
     await expectRejected(loot.defineTable(VILLAIN, 1n, [[{ itemId: SHARD, from: 0, to: 2000, count: 1n }]]), "out of range");

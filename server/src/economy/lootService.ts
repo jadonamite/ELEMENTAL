@@ -489,6 +489,11 @@ export function sweepExpiredPiles(
   for (const row of rows) {
     const pile = mapRowToPile(row);
     db.prepare(`UPDATE loot_piles SET expired = 1 WHERE id = ?`).run(pile.id);
+    if (pile.chest) {
+      const desk = zama()?.loot;
+      if (desk) desk.reclaim(pile.id).catch((e) => console.log(`[chain] reclaim of ${pile.id} failed: ${e}`));
+      else console.log(`[chain] ${pile.id} expired with its chest on chain and no chain to reclaim it`);
+    }
 
     for (const stack of itemsFromLoot(pile.contents)) {
       recordItemMove(db, pile.id, 'world', stack, 'loot_expired', pile.id, now);

@@ -48,6 +48,12 @@ export class LootDesk {
     return this.queue.enqueue({ accountId, sender: this.laneFor(pileId), kind: 'loot.claim', call: { to: this.contract, data }, onceKey: `claim:${pileId}` });
   }
 
+  /** The pile expired with nobody picking it up: a seized chest's goods go back to the treasury. */
+  reclaim(pileId: string): Promise<JobView> {
+    const data = encodeFunctionData({ abi: lootAbi, functionName: 'reclaim', args: [chestIdOf(pileId)] });
+    return this.queue.enqueue({ accountId: `pile:${pileId}`, sender: this.laneFor(pileId), kind: 'loot.reclaim', call: { to: this.contract, data }, onceKey: `reclaim:${pileId}` });
+  }
+
   /** Chests this account picked up, newest first, with whether each is still sealed. */
   chestsOf(accountId: string): Array<{ pileId: string; chestId: string; chest: string; at: number }> {
     const rows = this.db.prepare(`

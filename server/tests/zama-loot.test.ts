@@ -6,7 +6,7 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { chestIdOf, lootAbi, lootTableId } from '@elemental/holdings';
 import { TREASURY_ACCOUNT_ID } from '@elements/shared';
 import { migrateDatabase, setDatabase } from '../src/db.js';
-import { claimLootPile, createLootPile, getAccountBalance } from '../src/economy/index.js';
+import { claimLootPile, createLootPile, getAccountBalance, sweepExpiredPiles } from '../src/economy/index.js';
 import { dropForDeath, dropForKill } from '../src/net/money.js';
 import { setZama } from '../src/zama/index.js';
 import { LootDesk } from '../src/zama/loot.js';
@@ -102,4 +102,17 @@ test('open coin picked up by a player on chain is paid by the treasury on chain'
   claimLootPile({ pileId: pile.id, accountId: 'alice', x: 0, z: 0, now: Date.now() }, db);
   assert.equal(getAccountBalance(TREASURY_ACCOUNT_ID, db), before + 40);
   assert.deepEqual(paid, [{ to: alice, amount: 40n }]);
+});
+
+test('a sealed pile nobody picked up is reclaimed on chain when it expires', async () => {
+  const { db, wallets, calls } = setup();
+  await wallets.bind('alice', privateKeyToAccount(generatePrivateKey()).address);
+  const pile = dropForDeath('alice', 'sindr', 140, 9, { kind: 'none' }, db)!;
+  sweepExpiredPiles(pile.expiresAt + 1, db);
+  await settle();
+  const [seize, reclaim] = calls();
+  assert.equal(seize!.functionName, 'seize');
+  assert.equal(reclaim!.functionName, 'reclaim');
+  assert.deepEqual(reclaim!.args, [chestIdOf(pile.id)]);
+  assert.equal(seize!.from, reclaim!.from);
 });

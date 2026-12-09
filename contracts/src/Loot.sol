@@ -64,6 +64,7 @@ contract Loot is ZamaEthereumConfig, PlayerAuth, AccessControl {
     event ChestClaimed(uint256 indexed chestId, address indexed owner);
     event ChestHanded(uint256 indexed chestId, address indexed from, address indexed to);
     event ChestOpened(uint256 indexed chestId, address indexed owner, euint64 coin, uint256[] itemIds, euint64[] counts);
+    event ChestReclaimed(uint256 indexed chestId);
 
     error UnknownTable(bytes32 table);
     error BadOption(uint256 group, uint256 option);
@@ -165,6 +166,24 @@ contract Loot is ZamaEthereumConfig, PlayerAuth, AccessControl {
         if (to == address(0)) revert InvalidReceiver(to);
         c.owner = to;
         emit ChestClaimed(chestId, to);
+    }
+
+    /// @notice A chest nobody picked up before its pile expired. A seized one's goods go to the treasury,
+    /// as an expired pile's do off chain; a rolled one is discarded, since nothing has moved for it yet.
+    function reclaim(uint256 chestId) external onlyRole(GameRoles.GAME) {
+        Chest storage c = _exists(chestId);
+        if (c.owner != address(0)) revert ChestHasOwner(chestId);
+        if (c.seized) {
+            FHE.allowTransient(c.coin, address(chroma));
+            chroma.confidentialTransfer(treasury, c.coin);
+            for (uint256 i = 0; i < c.itemIds.length; i++) {
+                FHE.allowTransient(c.counts[i], address(items));
+                items.confidentialTransferFrom(address(this), treasury, c.itemIds[i], c.counts[i]);
+            }
+        }
+        delete _chests[chestId];
+        _spent[chestId] = true;
+        emit ChestReclaimed(chestId);
     }
 
     /// @notice The owner hands the chest on, still sealed.

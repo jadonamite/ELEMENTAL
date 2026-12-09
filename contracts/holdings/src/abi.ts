@@ -60,6 +60,7 @@ export const lootAbi = parseAbi([
   "function roll(uint256 chestId, bytes32 table, address owner)",
   "function seize(uint256 chestId, address victim, address owner, uint256[] itemIds)",
   "function claim(uint256 chestId, address to)",
+  "function reclaim(uint256 chestId)",
   "function hand(address player, uint256 chestId, address to, Auth auth)",
   "function open(address player, uint256 chestId, Auth auth)",
   "event ChestRolled(uint256 indexed chestId, bytes32 indexed table, address indexed owner)",
