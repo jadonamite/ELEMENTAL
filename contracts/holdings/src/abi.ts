@@ -1,0 +1,41 @@
+// The slice of each contract's interface this package calls. Encrypted values (euint64,
+// externalEuint64) are bytes32 handles on the wire.
+import { parseAbi } from "viem";
+
+const AUTH = "struct Auth { uint256 nonce; uint64 deadline; bytes signature; }";
+
+export const chromaAbi = parseAbi([
+  AUTH,
+  "function transferFor(address player, address to, bytes32 encryptedAmount, bytes inputProof, Auth auth) returns (bytes32)",
+  "function setOperatorFor(address player, address operator, uint48 until, Auth auth)",
+  "function confidentialBalanceOf(address account) view returns (bytes32)",
+  "function isOperator(address holder, address spender) view returns (bool)",
+  "event ConfidentialTransfer(address indexed from, address indexed to, bytes32 indexed amount)",
+]);
+
+export const itemsAbi = parseAbi([
+  AUTH,
+  "function transferFor(address player, address to, uint256 id, bytes32 encryptedAmount, bytes inputProof, Auth auth) returns (bytes32)",
+  "function setOperatorFor(address player, address operator, uint48 until, Auth auth)",
+  "function confidentialBalanceOf(address account, uint256 id) view returns (bytes32)",
+  "function isOperator(address holder, address spender) view returns (bool)",
+  "function itemInfo(uint256 id) view returns (uint64 basePrice, bool taxable, bool isDefined)",
+  "event ConfidentialTransfer(address indexed from, address indexed to, uint256 indexed id, bytes32 amount)",
+]);
+
+export const notesAbi = parseAbi([
+  AUTH,
+  "function bank(address player, bytes32 encryptedAmount, bytes inputProof, Auth auth) returns (bytes32)",
+  "function withdraw(address player, bytes32 encryptedAmount, bytes inputProof, Auth auth) returns (bytes32)",
+  "function issue(address player, bytes32 encryptedAmount, bytes inputProof, Auth auth) returns (uint256)",
+  "function transferNote(address player, uint256 noteId, address to, Auth auth)",
+  "function redeem(address player, uint256 noteId, Auth auth)",
+  "function bankedOf(address player) view returns (bytes32)",
+  "function noteOf(uint256 noteId) view returns (address owner, bytes32 value)",
+  "function nonceUsed(address player, uint256 nonce) view returns (bool)",
+  "event Banked(address indexed player, bytes32 moved)",
+  "event Withdrawn(address indexed player, bytes32 moved)",
+  "event NoteIssued(uint256 indexed noteId, address indexed owner, bytes32 value)",
+  "event NoteMoved(uint256 indexed noteId, address indexed from, address indexed to)",
+  "event NoteRedeemed(uint256 indexed noteId, address indexed by, bytes32 value)",
+]);

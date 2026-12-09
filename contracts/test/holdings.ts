@@ -1,0 +1,120 @@
+// End-to-end check of the @elemental/holdings package against the mock contracts: the browser side
+// (encrypt bound to the relayer, sign, read back) and the server side (check, encode, send) together.
+import { expect } from "chai";
+import { ethers, fhevm, network } from "hardhat";
+import { FhevmType } from "@fhevm/hardhat-plugin";
+import { createPublicClient, custom, type Hex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { ACTIONS, RelayRejected, actionId, checkRelayRequest, createHoldings, itemId, parseDeployment, type RelayRequest } from "../holdings/dist/index.js";
+
+const SOURCE = ethers.keccak256(ethers.toUtf8Bytes("elemental.role.carried-source"));
+
+describe("holdings client (mock)", function () {
+  let admin: any, treasury: any, relayer: any, mockGame: any, chroma: any, items: any, notes: any;
+  let deployment: ReturnType<typeof parseDeployment>;
+  const client = createPublicClient({ transport: custom(network.provider as any), pollingInterval: 20 });
+  const sent: RelayRequest[] = [];
+
+  // The server: check the request as it arrives over JSON, then send it from the relayer key.
+  async function relay(request: RelayRequest): Promise<Hex> {
+    const wire = JSON.parse(JSON.stringify(request)) as RelayRequest;
+    sent.push(wire);
+    const call = await checkRelayRequest(deployment, wire, { now: BigInt((await ethers.provider.getBlock("latest"))!.timestamp) });
+    return (await relayer.sendTransaction(call)).hash as Hex;
+  }
+
+  function playerHoldings() {
+    const wallet = ethers.Wallet.createRandom().connect(ethers.provider);
+    const holdings = createHoldings({
+      deployment,
+      player: privateKeyToAccount(wallet.privateKey as Hex),
+      relayer: relayer.address,
+      client,
+      relay,
+      fhe: {
+        async encrypt64(value, contract, user) {
+          const e = await fhevm.encryptUint(FhevmType.euint64, value, contract, user);
+          return { handle: ethers.hexlify(e.externalEuint) as Hex, inputProof: ethers.hexlify(e.inputProof) as Hex };
+        },
+        decrypt64: (handle, contract) => fhevm.userDecryptEuint(FhevmType.euint64, handle, contract, wallet as any),
+      },
+    });
+    return holdings;
+  }
+
+  beforeEach(async function () {
+    [admin, treasury, relayer] = await ethers.getSigners();
+    const carried = await (await ethers.getContractFactory("Carried")).deploy(admin.address);
+    const K = await carried.getAddress();
+    chroma = await (await ethers.getContractFactory("Chroma")).deploy(admin.address, K);
+    items = await (await ethers.getContractFactory("Items")).deploy(admin.address, K);
+    notes = await (await ethers.getContractFactory("Notes")).deploy(admin.address, await chroma.getAddress(), K);
+    for (const c of [chroma, items, notes]) await (await carried.grantRole(SOURCE, await c.getAddress())).wait();
+    for (const u of [await notes.getAddress(), treasury.address]) await (await carried.setUntracked(u, true)).wait();
+    await (await chroma.mintGenesis(treasury.address, 1_000_000n)).wait();
+    await (await items.defineItem(itemId("shard_ignis"), 10n, true)).wait();
+    mockGame = await (await ethers.getContractFactory("MockGame")).deploy(await items.getAddress(), K);
+    await (await items.grantRole(ethers.keccak256(ethers.toUtf8Bytes("elemental.role.game")), await mockGame.getAddress())).wait();
+    const { chainId } = await ethers.provider.getNetwork();
+    deployment = parseDeployment({
+      chainId: Number(chainId),
+      contracts: Object.fromEntries(await Promise.all([["Chroma", chroma], ["Items", items], ["Notes", notes], ["Carried", carried]].map(async ([n, c]: any) => [n, { address: await c.getAddress() }]))),
+    });
+    sent.length = 0;
+  });
+
+  it("uses the same action ids as the contracts", async function () {
+    const onChain: Record<string, string> = {
+      "chroma.transfer": await chroma.ACTION_TRANSFER(), "chroma.setOperator": await chroma.ACTION_SET_OPERATOR(),
+      "items.transfer": await items.ACTION_TRANSFER(), "items.setOperator": await items.ACTION_SET_OPERATOR(),
+      "notes.bank": await notes.ACTION_BANK(), "notes.withdraw": await notes.ACTION_WITHDRAW(), "notes.issue": await notes.ACTION_ISSUE(),
+      "notes.transferNote": await notes.ACTION_TRANSFER_NOTE(), "notes.redeem": await notes.ACTION_REDEEM(),
+    };
+    for (const name of Object.keys(ACTIONS) as (keyof typeof ACTIONS)[]) expect(actionId(name), name).to.equal(onChain[name]);
+  });
+
+  it("pays, banks, writes and redeems notes and moves items, reading back what moved", async function () {
+    const a = playerHoldings(), b = playerHoldings();
+    const e = await fhevm.encryptUint(FhevmType.euint64, 1000n, await chroma.getAddress(), treasury.address);
+    await (await chroma.connect(treasury)["confidentialTransfer(address,bytes32,bytes)"](a.address, e.externalEuint, e.inputProof)).wait();
+    expect(await a.purse()).to.equal(1000n);
+
+    expect((await a.pay(b.address, 250n)).moved).to.equal(250n);
+    expect((await a.pay(b.address, 5000n)).moved).to.equal(0n); // short: moves nothing, does not revert
+    expect([await a.purse(), await b.purse()]).to.deep.equal([750n, 250n]);
+
+    await a.allowOperator("chroma", deployment.notes, 2n ** 47n);
+    expect(await a.isOperator("chroma", deployment.notes)).to.equal(true);
+    expect((await a.bank(400n)).moved).to.equal(400n);
+    expect((await a.withdraw(100n)).moved).to.equal(100n);
+    expect([await a.purse(), await a.banked()]).to.deep.equal([450n, 300n]);
+
+    const note = await a.issueNote(200n);
+    expect(note.value).to.equal(200n);
+    expect((await a.issueNote(999n)).value).to.equal(0n); // short bank: a note worth nothing
+    await a.handNote(note.noteId, b.address);
+    expect(await b.note(note.noteId)).to.deep.equal({ owner: b.address, value: 200n });
+    expect((await b.redeemNote(note.noteId)).value).to.equal(200n);
+    expect([await a.banked(), await b.banked()]).to.deep.equal([100n, 200n]);
+
+    await (await mockGame.mint(a.address, itemId("shard_ignis"), 5n)).wait();
+    expect((await a.giveItem(b.address, "shard_ignis", 3n)).moved).to.equal(3n);
+    expect([await a.itemCount("shard_ignis"), await b.itemCount(itemId("shard_ignis"))]).to.deep.equal([2n, 3n]);
+  });
+
+  it("the server refuses a changed, expired or unknown request before paying for it", async function () {
+    const a = playerHoldings(), b = playerHoldings();
+    await a.allowOperator("chroma", deployment.notes, 2n ** 47n);
+    const good = sent[0];
+    const now = BigInt((await ethers.provider.getBlock("latest"))!.timestamp);
+    const reject = async (req: RelayRequest, opts = {}) => {
+      try { await checkRelayRequest(deployment, req, { now, ...opts }); } catch (e) { return e instanceof RelayRejected ? e.message : `other: ${e}`; }
+      return "accepted";
+    };
+    expect(await reject({ ...good, args: [b.address, good.args[1]] })).to.match(/signature/);
+    expect(await reject(good, { now: BigInt(good.auth.deadline) + 1n })).to.match(/expired/);
+    expect(await reject({ ...good, auth: { ...good.auth, deadline: String(now + 99_999n) } }, {})).to.match(/too far/);
+    expect(await reject({ ...good, action: "notes.mint" as any })).to.match(/unknown action/);
+    expect(await reject({ ...good, args: [good.args[0]] })).to.match(/takes 2 args/);
+  });
+});
