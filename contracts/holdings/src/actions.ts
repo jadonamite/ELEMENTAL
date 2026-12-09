@@ -16,6 +16,8 @@ export const ACTIONS = {
   "notes.redeem": { contract: "notes", domain: "ELEMENTAL Notes", args: "uint256 noteId", encrypted: false },
   "drawing.move": { contract: "drawing", domain: "ELEMENTAL Drawing", args: "address to", encrypted: false },
   "drawing.reveal": { contract: "drawing", domain: "ELEMENTAL Drawing", args: "", encrypted: false },
+  "loot.open": { contract: "loot", domain: "ELEMENTAL Loot", args: "uint256 chestId", encrypted: false },
+  "loot.hand": { contract: "loot", domain: "ELEMENTAL Loot", args: "uint256 chestId, address to", encrypted: false },
 } as const;
 
 export type ActionName = keyof typeof ACTIONS;

@@ -5,12 +5,12 @@ import { ethers, fhevm, network } from "hardhat";
 import { FhevmType } from "@fhevm/hardhat-plugin";
 import { createPublicClient, custom, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { ACTIONS, RelayRejected, actionId, actionTypedData, checkRelayRequest, createHoldings, drawingResult, itemId, parseDeployment, randomNonce, type ActionName, type RelayRequest } from "../holdings/dist/index.js";
+import { ACTIONS, RelayRejected, actionId, actionTypedData, checkRelayRequest, createHoldings, drawingResult, itemId, lootTableId, parseDeployment, randomNonce, type ActionName, type RelayRequest } from "../holdings/dist/index.js";
 
 const SOURCE = ethers.keccak256(ethers.toUtf8Bytes("elemental.role.carried-source"));
 
 describe("holdings client (mock)", function () {
-  let admin: any, treasury: any, relayer: any, mockGame: any, chroma: any, items: any, notes: any, drawing: any;
+  let admin: any, treasury: any, relayer: any, mockGame: any, chroma: any, items: any, notes: any, drawing: any, loot: any;
   let deployment: ReturnType<typeof parseDeployment>;
   const client = createPublicClient({ transport: custom(network.provider as any), pollingInterval: 20 });
   const sent: RelayRequest[] = [];
@@ -56,11 +56,18 @@ describe("holdings client (mock)", function () {
     mockGame = await (await ethers.getContractFactory("MockGame")).deploy(await items.getAddress(), K);
     await (await items.grantRole(ethers.keccak256(ethers.toUtf8Bytes("elemental.role.game")), await mockGame.getAddress())).wait();
     drawing = await (await ethers.getContractFactory("Drawing")).deploy(admin.address);
+    loot = await (await ethers.getContractFactory("Loot")).deploy(admin.address, await chroma.getAddress(), await items.getAddress(), treasury.address);
+    const GAME = ethers.keccak256(ethers.toUtf8Bytes("elemental.role.game"));
+    for (const c of [chroma, items]) await (await c.grantRole(GAME, await loot.getAddress())).wait();
+    await (await loot.grantRole(GAME, relayer.address)).wait();
+    await (await carried.setUntracked(await loot.getAddress(), true)).wait();
+    await (await chroma.connect(treasury).setOperator(await loot.getAddress(), 2n ** 47n)).wait();
+    await (await loot.defineTable(lootTableId("villain.boss.IGNIS"), 250n, [[{ itemId: itemId("shard_ignis"), from: 0, to: 1024, count: 1n }]])).wait();
     await (await drawing.grantRole(ethers.keccak256(ethers.toUtf8Bytes("elemental.role.game")), relayer.address)).wait();
     const { chainId } = await ethers.provider.getNetwork();
     deployment = parseDeployment({
       chainId: Number(chainId),
-      contracts: Object.fromEntries(await Promise.all([["Chroma", chroma], ["Items", items], ["Notes", notes], ["Carried", carried], ["Drawing", drawing]].map(async ([n, c]: any) => [n, { address: await c.getAddress() }]))),
+      contracts: Object.fromEntries(await Promise.all([["Chroma", chroma], ["Items", items], ["Notes", notes], ["Carried", carried], ["Drawing", drawing], ["Loot", loot]].map(async ([n, c]: any) => [n, { address: await c.getAddress() }]))),
     });
     sent.length = 0;
   });
@@ -72,6 +79,7 @@ describe("holdings client (mock)", function () {
       "notes.bank": await notes.ACTION_BANK(), "notes.withdraw": await notes.ACTION_WITHDRAW(), "notes.issue": await notes.ACTION_ISSUE(),
       "notes.transferNote": await notes.ACTION_TRANSFER_NOTE(), "notes.redeem": await notes.ACTION_REDEEM(),
       "drawing.move": await drawing.ACTION_MOVE(), "drawing.reveal": await drawing.ACTION_REVEAL(),
+      "loot.open": await loot.ACTION_OPEN(), "loot.hand": await loot.ACTION_HAND(),
     };
     for (const name of Object.keys(ACTIONS) as (keyof typeof ACTIONS)[]) expect(actionId(name), name).to.equal(onChain[name]);
   });
@@ -137,5 +145,14 @@ describe("holdings client (mock)", function () {
     const code = Number(Object.values(proof.clearValues)[0]);
     await (await drawing.connect(admin).confirmReveal(player.address, code, proof.decryptionProof)).wait();
     expect(drawingResult(Number(await drawing.openResultOf(player.address)))).to.deep.equal(drawingResult(code));
+  });
+
+  it("opens a chest through the package and reads back what came out", async function () {
+    const a = playerHoldings();
+    await (await loot.connect(relayer).roll(lootTableId("villain.boss.IGNIS"), a.address)).wait();
+    const opened = await a.openChest(await loot.chestCount());
+    expect(opened.coin).to.equal(250n);
+    expect(opened.items).to.deep.equal([{ id: itemId("shard_ignis"), count: 1n }]);
+    expect(await a.purse()).to.equal(250n);
   });
 });

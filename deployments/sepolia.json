@@ -25,6 +25,18 @@
       "tx": "0x6bb47192d0c346d50e2f1e75c630ce1173ef9f7d79a4d012e7cb9e228049afde",
       "block": 12300580,
       "deployedAt": "2026-12-09T06:48:27.265Z"
+    },
+    "Drawing": {
+      "address": "0x95Fc929c373ea4ba96Deb6E2EDb2fab1456A511B",
+      "tx": "0xf391eee3f30b1944028133bf9542e16013cb90a8da5e4df7a0597f5dbc9e9fa6",
+      "block": 12302276,
+      "deployedAt": "2026-12-09T12:47:02.700Z"
+    },
+    "Loot": {
+      "address": "0x5D84912FF01db86b27294cEa75D4EAEb552e7628",
+      "tx": "0x151bfdbf32dd2795af0ce7e1186f2056fdaa0445ca7cc2a9456f246de217e836",
+      "block": 12302373,
+      "deployedAt": "2026-12-09T13:07:05.004Z"
     }
   },
   "treasury": "0xF64915f951Ef8a8307783B7feF702F856aDc01eB",

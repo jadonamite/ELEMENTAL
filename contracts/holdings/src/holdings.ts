@@ -3,7 +3,7 @@
 // amount that actually moved from the receipt's event. A move larger than the balance moves zero
 // without reverting, so `moved` is the only honest answer to "did it work".
 import { isAddressEqual, parseEventLogs, zeroHash, type Address, type Hex, type Log, type TransactionReceipt } from "viem";
-import { chromaAbi, itemsAbi, notesAbi } from "./abi.js";
+import { chromaAbi, itemsAbi, lootAbi, notesAbi } from "./abi.js";
 import { ACTIONS, actionTypedData, randomNonce, type ActionName } from "./actions.js";
 import { itemId, type Deployment } from "./deployment.js";
 import type { Fhe } from "./fhe.js";
@@ -123,6 +123,16 @@ export function createHoldings(o: HoldingsOptions) {
     async allowOperator(contract: "chroma" | "items", operator: Address, until: bigint): Promise<{ hash: Hex }> {
       const r = await send(contract === "chroma" ? "chroma.setOperator" : "items.setOperator", [operator, until]);
       return { hash: r.transactionHash };
+    },
+
+    /** Opens a chest this player owns: coin into the purse, items into the satchel, read back exactly. */
+    async openChest(chestId: bigint): Promise<{ hash: Hex; coin: bigint; items: { id: bigint; count: bigint }[] }> {
+      if (!d.loot) throw new Error("loot is not deployed");
+      const r = await send("loot.open", [chestId]);
+      const ev = event(lootAbi, "ChestOpened", r, d.loot, (a) => a.chestId === chestId);
+      const coin = await decrypt(ev.coin, d.loot);
+      const items = await Promise.all((ev.itemIds as bigint[]).map(async (id, i) => ({ id, count: await decrypt(ev.counts[i], d.loot!) })));
+      return { hash: r.transactionHash, coin, items };
     },
 
     /** Signs and relays any action that carries no encrypted amount (a Drawing reveal, a hand-over). */

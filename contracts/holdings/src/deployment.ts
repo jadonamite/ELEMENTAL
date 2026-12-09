@@ -10,6 +10,7 @@ export interface Deployment {
   carried: Address;
   /** Feature contracts, present once deployed. */
   drawing?: Address;
+  loot?: Address;
 }
 
 export function parseDeployment(record: any): Deployment {
@@ -22,7 +23,8 @@ export function parseDeployment(record: any): Deployment {
   if (typeof record?.chainId !== "number") throw new Error("deployment record has no chainId");
   const optional = (name: string): Address | undefined => (typeof c[name]?.address === "string" ? getAddress(c[name].address) : undefined);
   const drawing = optional("Drawing");
-  return { chainId: record.chainId, chroma: need("Chroma"), items: need("Items"), notes: need("Notes"), carried: need("Carried"), ...(drawing ? { drawing } : {}) };
+  const loot = optional("Loot");
+  return { chainId: record.chainId, chroma: need("Chroma"), items: need("Items"), notes: need("Notes"), carried: need("Carried"), ...(drawing ? { drawing } : {}), ...(loot ? { loot } : {}) };
 }
 
 /** The on-chain id of an item: uint256(keccak256(key)), where key is the game's item id string. */

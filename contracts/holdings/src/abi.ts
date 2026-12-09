@@ -1,6 +1,6 @@
 // The slice of each contract's interface this package calls. Encrypted values (euint64,
 // externalEuint64) are bytes32 handles on the wire.
-import { parseAbi } from "viem";
+import { keccak256, parseAbi, toBytes } from "viem";
 
 const AUTH = "struct Auth { uint256 nonce; uint64 deadline; bytes signature; }";
 
@@ -50,6 +50,28 @@ export function drawingResult(code: number): { role: "Shaper" | "Hush"; element:
   if (!Number.isInteger(code) || code < 0 || code > 7) throw new Error(`not a Drawing result: ${code}`);
   return { role: code >= 4 ? "Hush" : "Shaper", element: DRAWING_NATIONS[code % 4]! };
 }
+
+export const lootAbi = parseAbi([
+  "struct Auth { uint256 nonce; uint64 deadline; bytes signature; }",
+  "struct Option { uint256 itemId; uint16 from; uint16 to; uint64 count; }",
+  "function chestCount() view returns (uint256)",
+  "function chestOf(uint256 chestId) view returns (address owner, bytes32 table, bool seized, uint256[] itemIds)",
+  "function tableOf(bytes32 table) view returns (bool isDefined, uint64 coin, Option[][] groups)",
+  "function defineTable(bytes32 table, uint64 coin, Option[][] groups)",
+  "function roll(bytes32 table, address owner) returns (uint256)",
+  "function seize(address victim, address owner, uint256[] itemIds) returns (uint256)",
+  "function claim(uint256 chestId, address to)",
+  "function hand(address player, uint256 chestId, address to, Auth auth)",
+  "function open(address player, uint256 chestId, Auth auth)",
+  "event ChestRolled(uint256 indexed chestId, bytes32 indexed table, address indexed owner)",
+  "event ChestSeized(uint256 indexed chestId, address indexed from, address indexed owner)",
+  "event ChestClaimed(uint256 indexed chestId, address indexed owner)",
+  "event ChestHanded(uint256 indexed chestId, address indexed from, address indexed to)",
+  "event ChestOpened(uint256 indexed chestId, address indexed owner, bytes32 coin, uint256[] itemIds, bytes32[] counts)",
+]);
+
+/** A loot table's on-chain key: keccak256 of its name, e.g. "villain.soldier.IGNIS". */
+export const lootTableId = (key: string) => keccak256(toBytes(key));
 
 export const notesAbi = parseAbi([
   AUTH,

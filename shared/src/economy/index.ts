@@ -6,6 +6,7 @@ export * from './crime.js';
 export * from './trade.js';
 export * from './npcMemory.js';
 export * from './loot.js';
+export * from './chainLoot.js';
 export * from './sentries.js';
 export * from './merchantVoice.js';
 export * from './merchantRules.js';
