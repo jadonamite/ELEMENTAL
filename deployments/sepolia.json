@@ -33,12 +33,22 @@
       "deployedAt": "2026-12-09T12:47:02.700Z"
     },
     "Loot": {
-      "address": "0x5D84912FF01db86b27294cEa75D4EAEb552e7628",
-      "tx": "0x151bfdbf32dd2795af0ce7e1186f2056fdaa0445ca7cc2a9456f246de217e836",
-      "block": 12302373,
-      "deployedAt": "2026-12-09T13:07:05.004Z"
+      "address": "0xa8a83172581E041E6D09f2AE4a0A97d611c37857",
+      "tx": "0xc6c285cd1a17abb21180450d7c1b44b4b962547dae35763c5b26da829f8a463e",
+      "block": 12302423,
+      "deployedAt": "2026-12-09T13:17:32.766Z"
     }
   },
   "treasury": "0xF64915f951Ef8a8307783B7feF702F856aDc01eB",
-  "genesisSupply": "100000000"
+  "genesisSupply": "100000000",
+  "retired": [
+    {
+      "name": "Loot",
+      "address": "0x5D84912FF01db86b27294cEa75D4EAEb552e7628",
+      "tx": "0x151bfdbf32dd2795af0ce7e1186f2056fdaa0445ca7cc2a9456f246de217e836",
+      "block": 12302373,
+      "deployedAt": "2026-12-09T13:07:05.004Z",
+      "retiredAt": "2026-12-09T13:17:15.754Z"
+    }
+  ]
 }

@@ -149,8 +149,8 @@ describe("holdings client (mock)", function () {
 
   it("opens a chest through the package and reads back what came out", async function () {
     const a = playerHoldings();
-    await (await loot.connect(relayer).roll(lootTableId("villain.boss.IGNIS"), a.address)).wait();
-    const opened = await a.openChest(await loot.chestCount());
+    await (await loot.connect(relayer).roll(77n, lootTableId("villain.boss.IGNIS"), a.address)).wait();
+    const opened = await a.openChest(77n);
     expect(opened.coin).to.equal(250n);
     expect(opened.items).to.deep.equal([{ id: itemId("shard_ignis"), count: 1n }]);
     expect(await a.purse()).to.equal(250n);

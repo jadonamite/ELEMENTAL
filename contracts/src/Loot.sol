@@ -16,7 +16,8 @@ import {IItems} from "./interfaces/IItems.sol";
 /// coin and shards go into a chest too, moved without ever being read.
 ///
 /// A table has a coin amount and groups. Each group rolls once in [0, 1024) and pays at most one of its
-/// options: the option whose [from, to) range the roll lands in. Coin a table pays comes from the
+/// options: the option whose [from, to) range the roll lands in. A chest's id is chosen by the game (the
+/// hash of the pile it lies in), so the game can name a chest before its roll is mined. Coin a table pays comes from the
 /// treasury when the chest is opened; items are minted then. A death-drop chest pays what it seized.
 contract Loot is ZamaEthereumConfig, PlayerAuth, AccessControl {
     bytes32 public constant ACTION_OPEN = keccak256("loot.open");
@@ -52,9 +53,10 @@ contract Loot is ZamaEthereumConfig, PlayerAuth, AccessControl {
     IChroma public immutable chroma;
     IItems public immutable items;
     address public treasury;
-    uint256 public chestCount;
     mapping(bytes32 table => Table) private _tables;
     mapping(uint256 chestId => Chest) private _chests;
+    /// Opened chests: their id is never used again.
+    mapping(uint256 chestId => bool) private _spent;
 
     event TableDefined(bytes32 indexed table, uint64 coin, uint256 groups);
     event ChestRolled(uint256 indexed chestId, bytes32 indexed table, address indexed owner);
@@ -69,6 +71,7 @@ contract Loot is ZamaEthereumConfig, PlayerAuth, AccessControl {
     error ChestHasOwner(uint256 chestId);
     error NoChest(uint256 chestId);
     error InvalidReceiver(address to);
+    error ChestExists(uint256 chestId);
 
     constructor(address admin, IChroma chroma_, IItems items_, address treasury_) EIP712("ELEMENTAL Loot", "1") {
         _grantRole(DEFAULT_ADMIN_ROLE, admin);
@@ -117,11 +120,10 @@ contract Loot is ZamaEthereumConfig, PlayerAuth, AccessControl {
     }
 
     /// @notice An enemy fell: roll a sealed chest from `table`. `owner` may be zero: left on the ground.
-    function roll(bytes32 table, address owner) external onlyRole(GameRoles.GAME) returns (uint256 chestId) {
+    function roll(uint256 chestId, bytes32 table, address owner) external onlyRole(GameRoles.GAME) {
         Table storage t = _tables[table];
         if (!t.defined) revert UnknownTable(table);
-        chestId = ++chestCount;
-        Chest storage c = _chests[chestId];
+        Chest storage c = _fresh(chestId);
         c.owner = owner;
         c.table = table;
         c.coin = _keep(FHE.asEuint64(t.coin));
@@ -138,13 +140,11 @@ contract Loot is ZamaEthereumConfig, PlayerAuth, AccessControl {
     }
 
     /// @notice A player fell: their carried coin and these items move, unread, into a chest.
-    function seize(address victim, address owner, uint256[] calldata itemIds)
+    function seize(uint256 chestId, address victim, address owner, uint256[] calldata itemIds)
         external
         onlyRole(GameRoles.GAME)
-        returns (uint256 chestId)
     {
-        chestId = ++chestCount;
-        Chest storage c = _chests[chestId];
+        Chest storage c = _fresh(chestId);
         c.owner = owner;
         c.seized = true;
         c.coin = _keep(chroma.seizeAll(victim, address(this)));
@@ -199,11 +199,17 @@ contract Loot is ZamaEthereumConfig, PlayerAuth, AccessControl {
         }
         uint256[] memory ids = c.itemIds;
         delete _chests[chestId];
+        _spent[chestId] = true;
         emit ChestOpened(chestId, player, paid, ids, got);
     }
 
     function setTreasury(address treasury_) external onlyRole(DEFAULT_ADMIN_ROLE) {
         treasury = treasury_;
+    }
+
+    function _fresh(uint256 chestId) private view returns (Chest storage c) {
+        c = _chests[chestId];
+        if (c.table != bytes32(0) || c.seized || _spent[chestId]) revert ChestExists(chestId);
     }
 
     function _exists(uint256 chestId) private view returns (Chest storage c) {

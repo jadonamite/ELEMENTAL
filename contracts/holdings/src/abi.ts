@@ -54,12 +54,11 @@ export function drawingResult(code: number): { role: "Shaper" | "Hush"; element:
 export const lootAbi = parseAbi([
   "struct Auth { uint256 nonce; uint64 deadline; bytes signature; }",
   "struct Option { uint256 itemId; uint16 from; uint16 to; uint64 count; }",
-  "function chestCount() view returns (uint256)",
   "function chestOf(uint256 chestId) view returns (address owner, bytes32 table, bool seized, uint256[] itemIds)",
   "function tableOf(bytes32 table) view returns (bool isDefined, uint64 coin, Option[][] groups)",
   "function defineTable(bytes32 table, uint64 coin, Option[][] groups)",
-  "function roll(bytes32 table, address owner) returns (uint256)",
-  "function seize(address victim, address owner, uint256[] itemIds) returns (uint256)",
+  "function roll(uint256 chestId, bytes32 table, address owner)",
+  "function seize(uint256 chestId, address victim, address owner, uint256[] itemIds)",
   "function claim(uint256 chestId, address to)",
   "function hand(address player, uint256 chestId, address to, Auth auth)",
   "function open(address player, uint256 chestId, Auth auth)",
@@ -72,6 +71,9 @@ export const lootAbi = parseAbi([
 
 /** A loot table's on-chain key: keccak256 of its name, e.g. "villain.soldier.IGNIS". */
 export const lootTableId = (key: string) => keccak256(toBytes(key));
+
+/** A chest's id: the hash of the game's pile id, so a pile and its chest share a name from the start. */
+export const chestIdOf = (pileId: string): bigint => BigInt(keccak256(toBytes(pileId)));
 
 export const notesAbi = parseAbi([
   AUTH,

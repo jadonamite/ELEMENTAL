@@ -22,7 +22,7 @@ describe("Lane C: loot chests (mock)", function () {
     return h === ethers.ZeroHash ? 0n : fhevm.userDecryptEuint(FhevmType.euint64, h, I, who);
   };
   const openAuth = (who: any, chestId: bigint) => authFor(loot, "ELEMENTAL Loot", who, who.address, "ACTION_OPEN", ["uint256"], [chestId]);
-  const lastChest = async () => loot.chestCount();
+  let nextChest = 1n;
 
   beforeEach(async function () {
     [admin, treasury, server, player, other] = await ethers.getSigners();
@@ -47,9 +47,10 @@ describe("Lane C: loot chests (mock)", function () {
   });
 
   it("rolls a sealed chest from a public table; only its owner opens it, then reads it", async function () {
-    const r = await (await loot.connect(server).roll(VILLAIN, player.address)).wait();
+    const id = nextChest++;
+    const r = await (await loot.connect(server).roll(id, VILLAIN, player.address)).wait();
     console.log(`      roll: gas ${r.gasUsed} HCU ${fhevm.computeTransactionHCU(r).globalHCU}`);
-    const id = await lastChest();
+    await expectRejected(loot.connect(server).roll(id, VILLAIN, other.address), "same chest id twice");
     const [owner, table, seized, ids] = await loot.chestOf(id);
     expect([owner, table, seized, ids]).to.deep.equal([player.address, VILLAIN, false, [SHARD, ARMOUR]]);
     await expectRejected(loot.connect(server).open(other.address, id, await openAuth(other, id)), "stranger opens");
@@ -62,16 +63,16 @@ describe("Lane C: loot chests (mock)", function () {
   });
 
   it("hands a chest on unopened; a ground chest belongs to whoever the game saw pick it up", async function () {
-    await (await loot.connect(server).roll(VILLAIN, player.address)).wait();
-    const id = await lastChest();
+    const id = nextChest++;
+    await (await loot.connect(server).roll(id, VILLAIN, player.address)).wait();
     const auth = await authFor(loot, "ELEMENTAL Loot", player, player.address, "ACTION_HAND", ["uint256", "address"], [id, other.address]);
     await (await loot.connect(server).hand(player.address, id, other.address, auth)).wait();
     await expectRejected(loot.connect(server).open(player.address, id, await openAuth(player, id)), "old owner opens");
     await (await loot.connect(server).open(other.address, id, await openAuth(other, id))).wait();
     expect(await coin(other)).to.equal(35n);
 
-    await (await loot.connect(server).roll(VILLAIN, ethers.ZeroAddress)).wait();
-    const ground = await lastChest();
+    const ground = nextChest++;
+    await (await loot.connect(server).roll(ground, VILLAIN, ethers.ZeroAddress)).wait();
     await expectRejected(loot.connect(player).claim(ground, player.address), "player claims for itself");
     await (await loot.connect(server).claim(ground, player.address)).wait();
     await expectRejected(loot.connect(server).claim(ground, other.address), "claimed twice");
@@ -80,17 +81,18 @@ describe("Lane C: loot chests (mock)", function () {
   it("a fallen player's carried coin and shards move into a chest unread, and out to its opener", async function () {
     const e = await fhevm.encryptUint(FhevmType.euint64, 120n, C, treasury.address);
     await (await chroma.connect(treasury)["confidentialTransfer(address,bytes32,bytes)"](player.address, e.externalEuint, e.inputProof)).wait();
-    await (await loot.connect(server).roll(VILLAIN, player.address)).wait();
-    const first = await lastChest();
+    const first = nextChest++;
+    await (await loot.connect(server).roll(first, VILLAIN, player.address)).wait();
     await (await loot.connect(server).open(player.address, first, await openAuth(player, first))).wait();
     const purse = await coin(player);
     const shards = await held(player, SHARD);
-    const s = await (await loot.connect(server).seize(player.address, other.address, [SHARD])).wait();
+    const id = nextChest++;
+    const s = await (await loot.connect(server).seize(id, player.address, other.address, [SHARD])).wait();
     console.log(`      seize: gas ${s.gasUsed} HCU ${fhevm.computeTransactionHCU(s).globalHCU}`);
     expect(await coin(player)).to.equal(0n);
     expect(await held(player, SHARD)).to.equal(0n);
-    const id = await lastChest();
     await (await loot.connect(server).open(other.address, id, await openAuth(other, id))).wait();
+    await expectRejected(loot.connect(server).roll(id, VILLAIN, player.address), "reuse an opened chest id");
     expect(await coin(other)).to.equal(purse);
     expect(await held(other, SHARD)).to.equal(shards);
   });
