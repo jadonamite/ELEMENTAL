@@ -17,11 +17,6 @@ const GUEST_KEY = 'elemental_drawing_key';
 const STAGE = { None: 0, Rolled: 1, Moved: 2, Opening: 3, Open: 4 } as const;
 const riseMessage = (address: Address): string => `ELEMENTAL Drawing\nRise ${getAddress(address)}`;
 
-/** True when this browser holds a guest Drawing (on chain) not yet given to an account. */
-export function hasGuestDrawing(): boolean {
-  return localStorage.getItem(GUEST_KEY) !== null;
-}
-
 /** True when the server rolls the Drawing on chain; the opening then uses this module. */
 export async function drawingOnChain(): Promise<boolean> {
   return Boolean((await chainBasics())?.deployment.drawing);

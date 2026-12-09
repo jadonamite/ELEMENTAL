@@ -96,7 +96,7 @@ async function main(): Promise<void> {
   canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', `${inTown ? 'Sindr' : 'Arena'}. WASD to move. Shift to run. Click to capture the mouse.`);
 
-  // The opening starts with Play Now: the age check, then the film plays while the world loads behind it.
+  // The opening starts with Play Now: the film plays while the world loads behind it, then the Drawing.
   let openingResult: DrawingResult | null = null;
   let chosenCharacter: CharacterConfig | null = null;
   let onOpeningCharacter: ((character: CharacterConfig) => void) | null = null;
