@@ -18,6 +18,11 @@ export const ACTIONS = {
   "drawing.reveal": { contract: "drawing", domain: "ELEMENTAL Drawing", args: "", encrypted: false },
   "loot.open": { contract: "loot", domain: "ELEMENTAL Loot", args: "uint256 chestId", encrypted: false },
   "loot.hand": { contract: "loot", domain: "ELEMENTAL Loot", args: "uint256 chestId, address to", encrypted: false },
+  "market.buy": { contract: "market", domain: "ELEMENTAL Market", args: "bytes32 keeper, uint256 itemId, uint64 count, bytes32 encryptedPrice", encrypted: true },
+  "market.sell": { contract: "market", domain: "ELEMENTAL Market", args: "bytes32 keeper, uint256 itemId, uint64 count, bytes32 encryptedPrice", encrypted: true },
+  "gate.declare": { contract: "gate", domain: "ELEMENTAL Gate", args: "bytes32 encryptedValue", encrypted: true },
+  "rumours.buy": { contract: "rumours", domain: "ELEMENTAL Rumours", args: "uint256 rumourId", encrypted: false },
+  "maps.hand": { contract: "maps", domain: "ELEMENTAL Maps", args: "uint256 mapId, address to", encrypted: false },
 } as const;
 
 export type ActionName = keyof typeof ACTIONS;

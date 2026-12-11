@@ -2,7 +2,7 @@
 // Every relayed call is (player, ...signed args, inputProof if encrypted, auth), so the args the
 // player signed are exactly the args the call carries.
 import { encodeFunctionData, getAddress, isHex, parseAbiParameters, verifyTypedData, type Address, type Hex } from "viem";
-import { chromaAbi, drawingAbi, itemsAbi, lootAbi, notesAbi } from "./abi.js";
+import { chromaAbi, drawingAbi, gateAbi, itemsAbi, lootAbi, mapsAbi, marketAbi, notesAbi, rumoursAbi } from "./abi.js";
 import { ACTIONS, actionTarget, actionTypedData, type ActionName } from "./actions.js";
 import type { Deployment } from "./deployment.js";
 
@@ -29,6 +29,11 @@ const CALLS = {
   "drawing.reveal": { abi: drawingAbi, fn: "reveal" },
   "loot.open": { abi: lootAbi, fn: "open" },
   "loot.hand": { abi: lootAbi, fn: "hand" },
+  "market.buy": { abi: marketAbi, fn: "offerToBuy" },
+  "market.sell": { abi: marketAbi, fn: "offerToSell" },
+  "gate.declare": { abi: gateAbi, fn: "declare" },
+  "rumours.buy": { abi: rumoursAbi, fn: "buy" },
+  "maps.hand": { abi: mapsAbi, fn: "hand" },
 } as const satisfies Record<ActionName, { abi: readonly unknown[]; fn: string }>;
 
 export class RelayRejected extends Error {}

@@ -92,3 +92,96 @@ export const notesAbi = parseAbi([
   "event NoteMoved(uint256 indexed noteId, address indexed from, address indexed to)",
   "event NoteRedeemed(uint256 indexed noteId, address indexed by, bytes32 value)",
 ]);
+
+export const marketAbi = parseAbi([
+  AUTH,
+  "function offerToBuy(address player, bytes32 keeper, uint256 itemId, uint64 count, bytes32 encryptedPrice, bytes inputProof, Auth auth) returns (uint256)",
+  "function offerToSell(address player, bytes32 keeper, uint256 itemId, uint64 count, bytes32 encryptedPrice, bytes inputProof, Auth auth) returns (uint256)",
+  "function defineKeeper(bytes32 keeper)",
+  "function fund(bytes32 keeper, uint64 amount)",
+  "function payOut(bytes32 keeper, address to, uint64 amount)",
+  "function restock(bytes32 keeper, uint256 itemId, uint64 count)",
+  "function rollPrices(bytes32 keeper, uint256[] itemIds)",
+  "function checkPurse(bytes32 keeper)",
+  "function confirmPurse(bytes32 keeper, bool below, bytes decryptionProof)",
+  "function confirmAnswer(uint256 offerId, uint8 answer, bytes decryptionProof)",
+  "function today() view returns (uint64)",
+  "function keeperOf(bytes32 keeper) view returns (bool isDefined, uint64 brokeSince, bool checking)",
+  "function purseOf(bytes32 keeper) view returns (bytes32)",
+  "function stockOf(bytes32 keeper, uint256 itemId) view returns (bytes32)",
+  "function priceDayOf(bytes32 keeper, uint256 itemId) view returns (uint64)",
+  "function offerOf(uint256 offerId) view returns (bytes32 keeper, address player, uint256 itemId, uint64 count, bool buying, bytes32 answer, bool answered, uint8 openAnswer)",
+  "event OfferMade(uint256 indexed offerId, bytes32 indexed keeper, address indexed player, uint256 itemId, uint64 count, bool buying, bytes32 answer)",
+  "event OfferAnswered(uint256 indexed offerId, uint8 answer)",
+  "event PurseCheckAsked(bytes32 indexed keeper, bytes32 below)",
+  "event PurseChecked(bytes32 indexed keeper, bool below, uint64 day)",
+]);
+
+/** A keeper's answer to an offer, as Market codes it. */
+export const OFFER_ANSWERS = ["far", "close", "deal", "walked", "short"] as const;
+export type OfferAnswer = (typeof OFFER_ANSWERS)[number];
+export function offerAnswer(code: number | bigint): OfferAnswer {
+  const a = OFFER_ANSWERS[Number(code)];
+  if (!a) throw new Error(`not a Market answer: ${code}`);
+  return a;
+}
+/** A keeper's on-chain id: keccak256 of the game's keeper id, e.g. "keeper.sindr.brannoc". */
+export const keeperId = (key: string) => keccak256(toBytes(`keeper.${key}`));
+
+export const roadsAbi = parseAbi([
+  "function scan(address traveller) returns (uint256)",
+  "function confirmBand(address traveller, uint8 band, bytes decryptionProof)",
+  "function scanOf(address traveller) view returns (uint256 scanId, bytes32 band, uint64 takenAt, bool opened, uint8 openBand)",
+  "event Scanned(uint256 indexed scanId, address indexed traveller, bytes32 band)",
+  "event BandOpened(uint256 indexed scanId, address indexed traveller, uint8 band, uint64 takenAt)",
+]);
+export const ROAD_BANDS = ["empty", "modest", "rich"] as const;
+export type RoadBand = (typeof ROAD_BANDS)[number];
+
+export const gateAbi = parseAbi([
+  AUTH,
+  "function declare(address player, bytes32 encryptedValue, bytes inputProof, Auth auth)",
+  "function declaredAt(address traveller) view returns (uint64)",
+  "function waveThrough(address traveller)",
+  "function inspect(address traveller) returns (uint256)",
+  "function confirmVerdict(uint256 inspectionId, uint8 verdict, bytes decryptionProof)",
+  "function inspectionOf(uint256 inspectionId) view returns (address traveller, bytes32 verdict, bool opened, uint8 openVerdict)",
+  "event Declared(address indexed traveller, bytes32 value)",
+  "event WavedThrough(address indexed traveller, bytes32 duty)",
+  "event Inspected(uint256 indexed inspectionId, address indexed traveller, bytes32 verdict)",
+  "event VerdictOpened(uint256 indexed inspectionId, address indexed traveller, uint8 verdict)",
+]);
+export const GATE_VERDICTS = ["honest", "caught", "caught_unpaid"] as const;
+export type GateVerdict = (typeof GATE_VERDICTS)[number];
+
+export const rumoursAbi = parseAbi([
+  AUTH,
+  "struct Range { uint8 code; uint16 from; uint16 to; }",
+  "function defineTable(bytes32 table, uint64 price, uint64 minDelay, uint32 window, Range[] kinds, Range[] targets)",
+  "function seal(uint256 rumourId, bytes32 table)",
+  "function buy(address player, uint256 rumourId, Auth auth) returns (uint256)",
+  "function confirmPurchase(uint256 purchaseId, bool paid, bytes decryptionProof)",
+  "function reveal(uint256 rumourId)",
+  "function confirmReveal(uint256 rumourId, uint8 kind, uint8 target, uint64 at, bytes decryptionProof)",
+  "function canRead(uint256 rumourId, address player) view returns (bool)",
+  "function rumourOf(uint256 rumourId) view returns (bytes32 table, uint64 sealedAt, bytes32 kind, bytes32 target, bytes32 at, bool opened, uint8 openKind, uint8 openTarget, uint64 openAt, bool early)",
+  "event RumourSealed(uint256 indexed rumourId, bytes32 indexed table)",
+  "event RumourBought(uint256 indexed purchaseId, uint256 indexed rumourId, address indexed buyer, bytes32 paid)",
+  "event RumourGranted(uint256 indexed purchaseId, uint256 indexed rumourId, address indexed buyer, bool paid)",
+  "event RumourOpened(uint256 indexed rumourId, uint8 kind, uint8 target, uint64 at, bool early)",
+]);
+
+export const mapsAbi = parseAbi([
+  AUTH,
+  "function bury(uint256 cacheId, int32 cornerX, int32 cornerZ, uint16 size, uint16 reach, bytes32 lootTable)",
+  "function drawMap(uint256 mapId, uint256 cacheId, address holder)",
+  "function hand(address player, uint256 mapId, address to, Auth auth)",
+  "function dig(uint256 cacheId, address digger, uint16 x, uint16 z) returns (uint256)",
+  "function confirmDig(uint256 digId, bool found, bytes decryptionProof)",
+  "function cacheOf(uint256 cacheId) view returns (bool buried, bool claimed, int32 cornerX, int32 cornerZ, uint16 size, uint16 reach, bytes32 x, bytes32 z)",
+  "function holderOf(uint256 mapId) view returns (address)",
+  "function digOf(uint256 digId) view returns (uint256 cacheId, address digger, bytes32 found, bool settled)",
+  "function chestIdOf(uint256 cacheId) pure returns (uint256)",
+  "event Dug(uint256 indexed digId, uint256 indexed cacheId, address indexed digger, uint16 x, uint16 z, bytes32 found)",
+  "event DigSettled(uint256 indexed digId, uint256 indexed cacheId, address indexed digger, bool found, bool claimed)",
+]);

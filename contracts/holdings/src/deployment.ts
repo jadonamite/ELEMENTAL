@@ -11,7 +11,14 @@ export interface Deployment {
   /** Feature contracts, present once deployed. */
   drawing?: Address;
   loot?: Address;
+  market?: Address;
+  roads?: Address;
+  gate?: Address;
+  rumours?: Address;
+  maps?: Address;
 }
+
+const FEATURES = { drawing: "Drawing", loot: "Loot", market: "Market", roads: "Roads", gate: "Gate", rumours: "Rumours", maps: "Maps" } as const;
 
 export function parseDeployment(record: any): Deployment {
   const c = record?.contracts ?? {};
@@ -22,9 +29,12 @@ export function parseDeployment(record: any): Deployment {
   };
   if (typeof record?.chainId !== "number") throw new Error("deployment record has no chainId");
   const optional = (name: string): Address | undefined => (typeof c[name]?.address === "string" ? getAddress(c[name].address) : undefined);
-  const drawing = optional("Drawing");
-  const loot = optional("Loot");
-  return { chainId: record.chainId, chroma: need("Chroma"), items: need("Items"), notes: need("Notes"), carried: need("Carried"), ...(drawing ? { drawing } : {}), ...(loot ? { loot } : {}) };
+  const d: Deployment = { chainId: record.chainId, chroma: need("Chroma"), items: need("Items"), notes: need("Notes"), carried: need("Carried") };
+  for (const [key, name] of Object.entries(FEATURES) as [keyof typeof FEATURES, string][]) {
+    const a = optional(name);
+    if (a) d[key] = a;
+  }
+  return d;
 }
 
 /** The on-chain id of an item: uint256(keccak256(key)), where key is the game's item id string. */

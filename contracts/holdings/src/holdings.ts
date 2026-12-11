@@ -3,7 +3,7 @@
 // amount that actually moved from the receipt's event. A move larger than the balance moves zero
 // without reverting, so `moved` is the only honest answer to "did it work".
 import { isAddressEqual, parseEventLogs, zeroHash, type Address, type Hex, type Log, type TransactionReceipt } from "viem";
-import { chromaAbi, itemsAbi, lootAbi, notesAbi } from "./abi.js";
+import { chromaAbi, gateAbi, itemsAbi, lootAbi, marketAbi, notesAbi, rumoursAbi } from "./abi.js";
 import { ACTIONS, actionTypedData, randomNonce, type ActionName } from "./actions.js";
 import { itemId, type Deployment } from "./deployment.js";
 import { grantNotSeenYet, type Fhe } from "./fhe.js";
@@ -141,6 +141,39 @@ export function createHoldings(o: HoldingsOptions) {
       const r = await send(action, args);
       return { hash: r.transactionHash };
     },
+
+    /**
+     * An offer to a keeper at a price only the keeper's contract compares. Needs Market as this player's
+     * operator: on Chroma to buy, on Items to sell. The answer is sealed; the game opens it publicly.
+     */
+    async offer(side: "buy" | "sell", keeper: Hex, item: ItemRef, count: bigint, price: bigint): Promise<{ hash: Hex; offerId: bigint; answer: Hex }> {
+      if (!d.market) throw new Error("market is not deployed");
+      const id = idOf(item);
+      const e = await encrypt(price, d.market);
+      const r = await send(side === "buy" ? "market.buy" : "market.sell", [keeper, id, count, e.handle], e.inputProof);
+      const ev = event(marketAbi, "OfferMade", r, d.market, (a) => isAddressEqual(a.player, me) && a.itemId === id);
+      return { hash: r.transactionHash, offerId: ev.offerId, answer: ev.answer };
+    },
+
+    /** Declares the value of taxable goods at the gate. Only the gate's sums ever see it. */
+    async declare(value: bigint): Promise<{ hash: Hex }> {
+      if (!d.gate) throw new Error("gate is not deployed");
+      const e = await encrypt(value, d.gate);
+      const r = await send("gate.declare", [e.handle], e.inputProof);
+      event(gateAbi, "Declared", r, d.gate, (a) => isAddressEqual(a.traveller, me));
+      return { hash: r.transactionHash };
+    },
+
+    /** Pays for a sealed rumour. Needs Rumours as this player's Chroma operator. */
+    async buyRumour(rumourId: bigint): Promise<{ hash: Hex; purchaseId: bigint; paid: Hex }> {
+      if (!d.rumours) throw new Error("rumours is not deployed");
+      const r = await send("rumours.buy", [rumourId]);
+      const ev = event(rumoursAbi, "RumourBought", r, d.rumours, (a) => a.rumourId === rumourId && isAddressEqual(a.buyer, me));
+      return { hash: r.transactionHash, purchaseId: ev.purchaseId, paid: ev.paid };
+    },
+
+    /** Reads a value this player may decrypt on any feature contract (a rumour, a map's spot). */
+    readSealed: (handle: Hex, contract: Address) => decrypt(handle, contract),
 
     // Items.
     async giveItem(to: Address, item: ItemRef, amount: bigint): Promise<Moved> {

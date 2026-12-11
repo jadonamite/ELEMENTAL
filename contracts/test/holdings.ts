@@ -5,12 +5,13 @@ import { ethers, fhevm, network } from "hardhat";
 import { FhevmType } from "@fhevm/hardhat-plugin";
 import { createPublicClient, custom, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { ACTIONS, RelayRejected, actionId, actionTypedData, checkRelayRequest, createHoldings, drawingResult, itemId, lootTableId, parseDeployment, randomNonce, type ActionName, type RelayRequest } from "../holdings/dist/index.js";
+import { ACTIONS, RelayRejected, actionId, actionTypedData, checkRelayRequest, createHoldings, drawingResult, itemId, keeperId, lootTableId, offerAnswer, parseDeployment, randomNonce, type ActionName, type RelayRequest } from "../holdings/dist/index.js";
 
 const SOURCE = ethers.keccak256(ethers.toUtf8Bytes("elemental.role.carried-source"));
 
 describe("holdings client (mock)", function () {
   let admin: any, treasury: any, relayer: any, mockGame: any, chroma: any, items: any, notes: any, drawing: any, loot: any;
+  let market: any, gate: any, rumours: any, maps: any;
   let deployment: ReturnType<typeof parseDeployment>;
   const client = createPublicClient({ transport: custom(network.provider as any), pollingInterval: 20 });
   const sent: RelayRequest[] = [];
@@ -64,10 +65,19 @@ describe("holdings client (mock)", function () {
     await (await chroma.connect(treasury).setOperator(await loot.getAddress(), 2n ** 47n)).wait();
     await (await loot.defineTable(lootTableId("villain.boss.IGNIS"), 250n, [[{ itemId: itemId("shard_ignis"), from: 0, to: 1024, count: 1n }]])).wait();
     await (await drawing.grantRole(ethers.keccak256(ethers.toUtf8Bytes("elemental.role.game")), relayer.address)).wait();
+    market = await (await ethers.getContractFactory("Market")).deploy(admin.address, await chroma.getAddress(), await items.getAddress(), treasury.address);
+    gate = await (await ethers.getContractFactory("Gate")).deploy(admin.address, await chroma.getAddress(), K, treasury.address);
+    rumours = await (await ethers.getContractFactory("Rumours")).deploy(admin.address, await chroma.getAddress(), treasury.address);
+    maps = await (await ethers.getContractFactory("Maps")).deploy(admin.address, await loot.getAddress());
+    await (await carried.setUntracked(await market.getAddress(), true)).wait();
+    await (await items.grantRole(GAME, await market.getAddress())).wait();
+    await (await carried.grantRole(GAME, await gate.getAddress())).wait();
+    for (const c of [market, gate, rumours, maps]) await (await c.grantRole(GAME, relayer.address)).wait();
+    await (await chroma.connect(treasury).setOperator(await market.getAddress(), 2n ** 47n)).wait();
     const { chainId } = await ethers.provider.getNetwork();
     deployment = parseDeployment({
       chainId: Number(chainId),
-      contracts: Object.fromEntries(await Promise.all([["Chroma", chroma], ["Items", items], ["Notes", notes], ["Carried", carried], ["Drawing", drawing], ["Loot", loot]].map(async ([n, c]: any) => [n, { address: await c.getAddress() }]))),
+      contracts: Object.fromEntries(await Promise.all([["Chroma", chroma], ["Items", items], ["Notes", notes], ["Carried", carried], ["Drawing", drawing], ["Loot", loot], ["Market", market], ["Gate", gate], ["Rumours", rumours], ["Maps", maps]].map(async ([n, c]: any) => [n, { address: await c.getAddress() }]))),
     });
     sent.length = 0;
   });
@@ -80,6 +90,8 @@ describe("holdings client (mock)", function () {
       "notes.transferNote": await notes.ACTION_TRANSFER_NOTE(), "notes.redeem": await notes.ACTION_REDEEM(),
       "drawing.move": await drawing.ACTION_MOVE(), "drawing.reveal": await drawing.ACTION_REVEAL(),
       "loot.open": await loot.ACTION_OPEN(), "loot.hand": await loot.ACTION_HAND(),
+      "market.buy": await market.ACTION_BUY(), "market.sell": await market.ACTION_SELL(), "gate.declare": await gate.ACTION_DECLARE(),
+      "rumours.buy": await rumours.ACTION_BUY(), "maps.hand": await maps.ACTION_HAND(),
     };
     for (const name of Object.keys(ACTIONS) as (keyof typeof ACTIONS)[]) expect(actionId(name), name).to.equal(onChain[name]);
   });
@@ -154,5 +166,28 @@ describe("holdings client (mock)", function () {
     expect(opened.coin).to.equal(250n);
     expect(opened.items).to.deep.equal([{ id: itemId("shard_ignis"), count: 1n }]);
     expect(await a.purse()).to.equal(250n);
+  });
+
+  it("haggles with a keeper and declares at the gate through the package", async function () {
+    const a = playerHoldings();
+    const keeper = keeperId("sindr.test");
+    const shard = itemId("shard_ignis");
+    await (await market.connect(relayer).defineKeeper(keeper)).wait();
+    await (await market.connect(relayer).fund(keeper, 1000n)).wait();
+    await (await market.connect(relayer).restock(keeper, shard, 5n)).wait();
+    await (await market.connect(relayer).rollPrices(keeper, [shard])).wait();
+    const e = await fhevm.encryptUint(FhevmType.euint64, 100n, await chroma.getAddress(), treasury.address);
+    await (await chroma.connect(treasury)["confidentialTransfer(address,bytes32,bytes)"](a.address, e.externalEuint, e.inputProof)).wait();
+    await a.allowOperator("chroma", deployment.market!, 2n ** 47n);
+
+    const offer = await a.offer("buy", keeper, "shard_ignis", 2n, 15n); // floor is 9..14 a piece
+    const open = await fhevm.publicDecrypt([offer.answer]);
+    const code = Number(Object.values(open.clearValues)[0]);
+    expect(offerAnswer(code)).to.equal("deal");
+    await (await market.confirmAnswer(offer.offerId, code, open.decryptionProof)).wait();
+    expect([await a.purse(), await a.itemCount("shard_ignis")]).to.deep.equal([70n, 2n]);
+
+    await a.declare(20n);
+    expect(await gate.declaredAt(a.address)).to.be.greaterThan(0n);
   });
 });
