@@ -49,10 +49,14 @@ export class RuleDecider implements OutlawDecider {
 
     // 4. Carry assessment: check if the mark is worth robbing
     // If carrying under minCarryThreshold (e.g. 20 CHROMA): ignore completely!
-    if (playerCarry.chroma < limits.minCarryThreshold) {
+    // With a band (the road scan) the gang knows only empty, modest or rich, never the sum.
+    const looks = playerCarry.band ? `looks ${playerCarry.band}` : `${playerCarry.chroma} CHROMA`;
+    const light = playerCarry.band ? playerCarry.band === 'empty' : playerCarry.chroma < limits.minCarryThreshold;
+    const heavy = playerCarry.band ? playerCarry.band === 'rich' : playerCarry.chroma >= limits.highCarryThreshold;
+    if (light) {
       return {
         action: 'ignore',
-        reason: `Target carry (${playerCarry.chroma} CHROMA) below threshold (${limits.minCarryThreshold}); pockets too light to risk`,
+        reason: playerCarry.band ? 'Target looks empty-handed; pockets too light to risk' : `Target carry (${playerCarry.chroma} CHROMA) below threshold (${limits.minCarryThreshold}); pockets too light to risk`,
       };
     }
 
@@ -62,7 +66,7 @@ export class RuleDecider implements OutlawDecider {
     const isRoadOut = playerLocation.zoneType === 'road_out_of_town';
 
     // 6. Action progression: Shadow -> Call Members -> Ambush
-    if (playerCarry.chroma >= limits.highCarryThreshold) {
+    if (heavy) {
       // Bolder at night, in alleys or on the road out of town
       if (isAlleyOrDeadEnd || isRoadOut || isNight) {
         const ambushSpot = {
@@ -75,7 +79,7 @@ export class RuleDecider implements OutlawDecider {
             action: 'shadow',
             targetId: playerId,
             ambushSpot,
-            reason: `Target carrying heavy purse (${playerCarry.chroma} CHROMA) at ${timeOfDay}; shadowing mark`,
+            reason: playerCarry.band ? `Target looks rich at ${timeOfDay}; shadowing mark` : `Target carrying heavy purse (${playerCarry.chroma} CHROMA) at ${timeOfDay}; shadowing mark`,
           };
         }
 
@@ -92,7 +96,7 @@ export class RuleDecider implements OutlawDecider {
           action: 'ambush',
           targetId: playerId,
           ambushSpot,
-          reason: `Target trapped in ${playerLocation.zoneType} at ${timeOfDay} carrying ${playerCarry.chroma} CHROMA; launching ambush`,
+          reason: `Target trapped in ${playerLocation.zoneType} at ${timeOfDay} (${looks}); launching ambush`,
         };
       }
     }
@@ -104,7 +108,7 @@ export class RuleDecider implements OutlawDecider {
         action: 'ambush',
         targetId: playerId,
         ambushSpot: { x: playerLocation.x, z: playerLocation.z },
-        reason: `Opportunistic ambush in ${playerLocation.zoneType} (carry ${playerCarry.chroma} CHROMA, hour ${senses.hour})`,
+        reason: `Opportunistic ambush in ${playerLocation.zoneType} (${looks}, hour ${senses.hour})`,
       };
     }
 

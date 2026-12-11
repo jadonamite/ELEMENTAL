@@ -1,4 +1,7 @@
 import { MissionEncounter, townPosition } from '../story/missionEncounter.js';
+import { roadBand, type RoadBand } from '@elements/shared';
+import { declarationOf, passGate as passGateLedger, roadBandOf, scanRoad, watchInspects } from '../economy/gateService.js';
+import { zama } from '../zama/index.js';
 import { missionChoice } from '../story/missionService.js';
 import type { MissionEvent } from '@elements/shared';
 import type { DatabaseSync } from 'node:sqlite';
@@ -134,6 +137,42 @@ export class ZoneEconomy {
     if (isGuest(p.accountId)) return { chroma: 0, weight: 0 };
     const weight = Object.values(getSatchel(p.accountId, this.db)).reduce((a, b) => a + b, 0);
     return { chroma: getAccountBalance(p.accountId, this.db), weight };
+  }
+
+  /** What the road and the robbers know of a player: a band, never the sum. */
+  roadBand(p: ServerPlayer): RoadBand {
+    if (typeof p.forcedCarry === 'number') return roadBand(p.forcedCarry);
+    if (isGuest(p.accountId)) return 'empty';
+    return roadBandOf(p.accountId, this.db, this.clock());
+  }
+
+  /**
+   * The traveller leaves Sindr through `gate`. Off chain the ledger pays duty or a fine and the road
+   * reads their purse; with a bound wallet the Gate and Roads contracts do it on encrypted values and
+   * the opened verdict and band arrive later through `drain`.
+   */
+  passGate(id: string, gate: 'west_gate' | 'east_gate'): EconEvent[] {
+    const p = this.world.players.get(id);
+    if (!p || isGuest(p.accountId) || typeof p.forcedCarry === 'number') return [];
+    const z = zama();
+    const desk = z?.gate;
+    if (desk && z.wallets.of(p.accountId)) {
+      const accountId = p.accountId;
+      void (async () => {
+        const inspect = watchInspects(await desk.hasDeclared(accountId), this.rng);
+        this.pending.push({ to: id, type: 'gate', body: { gate, action: inspect ? 'inspect' : 'wave', onChain: true, pending: true } });
+        const report = await desk.pass(accountId, gate, inspect, this.clock());
+        this.pending.push({ to: id, type: 'gate', body: { ...report, onChain: true } });
+      })().catch((e: unknown) => {
+        this.pending.push({ to: id, type: 'gate', body: { gate, onChain: true, error: e instanceof Error ? e.message : 'The watch lost your papers' } });
+      });
+      return [];
+    }
+    const now = this.clock();
+    const inspect = watchInspects(declarationOf(p.accountId, this.db) !== null, this.rng);
+    const passage = passGateLedger(p.accountId, gate, inspect, this.db, now);
+    const band = scanRoad(p.accountId, this.db, now);
+    return [{ to: id, type: 'gate', body: { gate, ...passage, band } }, ...this.purse(id)];
   }
 
   kill(k: KillReport): EconEvent[] {

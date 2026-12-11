@@ -30,7 +30,9 @@ export type LedgerReason =
   | 'shop_purchase'
   | 'shop_upkeep'
   | 'shop_withdrawal'
-  | 'moved_on_chain';
+  | 'moved_on_chain'
+  | 'gate_duty'
+  | 'gate_fine';
 
 export interface LedgerEntry {
   id: string;

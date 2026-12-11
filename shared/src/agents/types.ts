@@ -9,8 +9,14 @@ export interface AgentPurse {
 
 export interface PlayerCarry {
   accountId: string;
+  /** Coin carried, when the watcher can count it. Ignored when `band` is set. */
   chroma: number;
   satchelWeight: number;
+  /**
+   * The road scan's band, when that is all a watcher may know (the chain opens only the band).
+   * Robbers judge on it in place of the coin count.
+   */
+  band?: 'empty' | 'modest' | 'rich';
 }
 
 export type ZoneLocationType = 'alley' | 'dead_end' | 'open_street' | 'road_out_of_town' | 'safe_square';

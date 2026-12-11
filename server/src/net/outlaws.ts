@@ -29,6 +29,7 @@ import {
   SINDR_HIDEOUT,
   LEGACY_SINDR_ORIGIN,
   inSindrStreets,
+  roadBandRank,
   toGlobal,
   toLocal,
 } from '@elements/shared';
@@ -324,8 +325,10 @@ export class ServerOutlawBand {
         const hour = isNight ? 23 : 14;
         const timeOfDay: 'day' | 'night' = isNight ? 'night' : 'day';
 
+        // The gang marks whoever looks richest. It sees only the road scan's band (on chain, the
+        // band Roads.sol opened), never a purse: ties go to the first seen.
         let targetPlayer: ServerPlayer | null = null;
-        let bestCarry = -1;
+        let bestRank = -1;
 
         for (const player of world.players.values()) {
           if (!player.alive) continue;
@@ -334,9 +337,9 @@ export class ServerOutlawBand {
           if (street === 'road_out_of_town') continue;
           if (!inSindrStreets(posInSindr.x, posInSindr.z)) continue;
 
-          const carry = economy.carried(player);
-          if (carry.chroma > bestCarry) {
-            bestCarry = carry.chroma;
+          const rank = roadBandRank(economy.roadBand(player));
+          if (rank > bestRank) {
+            bestRank = rank;
             targetPlayer = player;
           }
         }
@@ -356,8 +359,9 @@ export class ServerOutlawBand {
         const senses: OutlawSenses = {
           playerCarry: {
             accountId: targetPlayer.accountId,
-            chroma: carry.chroma,
+            chroma: 0,
             satchelWeight: carry.weight,
+            band: economy.roadBand(targetPlayer),
           },
           playerLocation: {
             x: posInSindr.x,
@@ -403,7 +407,7 @@ export class ServerOutlawBand {
           if (zoneType === 'road_out_of_town' || distToCamp <= reach) {
             const carry = economy.carried(player);
             targetPlayer = player;
-            targetCarry = { accountId: player.accountId, chroma: carry.chroma, satchelWeight: carry.weight };
+            targetCarry = { accountId: player.accountId, chroma: 0, satchelWeight: carry.weight, band: economy.roadBand(player) };
             targetLoc = { x: posInSindr.x, z: posInSindr.z, zoneType };
             break;
           }

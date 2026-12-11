@@ -33,7 +33,7 @@ contract Roads is ZamaEthereumConfig, AccessControl {
     ICarried public immutable carried;
     /// Carried value at or above which a traveller reads as modest, and as rich.
     uint64 public modestAt = 50;
-    uint64 public richAt = 400;
+    uint64 public richAt = 300;
     uint64 public minGap = 60;
     uint256 public scanCount;
     mapping(address traveller => Scan) private _scans;

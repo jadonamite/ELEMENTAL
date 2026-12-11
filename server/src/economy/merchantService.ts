@@ -344,6 +344,8 @@ function buyFromMerchantNow(
     quantity: number;
     isOutsider?: boolean;
     now?: number;
+    /** A haggled price per unit, agreed with the keeper, in place of the posted one. */
+    agreedUnitPrice?: number;
   },
   db: DatabaseSync = getDatabase(),
 ): {
@@ -384,8 +386,9 @@ function buyFromMerchantNow(
     throw new Error(quote.reason ?? 'Trade cannot be executed');
   }
 
-  const totalPrice = quote.totalPrice;
-  const salesTax = Math.max(1, Math.round(totalPrice * TAX_RATES.merchantSalesTax));
+  const unitPrice = params.agreedUnitPrice ?? quote.unitPrice;
+  const totalPrice = params.agreedUnitPrice !== undefined ? params.agreedUnitPrice * params.quantity : quote.totalPrice;
+  const salesTax = Math.min(totalPrice, Math.max(1, Math.round(totalPrice * TAX_RATES.merchantSalesTax)));
   // A plain "shard" bought here is this merchant's own nation's colour.
   const boughtItemId =
     stockKey === 'shard'
@@ -472,7 +475,7 @@ function buyFromMerchantNow(
     );
 
     return {
-      unitPrice: quote.unitPrice,
+      unitPrice,
       totalPrice,
       taxAmount: salesTax,
       itemId: boughtItemId,
@@ -488,6 +491,8 @@ function sellToMerchantNow(
     quantity: number;
     isOutsider?: boolean;
     now?: number;
+    /** A haggled price per unit, agreed with the keeper, in place of the posted one. */
+    agreedUnitPrice?: number;
   },
   db: DatabaseSync = getDatabase(),
 ): { unitPrice: number; totalPrice: number } {
@@ -522,7 +527,8 @@ function sellToMerchantNow(
     throw new Error(quote.reason ?? 'Trade cannot be executed');
   }
 
-  const totalPrice = quote.totalPrice;
+  const unitPrice = params.agreedUnitPrice ?? quote.unitPrice;
+  const totalPrice = params.agreedUnitPrice !== undefined ? params.agreedUnitPrice * params.quantity : quote.totalPrice;
   if (merchant.balance < totalPrice) {
     throw new Error('Merchant has insufficient CHROMA to purchase this item');
   }
@@ -572,7 +578,7 @@ function sellToMerchantNow(
       db,
     );
 
-    return { unitPrice: quote.unitPrice, totalPrice };
+    return { unitPrice, totalPrice };
   });
 }
 

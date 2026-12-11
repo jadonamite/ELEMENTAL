@@ -18,3 +18,6 @@ export * from './satchel.js';
 export * from './armour.js';
 export * from './itemNames.js';
 export * from './masterRules.js';
+export * from './haggle.js';
+export * from './roads.js';
+export * from './gate.js';

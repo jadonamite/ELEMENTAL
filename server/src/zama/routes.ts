@@ -2,6 +2,7 @@
 // account's recent chain jobs (the pending inbox).
 import type { Application, Request, Response } from 'express';
 import type { RelayRequest } from '@elemental/holdings';
+import { ChainRefused } from './desk.js';
 import { DrawingRefused } from './drawing.js';
 import { isAccountAllowed } from '../rate-limit.js';
 import { zama } from './index.js';
@@ -9,7 +10,7 @@ import { zama } from './index.js';
 type RequireAccount = (req: Request, res: Response) => Promise<string | null>;
 
 const refusal = (res: Response, e: unknown) => {
-  res.status(e instanceof DrawingRefused ? 409 : 502).json({ error: e instanceof Error ? e.message : 'Refused' });
+  res.status(e instanceof DrawingRefused || e instanceof ChainRefused ? 409 : 502).json({ error: e instanceof Error ? e.message : 'Refused' });
 };
 
 export function registerZamaRoutes(app: Application, requireAccount: RequireAccount, ipOf: (req: Request) => string): void {
@@ -48,6 +49,27 @@ export function registerZamaRoutes(app: Application, requireAccount: RequireAcco
     try {
       const r = await desk.open(accountId);
       res.json({ rising: { role: r.role, element: r.element ?? null } });
+    } catch (e) { refusal(res, e); }
+  });
+
+  // A keeper on chain: readied for an item before the browser signs an offer, then the mined offer
+  // is settled (its answer opened with proof, and a deal mirrored on the shelf).
+  app.post('/api/zama/market/prepare', async (req, res) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    const desk = zama()?.market;
+    if (!desk) { res.status(503).json({ error: 'The market is not on chain' }); return; }
+    if (!isAccountAllowed(accountId)) { res.status(429).json({ error: 'Too many requests' }); return; }
+    try { res.json(await desk.prepare(String(req.body?.merchantId ?? ''), String(req.body?.itemType ?? ''))); } catch (e) { refusal(res, e); }
+  });
+
+  app.post('/api/zama/market/settle', async (req, res) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    const desk = zama()?.market;
+    if (!desk) { res.status(503).json({ error: 'The market is not on chain' }); return; }
+    try {
+      res.json(await desk.settle(accountId, String(req.body?.merchantId ?? ''), String(req.body?.itemType ?? ''), String(req.body?.hash ?? '') as `0x${string}`));
     } catch (e) { refusal(res, e); }
   });
 

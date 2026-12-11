@@ -50,6 +50,8 @@ import {
   getAgentRuntime,
 } from './economy/index.js';
 import { climbTerms, enrol, recordWin, trialWon } from './economy/climbService.js';
+import { makeOffer } from './economy/haggleService.js';
+import { declarationOf, declareAtGate } from './economy/gateService.js';
 
 function extractToken(req: Request): string | null {
   const authHeader = req.headers.authorization;
@@ -370,6 +372,50 @@ export function setupApi(app: Application): void {
     } catch (err: unknown) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Sell failed' });
     }
+  });
+
+  // Haggling: the player names a price and the keeper answers in words. The keeper's floor, ceiling
+  // and patience stay hidden; a deal moves goods at the agreed price. On chain the browser signs the
+  // same offer for Market.sol instead and the server settles it through /api/zama/market/settle.
+  app.post('/api/economy/merchants/offer', async (req: Request, res: Response) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    if (heldByRoom(accountId, res)) return;
+    if (!isAccountAllowed(accountId)) { res.status(429).json({ error: 'Too many requests' }); return; }
+    const { merchantId, itemType, quantity, price, side } = req.body || {};
+    const merchant = getMerchant(String(merchantId ?? ''));
+    try {
+      const offer = makeOffer({
+        merchantId: String(merchantId ?? ''),
+        accountId,
+        itemType: String(itemType ?? ''),
+        side: side === 'sell' ? 'sell' : 'buy',
+        count: Math.max(1, parseInt(String(quantity ?? '1'), 10) || 1),
+        price: Number(price),
+        ...(merchant && isOutsider(accountId, merchant.nation) ? { isOutsider: true } : {}),
+      });
+      res.json(offer);
+    } catch (err: unknown) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Offer failed' });
+    }
+  });
+
+  // The gate: what the traveller says their taxable goods are worth. The watch reads it when they leave.
+  app.post('/api/economy/gate/declare', async (req: Request, res: Response) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    try {
+      declareAtGate(accountId, Number(req.body?.value));
+      res.json({ declared: declarationOf(accountId) });
+    } catch (err: unknown) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Not declared' });
+    }
+  });
+
+  app.get('/api/economy/gate/declaration', async (req: Request, res: Response) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    res.json({ declared: declarationOf(accountId) });
   });
 
   app.post('/api/economy/counting-house/deposit', async (req: Request, res: Response) => {

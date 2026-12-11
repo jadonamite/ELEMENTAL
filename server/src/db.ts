@@ -250,6 +250,48 @@ export function migrateDatabase(database: DatabaseSync): void {
   if (!lootPileCols.some((c) => c.name === 'nation')) {
     database.exec('ALTER TABLE loot_piles ADD COLUMN nation TEXT');
   }
+  // A keeper's hidden prices and patience when the chain is off (Market.sol keeps them on chain).
+  // Gate declarations and road scans likewise (Gate.sol and Roads.sol on chain).
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS haggle_prices (
+      merchant_id TEXT NOT NULL,
+      stock_key TEXT NOT NULL,
+      day INTEGER NOT NULL,
+      floor INTEGER NOT NULL,
+      ceiling INTEGER NOT NULL,
+      PRIMARY KEY (merchant_id, stock_key)
+    );
+    CREATE TABLE IF NOT EXISTS haggle_moods (
+      merchant_id TEXT NOT NULL,
+      account_id TEXT NOT NULL,
+      day INTEGER NOT NULL,
+      patience INTEGER NOT NULL,
+      refused INTEGER NOT NULL,
+      PRIMARY KEY (merchant_id, account_id)
+    );
+    CREATE TABLE IF NOT EXISTS gate_declarations (
+      account_id TEXT PRIMARY KEY,
+      value INTEGER NOT NULL,
+      at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS gate_passages (
+      id TEXT PRIMARY KEY,
+      account_id TEXT NOT NULL,
+      gate TEXT NOT NULL,
+      action TEXT NOT NULL,
+      verdict TEXT,
+      paid INTEGER,
+      on_chain INTEGER NOT NULL DEFAULT 0,
+      at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_gate_passages_account ON gate_passages(account_id, at);
+    CREATE TABLE IF NOT EXISTS road_scans (
+      account_id TEXT PRIMARY KEY,
+      band TEXT,
+      on_chain INTEGER NOT NULL DEFAULT 0,
+      at INTEGER NOT NULL
+    );
+  `);
   database.exec(`
 
     CREATE TABLE IF NOT EXISTS merchant_agent_mind (

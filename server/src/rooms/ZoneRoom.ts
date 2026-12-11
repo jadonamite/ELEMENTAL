@@ -17,6 +17,7 @@ import { ServerStreetChallenges } from '../net/street-challenges.js';
 import { closeZone, enterRoom, leaveRoom, openZone } from '../net/presence.js';
 import { OPEN_TIER, ServerPlayer, ZoneWorld, type Identity, type WorldEvent } from '../net/world.js';
 import { ZoneEconomy, type EconEvent } from '../net/zone-economy.js';
+import { ServerGateWatch } from '../net/gate-watch.js';
 import { litShrinesOf, reachShrine, resumeOf, travelCheck } from '../net/shrines.js';
 import { shrineById, type Shrine } from '@elements/shared';
 import { adjacentRegions, HANDOFF_SECONDS, nationalRegion, networkPosition, persistentPosition, REGION_OVERLAP, regionContains, RegionHandoffs, SPAWN_REGION, rememberNationalPosition, resumeAt } from '../net/coordinates.js';
@@ -89,6 +90,7 @@ export class ZoneRoom extends Room {
   deserters?: ServerDeserterBand;
   streetChallenges?: ServerStreetChallenges;
   sparringYard?: ServerSparringYard;
+  gateWatch?: ServerGateWatch;
   roadEncounters?: ServerRoadEncounters;
   clockMinute = 4;
   clockSpeed = 1;
@@ -116,6 +118,7 @@ export class ZoneRoom extends Room {
         typeof options?.streetWait === 'number' ? { firstWait: options.streetWait } : {},
       );
       this.sparringYard = new ServerSparringYard();
+      this.gateWatch = new ServerGateWatch();
     }
     if (nationalRegion(zone)) {
       this.roadEncounters = new ServerRoadEncounters();
@@ -173,6 +176,7 @@ export class ZoneRoom extends Room {
           this.broadcast('notice', { text });
         }
       }
+      if (this.gateWatch) this.pay(this.gateWatch.update(this.world, this.economy));
       if (this.roadEncounters) {
         const notices = this.roadEncounters.update(dt, this.now(), this.world, this.clockMinute);
         for (const text of notices) {

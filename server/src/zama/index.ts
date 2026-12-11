@@ -10,7 +10,9 @@ import { chainClient, sendFrom } from './chain.js';
 import { DrawingDesk } from './drawing.js';
 import { encryptAs, fheFor } from './fhe.js';
 import { Indexer } from './indexer.js';
+import { GateDesk } from './gate.js';
 import { LootDesk } from './loot.js';
+import { MarketDesk } from './market.js';
 import { ChainQueue, type JobView } from './queue.js';
 import { zamaSettings, type ZamaSettings } from './settings.js';
 import { WalletBook, type WalletOwnership } from './wallets.js';
@@ -26,6 +28,10 @@ export class ZamaService {
   readonly drawing: DrawingDesk | null;
   /** Null until the Loot contract is deployed. */
   readonly loot: LootDesk | null;
+  /** Null until the Market contract is deployed. */
+  readonly market: MarketDesk | null;
+  /** Null until the Gate or Roads contract is deployed. */
+  readonly gate: GateDesk | null;
 
   constructor(readonly settings: ZamaSettings, private readonly db: DatabaseSync, owns?: WalletOwnership) {
     const client = chainClient(settings);
@@ -43,6 +49,9 @@ export class ZamaService {
       ? new DrawingDesk({ settings, db, queue: this.queue, wallets: this.wallets, client, fhe: () => fheFor(settings, settings.treasury) })
       : null;
     this.loot = settings.deployment.loot ? new LootDesk(settings, db, this.queue, this.wallets) : null;
+    const desk = { settings, queue: this.queue, client, fhe: () => fheFor(settings, settings.treasury) };
+    this.market = settings.deployment.market ? new MarketDesk(desk, db, this.wallets) : null;
+    this.gate = settings.deployment.gate || settings.deployment.roads ? new GateDesk(desk, db, this.wallets) : null;
   }
 
   start(): void {
@@ -67,7 +76,7 @@ export class ZamaService {
       enabled: true,
       chainId: s.deployment.chainId,
       rpcUrl: s.rpcUrl,
-      contracts: { chroma: s.deployment.chroma, items: s.deployment.items, notes: s.deployment.notes, carried: s.deployment.carried, drawing: s.deployment.drawing ?? null, loot: s.deployment.loot ?? null },
+      contracts: { chroma: s.deployment.chroma, items: s.deployment.items, notes: s.deployment.notes, carried: s.deployment.carried, drawing: s.deployment.drawing ?? null, loot: s.deployment.loot ?? null, market: s.deployment.market ?? null, roads: s.deployment.roads ?? null, gate: s.deployment.gate ?? null, rumours: s.deployment.rumours ?? null, maps: s.deployment.maps ?? null },
     };
   }
 
