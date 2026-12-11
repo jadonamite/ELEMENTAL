@@ -2,6 +2,7 @@ import { MARKET_SLICE } from '../world/ignis/market-slice.js';
 import { SINDR_ANCHORS, SINDR_MANIFEST } from '../world/ignis/sindr.js';
 import { LEGACY_SINDR_ORIGIN } from '../world/ignis/coordinates.js';
 import { SETTLEMENT_PRECINCTS } from '../world/ignis/settlements.js';
+import { CHROMARA_ANCHORS, CHROMARA_BOUNDS, CHROMARA_SPAWN } from '../world/chromara/chromara.js';
 
 /**
  * Places in a zone that the server checks a player's position against, in the zone's own
@@ -141,10 +142,34 @@ export function shrineTravel(
   return error ? { ok: false, error } : { ok: true, from, shrine };
 }
 
+// --- Chromara, the Lord's capital: its own zone, reached by the coach from Sindr's East Gate. ---
+
+export { CHROMARA_SPAWN, CHROMARA_BOUNDS };
+
+export const CHROMARA_STALLS: Place[] = CHROMARA_ANCHORS.filter(a => a.merchant).map(a => ({ id: a.merchant!, x: a.x, z: a.z }));
+
+export const CHROMARA_COUNTING_HOUSES: Place[] = CHROMARA_ANCHORS.filter(a => a.kind === 'counting_house').map(a => {
+  if (!a.institution || !a.door) throw new Error(`Counting house ${a.id} needs an institution and entrance`);
+  return { id: a.institution, x: a.door.x, z: a.door.z };
+});
+
+const chromaraBoard = CHROMARA_ANCHORS.find(a => a.kind === 'notice_board');
+if (!chromaraBoard) throw new Error('Chromara needs a notice board anchor');
+export const CHROMARA_NOTICE_BOARD: Place = { id: chromaraBoard.id, x: chromaraBoard.x, z: chromaraBoard.z };
+
+/** Where the Lord's Sentries stand in Chromara: they hear every word spoken in the city. */
+export const CHROMARA_SENTRY_POSTS: Place[] = CHROMARA_ANCHORS.filter(a => a.kind === 'sentry_post').map(a => ({ id: a.id, x: a.x, z: a.z }));
+
+/** True when (x, z) is inside Chromara's walls. */
+export const inChromara = (x: number, z: number): boolean =>
+  x >= CHROMARA_BOUNDS.x0 && x <= CHROMARA_BOUNDS.x1 && z >= CHROMARA_BOUNDS.z0 && z <= CHROMARA_BOUNDS.z1;
+
 export const placesFor = (zone: string): { stalls: Place[]; countingHouses: Place[]; noticeBoard: Place | null } =>
   zone === 'sindr'
     ? { stalls: SINDR_STALLS, countingHouses: SINDR_COUNTING_HOUSES, noticeBoard: SINDR_NOTICE_BOARD }
-    : { stalls: [], countingHouses: [], noticeBoard: null };
+    : zone === 'chromara'
+      ? { stalls: CHROMARA_STALLS, countingHouses: CHROMARA_COUNTING_HOUSES, noticeBoard: CHROMARA_NOTICE_BOARD }
+      : { stalls: [], countingHouses: [], noticeBoard: null };
 
 /** True when (x, z) is within reach of the place, with the server's slack. */
 export const atPlace = (place: Place, x: number, z: number, slack = PLACE_SLACK): boolean =>

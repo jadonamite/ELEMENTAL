@@ -1,3 +1,4 @@
+import { coachCarriage } from './coach-carriage.js';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {
   ACESFilmicToneMapping,
@@ -100,10 +101,10 @@ export interface Zone {
   sounds: { market: readonly Vector3[]; forge: readonly Vector3[] };
   /** What the ground is made of under feet at a spot; open land outside the town is ash and cinder. */
   surfaceAt(x: number, y: number, z: number): Surface;
-  /** Inhabited precincts streamed along the road network. */
-  settlements: SettlementStream;
-  /** The nation's baked ground, for the map. */
-  land: LandMap;
+  /** Inhabited precincts streamed along the road network; a walled city (Chromara) has none. */
+  settlements?: SettlementStream;
+  /** The nation's baked ground, for the map; none for a walled city. */
+  land?: LandMap;
   /** The point the shadows and the nearest lights follow, usually the hero. */
   follow(point: Vector3): void;
   groundStep(controller: { position: Vector3; place(x: number, y: number, z: number): void }): boolean;
@@ -314,6 +315,8 @@ export async function createZone(canvas: HTMLCanvasElement): Promise<Zone> {
   // The town.
   const builder = new WorldBuilder({ low });
   buildSindr(builder);
+  // The Lord's coach to Chromara waits on the road just out of the East Gate; its stop is inside the gate.
+  coachCarriage(builder, 235, -5.2);
   if (legacyEast) { buildGorge(builder); buildBarrens(builder); buildFort(builder); } else buildWildLands(builder);
   if (new URLSearchParams(window.location.search).has('roofTest')) {
     buildRoofTestRow(builder);

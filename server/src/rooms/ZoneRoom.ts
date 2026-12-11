@@ -19,7 +19,8 @@ import { OPEN_TIER, ServerPlayer, ZoneWorld, type Identity, type WorldEvent } fr
 import { ZoneEconomy, type EconEvent } from '../net/zone-economy.js';
 import { ServerGateWatch } from '../net/gate-watch.js';
 import { litShrinesOf, reachShrine, resumeOf, travelCheck } from '../net/shrines.js';
-import { shrineById, type Shrine } from '@elements/shared';
+import { COACH_STOPS, LEGACY_SINDR_ORIGIN, shrineById, toGlobal, type Shrine } from '@elements/shared';
+import { residenceOf, settle, unsettle } from '../economy/coachService.js';
 import { adjacentRegions, HANDOFF_SECONDS, nationalRegion, networkPosition, persistentPosition, REGION_OVERLAP, regionContains, RegionHandoffs, SPAWN_REGION, rememberNationalPosition, resumeAt } from '../net/coordinates.js';
 
 interface RegionTransfer {
@@ -370,24 +371,25 @@ export class ZoneRoom extends Room {
       if (guestsAllowed()) this.world.players.get(client.sessionId)?.allowTestWarp(1);
     });
 
+    // Speech under the Edict: struck out everywhere, fined by the Sentries in Chromara.
     this.onMessage('chat', (client: Client, message: { text?: unknown }) => {
-      const text = typeof message?.text === 'string' ? message.text.trim().slice(0, 300) : '';
-      if (!text) return;
-      if (testBannedWords(text)) {
-        this.broadcast('chat', { sender: client.sessionId, text: redactBannedWords(text), violation: true });
-        this.broadcast('chat_announcement', {
-          text: `A Sentry: ${client.sessionId} has violated the Edict of Unnaming. A fine of 10 CHROMA is levied to the Treasury.`,
-        });
-      } else {
-        this.broadcast('chat', { sender: client.sessionId, text });
-      }
+      if (typeof message?.text === 'string') this.pay(this.economy.speak(client.sessionId, message.text));
     });
+
+    // The Lord's coach between Sindr's East Gate and Chromara's coach yard.
+    this.onMessage('coach', (client: Client) => this.rideCoach(client));
   }
 
   override async onAuth(_client: Client, options: Record<string, unknown>, context: { token?: string }): Promise<Identity> {
     // Until the room type is filtered by zone, refuse a player who landed in another zone's room.
     if (typeof options?.zone === 'string' && options.zone !== this.world.zone) throw new Error(`This room holds ${this.world.zone}`);
     const who = await identify(options, context?.token);
+    // A rider the coach set down in Chromara lives there until they ride back; nobody walks into the capital.
+    if (!isGuest(who.accountId)) {
+      const home = residenceOf(who.accountId)?.town;
+      if (this.world.zone === 'chromara' && home !== 'chromara') throw new Error("Take the coach from Sindr's East Gate to reach Chromara");
+      if ((this.world.zone === 'sindr' || nationalRegion(this.world.zone)) && home === 'chromara') throw new Error('Resume in chromara');
+    }
     if (nationalRegion(this.world.zone)) {
       if (isGuest(who.accountId)) throw new Error('Sign in to enter the nation');
       if (options?.handoff !== undefined) {
@@ -428,7 +430,16 @@ export class ZoneRoom extends Room {
       } else {
         player = this.world.join(client.sessionId, who, this.now());
       }
-      const gate = !isGuest(who.accountId) ? missionGateCheckpoint(who.accountId) : null;
+      // Stepping down from the coach in the old town room: at Sindr's coach stop.
+      const arriving = this.world.zone === 'sindr' && !isGuest(who.accountId) ? residenceOf(who.accountId) : null;
+      if (arriving?.town === 'sindr') {
+        const stop = COACH_STOPS.sindr.alight;
+        player.x = stop.x; player.z = stop.z; player.facing = stop.facing;
+        player.history.clear(); player.history.push(this.now(), player.x, player.z, player.facing);
+        player.allowWarp(0);
+        unsettle(who.accountId);
+      }
+      const gate = !isGuest(who.accountId) && !arriving ? missionGateCheckpoint(who.accountId) : null;
       if (gate && (region || this.world.zone === 'sindr')) {
         const checkpoint = roomPosition(this.world.zone, gate);
         if (region) player.enterRegion(region, checkpoint, this.now());
@@ -473,6 +484,35 @@ export class ZoneRoom extends Room {
     this.detach(client.sessionId);
     const zone = resumeAt(p.accountId, global);
     client.send('shrine_jump', { zone, shrine: shrine.id });
+  }
+
+  /**
+   * Boards the coach. The economy judges the boarding, has the East Gate's watch look the rider over when they
+   * leave Sindr and takes the fare; the room then lets them go and tells the browser which room to join: Chromara,
+   * or on the way back the zone they came from, set to stand them at Sindr's coach stop.
+   */
+  private rideCoach(client: Client): void {
+    const p = this.world.players.get(client.sessionId);
+    const { events, ride } = this.economy.boardCoach(client.sessionId);
+    this.pay(events);
+    if (!p || !ride) return;
+    let zone: string;
+    if (ride.to === 'chromara') {
+      settle(p.accountId, 'chromara', this.world.zone);
+      zone = 'chromara';
+    } else {
+      const from = residenceOf(p.accountId)?.fromZone ?? '';
+      const stop = COACH_STOPS.sindr.alight;
+      if (from === 'sindr') {
+        settle(p.accountId, 'sindr', this.world.zone);
+        zone = 'sindr';
+      } else {
+        unsettle(p.accountId);
+        zone = resumeAt(p.accountId, toGlobal({ x: stop.x, y: 0, z: stop.z }, LEGACY_SINDR_ORIGIN)) ?? 'sindr';
+      }
+    }
+    this.detach(client.sessionId);
+    client.send('coach_depart', { to: ride.to, zone, fare: ride.fare, stop: COACH_STOPS[ride.to].name });
   }
 
   override onLeave(client: Client): void {

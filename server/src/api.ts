@@ -52,6 +52,7 @@ import {
 import { climbTerms, enrol, recordWin, trialWon } from './economy/climbService.js';
 import { makeOffer } from './economy/haggleService.js';
 import { declarationOf, declareAtGate } from './economy/gateService.js';
+import { residenceOf } from './economy/coachService.js';
 
 function extractToken(req: Request): string | null {
   const authHeader = req.headers.authorization;
@@ -410,6 +411,14 @@ export function setupApi(app: Application): void {
     } catch (err: unknown) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Not declared' });
     }
+  });
+
+  // Where the account's last coach ride left them: Chromara, or nowhere special (the nation resumes as usual).
+  app.get('/api/travel/where', async (req: Request, res: Response) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    const home = residenceOf(accountId);
+    res.json({ zone: home?.town === 'chromara' ? 'chromara' : null });
   });
 
   app.get('/api/economy/gate/declaration', async (req: Request, res: Response) => {

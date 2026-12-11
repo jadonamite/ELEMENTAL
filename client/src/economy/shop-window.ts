@@ -31,6 +31,8 @@ interface MerchantConfig {
   personality: string;
 }
 
+/** Stalls outside Sindr's balance sheet, by merchant id. */
+const STALL_TITLES: Record<string, string> = { merchant_chromara: "The Lord's High Market" };
 const MERCHANTS = (balance as unknown as { economy: { merchants: { sindr: MerchantConfig[] } } }).economy.merchants.sindr;
 
 /** Who keeps each shop, from the shared people list. */
@@ -117,7 +119,7 @@ export class ShopWindow {
     const id = this.merchantId;
     if (!id) return;
     const config = MERCHANTS.find((m) => m.id === id);
-    const title = config?.name ?? id;
+    const title = config?.name ?? STALL_TITLES[id] ?? id;
     let merchant: Merchant;
     try {
       merchant = await fetchMerchant(id);

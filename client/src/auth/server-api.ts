@@ -229,3 +229,15 @@ export async function postRising(token?: string, guestTicket?: string | null): P
   const data = (await response.json()) as RisingApiResponse;
   return toDrawing(data.rising ?? data);
 }
+
+/**
+ * Where the Lord's coach last left this player: 'chromara' when they live in the capital now, otherwise null
+ * (Sindr and the national world). Read before the world is built, so the page raises the right town.
+ */
+export async function fetchTravelWhere(token: string | null = getStoredAuthToken()): Promise<'chromara' | null> {
+  if (!hasGameServer() || !token) return null;
+  const response = await fetch(`${getServerUrl()}/api/travel/where`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!response.ok) return null;
+  const body = await response.json() as { zone?: string | null };
+  return body.zone === 'chromara' ? 'chromara' : null;
+}

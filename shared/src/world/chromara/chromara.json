@@ -1,0 +1,212 @@
+{
+  "about": "Chromara, the Lord's capital: positions in the city's own metres. The coach from Sindr's East Gate sets down in the coach yard on the west side; the Edict plaza is the city's heart, with the treasury to the north, the high market to the east, the sealed statue of the Allborn to the south and the road gate to the boss grounds beyond it.",
+  "town": {
+    "id": "chromara",
+    "nation": "CHROMARA",
+    "name": "Chromara",
+    "bounds": {
+      "x0": -110,
+      "x1": 110,
+      "z0": -72,
+      "z1": 122
+    }
+  },
+  "spawn": {
+    "x": -84,
+    "y": 0,
+    "z": 0,
+    "facing": 1.5707963267948966
+  },
+  "anchors": [
+    {
+      "id": "coach_yard",
+      "kind": "coach_stop",
+      "name": "Coach yard",
+      "x": -90,
+      "y": 0,
+      "z": 0,
+      "yaw": 1.5708,
+      "reach": 6
+    },
+    {
+      "id": "west_arch",
+      "kind": "gate",
+      "name": "West Arch",
+      "x": -70,
+      "y": 0,
+      "z": 0,
+      "yaw": 1.5708,
+      "reach": 6
+    },
+    {
+      "id": "edict_stone",
+      "kind": "edict_stone",
+      "name": "The Edict Stone",
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "yaw": 0,
+      "reach": 6
+    },
+    {
+      "id": "treasury",
+      "kind": "treasury",
+      "name": "The Lord's Treasury",
+      "x": 0,
+      "y": 0,
+      "z": -46,
+      "yaw": 0,
+      "reach": 4,
+      "door": {
+        "x": 0,
+        "z": -36.5
+      }
+    },
+    {
+      "id": "market",
+      "kind": "market",
+      "name": "High market",
+      "x": 52,
+      "y": 0,
+      "z": 0,
+      "yaw": 0,
+      "reach": 18
+    },
+    {
+      "id": "stall_chromara",
+      "kind": "stall",
+      "name": "The Lord's market stall",
+      "merchant": "merchant_chromara",
+      "x": 46,
+      "y": 0,
+      "z": 9,
+      "yaw": 3.1416,
+      "reach": 3.6,
+      "keeper": {
+        "x": 46,
+        "y": 0,
+        "z": 11.8,
+        "facing": 3.1416
+      }
+    },
+    {
+      "id": "counting_house",
+      "kind": "counting_house",
+      "name": "Chromara Central Bank",
+      "x": 34,
+      "y": 0,
+      "z": -38,
+      "yaw": 0,
+      "reach": 3,
+      "door": {
+        "x": 34,
+        "z": -30.5
+      },
+      "institution": "bank_chromara_main"
+    },
+    {
+      "id": "notice_board",
+      "kind": "notice_board",
+      "name": "Notice board",
+      "x": 12,
+      "y": 0,
+      "z": -8,
+      "yaw": 0,
+      "reach": 3
+    },
+    {
+      "id": "arena",
+      "kind": "arena",
+      "name": "The Lord's Arena",
+      "x": 92,
+      "y": 0,
+      "z": -36,
+      "yaw": -1.5708,
+      "reach": 6,
+      "door": {
+        "x": 82,
+        "z": -36
+      }
+    },
+    {
+      "id": "allborn_statue",
+      "kind": "statue",
+      "name": "The sealed statue of the Allborn",
+      "x": 0,
+      "y": 0,
+      "z": 48,
+      "yaw": 3.1416,
+      "reach": 6
+    },
+    {
+      "id": "boss_gate",
+      "kind": "boss_gate",
+      "name": "The road gate to the boss grounds",
+      "x": 0,
+      "y": 0,
+      "z": 112,
+      "yaw": 0,
+      "reach": 6
+    },
+    {
+      "id": "sentry_plaza_w",
+      "kind": "sentry_post",
+      "name": "Sentry, plaza west",
+      "x": -14,
+      "y": 0,
+      "z": 8,
+      "yaw": 1.5708,
+      "reach": 2
+    },
+    {
+      "id": "sentry_plaza_e",
+      "kind": "sentry_post",
+      "name": "Sentry, plaza east",
+      "x": 14,
+      "y": 0,
+      "z": 8,
+      "yaw": -1.5708,
+      "reach": 2
+    },
+    {
+      "id": "sentry_treasury",
+      "kind": "sentry_post",
+      "name": "Sentry, treasury steps",
+      "x": 6,
+      "y": 0,
+      "z": -33,
+      "yaw": 0,
+      "reach": 2
+    },
+    {
+      "id": "sentry_market",
+      "kind": "sentry_post",
+      "name": "Sentry, high market",
+      "x": 60,
+      "y": 0,
+      "z": -7,
+      "yaw": 0,
+      "reach": 2
+    },
+    {
+      "id": "sentry_arch",
+      "kind": "sentry_post",
+      "name": "Sentry, west arch",
+      "x": -70,
+      "y": 0,
+      "z": 7,
+      "yaw": 1.5708,
+      "reach": 2
+    },
+    {
+      "id": "sentry_boss_gate",
+      "kind": "sentry_post",
+      "name": "Sentry, road gate",
+      "x": 6,
+      "y": 0,
+      "z": 106,
+      "yaw": 3.1416,
+      "reach": 2
+    }
+  ]
+}

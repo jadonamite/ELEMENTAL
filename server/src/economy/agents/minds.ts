@@ -32,9 +32,9 @@ export interface Mind {
   person?: Townsperson;
 }
 
-/** Zones with a town: the server's zones that have shops or people. */
+/** Zones with a town: the server's zones that have keepers or people of their own. */
 export function mindPlaces(): string[] {
-  return Object.keys(ZONES).filter((z) => placesFor(z).stalls.length > 0 || townsfolkFor(z).length > 0);
+  return Object.keys(ZONES).filter((z) => keepersIn(z).length > 0 || townsfolkFor(z).length > 0);
 }
 
 export const merchantsFor = (place: string): readonly SindrMerchantConfig[] => MERCHANTS_BY_ZONE[place] ?? [];

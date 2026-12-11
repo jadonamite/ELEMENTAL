@@ -269,6 +269,20 @@ export function migrateDatabase(database: DatabaseSync): void {
       refused INTEGER NOT NULL,
       PRIMARY KEY (merchant_id, account_id)
     );
+    CREATE TABLE IF NOT EXISTS coach_residence (
+      account_id TEXT PRIMARY KEY,
+      town TEXT NOT NULL,
+      from_zone TEXT NOT NULL,
+      at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS coach_rides (
+      id TEXT PRIMARY KEY,
+      account_id TEXT NOT NULL,
+      from_town TEXT NOT NULL,
+      to_town TEXT NOT NULL,
+      fare INTEGER NOT NULL,
+      at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS gate_declarations (
       account_id TEXT PRIMARY KEY,
       value INTEGER NOT NULL,

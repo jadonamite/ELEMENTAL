@@ -32,7 +32,8 @@ export type LedgerReason =
   | 'shop_withdrawal'
   | 'moved_on_chain'
   | 'gate_duty'
-  | 'gate_fine';
+  | 'gate_fine'
+  | 'coach_fare';
 
 export interface LedgerEntry {
   id: string;

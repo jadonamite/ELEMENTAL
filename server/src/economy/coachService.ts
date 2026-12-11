@@ -1,0 +1,36 @@
+// The Lord's coach between Sindr and Chromara. A ride costs a fare paid to the treasury. A rider set down in
+// Chromara lives there until they ride back: every return visit resumes in the city. A rider set down in the old
+// Sindr room is placed at its coach stop on their next join; in the nation the region they resume in does that.
+import { randomUUID } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import { TREASURY_ACCOUNT_ID, type CoachTown } from '@elements/shared';
+import { getDatabase } from '../db.js';
+import { getAccountBalance, recordTransaction } from './ledgerService.js';
+
+export interface Residence {
+  /** 'chromara': lives in the capital. 'sindr': arriving at Sindr's coach stop on the next join of the old town. */
+  town: CoachTown;
+  /** The zone they rode from, so a ride back can return them there. */
+  fromZone: string;
+  at: number;
+}
+
+export function residenceOf(accountId: string, db: DatabaseSync = getDatabase()): Residence | null {
+  const row = db.prepare('SELECT town, from_zone AS fromZone, at FROM coach_residence WHERE account_id = ?').get(accountId) as Residence | undefined;
+  return row ? { town: row.town, fromZone: row.fromZone, at: row.at } : null;
+}
+
+export function settle(accountId: string, town: CoachTown, fromZone: string, db: DatabaseSync = getDatabase(), now = Date.now()): void {
+  db.prepare('INSERT OR REPLACE INTO coach_residence (account_id, town, from_zone, at) VALUES (?, ?, ?, ?)').run(accountId, town, fromZone, now);
+}
+
+export function unsettle(accountId: string, db: DatabaseSync = getDatabase()): void {
+  db.prepare('DELETE FROM coach_residence WHERE account_id = ?').run(accountId);
+}
+
+/** Takes the fare to the treasury and records the ride. Throws when the rider cannot pay. */
+export function payFare(accountId: string, from: CoachTown, to: CoachTown, fare: number, db: DatabaseSync = getDatabase(), now = Date.now()): void {
+  if (getAccountBalance(accountId, db) < fare) throw new Error(`The fare is ${fare} CHROMA`);
+  if (fare > 0) recordTransaction({ from: accountId, to: TREASURY_ACCOUNT_ID, amount: fare, reason: 'coach_fare', refId: `${from}->${to}`, timestamp: now }, db);
+  db.prepare('INSERT INTO coach_rides (id, account_id, from_town, to_town, fare, at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), accountId, from, to, fare, now);
+}

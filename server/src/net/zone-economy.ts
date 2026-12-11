@@ -1,5 +1,11 @@
 import { MissionEncounter, townPosition } from '../story/missionEncounter.js';
-import { roadBand, type RoadBand } from '@elements/shared';
+import { coachBoarding, edictRuling, roadBand, TREASURY_ACCOUNT_ID, type CoachTown, type RoadBand } from '@elements/shared';
+import { payFare } from '../economy/coachService.js';
+import { recordTransaction } from '../economy/ledgerService.js';
+import { hasActiveBounty } from '../economy/crimeService.js';
+import { nationalRegion } from './coordinates.js';
+import { gateSide } from './gate-watch.js';
+import { toSindrLocal } from './outlaws.js';
 import { declarationOf, passGate as passGateLedger, roadBandOf, scanRoad, watchInspects } from '../economy/gateService.js';
 import { zama } from '../zama/index.js';
 import { makeOffer } from '../economy/haggleService.js';
@@ -28,7 +34,7 @@ import {
 } from '../economy/index.js';
 import { onKill, type KillReport } from './kill-hook.js';
 import { reportCrimeNear } from '../economy/agents/events/worldEvents.js';
-import { dropForDeath, dropForKill, isGuest, isOutsider, killerFor, lockedPurse, releaseForKill, tradeableChroma } from './money.js';
+import { dropForDeath, dropForKill, flagFromRoom, isGuest, isOutsider, killerFor, lockedPurse, releaseForKill, tradeableChroma } from './money.js';
 import type { ServerPlayer, ZoneWorld } from './world.js';
 import { networkPosition, persistentPosition } from './coordinates.js';
 
@@ -174,6 +180,69 @@ export class ZoneEconomy {
     const passage = passGateLedger(p.accountId, gate, inspect, this.db, now);
     const band = scanRoad(p.accountId, this.db, now);
     return [{ to: id, type: 'gate', body: { gate, ...passage, band } }, ...this.purse(id)];
+  }
+
+  /** The coach's town this zone holds: Chromara itself, or Sindr (the old room or the nation's region). */
+  coachTown(): CoachTown | null {
+    if (this.world.zone === 'chromara') return 'chromara';
+    if (this.world.zone === 'sindr' || nationalRegion(this.world.zone)) return 'sindr';
+    return null;
+  }
+
+  /**
+   * A player asks to ride the coach from where they stand. Leaving Sindr the coach goes out through the East
+   * Gate, so the watch judges the rider there first; then the fare goes to the treasury. `ride` is set when the
+   * coach leaves with them: the room then sends them on.
+   */
+  boardCoach(id: string): { events: EconEvent[]; ride?: { from: CoachTown; to: CoachTown; fare: number } } {
+    const p = this.world.players.get(id);
+    const town = this.coachTown();
+    const refuse = (error: string): { events: EconEvent[] } => ({ events: [{ to: id, type: 'coach', body: { ok: false, error } }] });
+    if (!p || !town) return refuse('There is no coach here');
+    const at = town === 'sindr' ? toSindrLocal(this.world.zone, p) : p;
+    const guest = isGuest(p.accountId);
+    const check = coachBoarding(town, at.x, at.z, {
+      alive: p.alive, inFight: p.inFight, guest,
+      bounty: !guest && hasActiveBounty(p.accountId, this.db),
+      coin: guest ? 0 : getAccountBalance(p.accountId, this.db),
+    });
+    if (!check.ok) return refuse(check.error);
+    // Leaving Sindr the coach goes out by the East Gate, so the watch judges a rider still inside the walls.
+    const events: EconEvent[] = town === 'sindr' && gateSide(at.x, at.z) === 'inside' ? this.passGate(id, 'east_gate') : [];
+    try {
+      payFare(p.accountId, town, check.to, check.fare, this.db, this.clock());
+    } catch (err) {
+      return { events: [...events, ...refuse(err instanceof Error ? err.message : 'The coachman turned you away').events] };
+    }
+    events.push({ to: id, type: 'coach', body: { ok: true, from: town, to: check.to, fare: check.fare, stop: check.stop.name } }, ...this.purse(id));
+    return { events, ride: { from: town, to: check.to, fare: check.fare } };
+  }
+
+  /**
+   * A line of chat under the Edict. A banished name is struck out for everyone; in Chromara the Sentries also levy
+   * the fine for it, paid to the treasury, and a speaker who cannot pay it takes a red flag instead.
+   */
+  speak(id: string, raw: string): EconEvent[] {
+    const p = this.world.players.get(id);
+    const text = raw.trim().slice(0, 300);
+    if (!p || !text) return [];
+    const ruling = edictRuling(this.world.zone, text);
+    if (!ruling.violation) return [{ type: 'chat', body: { sender: id, text } }];
+    const events: EconEvent[] = [{ type: 'chat', body: { sender: id, text: ruling.text, violation: true } }];
+    if (ruling.fine <= 0 || isGuest(p.accountId)) {
+      events.push({ type: 'chat_announcement', body: { text: `A Sentry: a traveller spoke a banished name. The Edict of Unnaming strikes it from the record.`, speaker: id } });
+      return events;
+    }
+    if (getAccountBalance(p.accountId, this.db) >= ruling.fine) {
+      recordTransaction({ from: p.accountId, to: TREASURY_ACCOUNT_ID, amount: ruling.fine, reason: 'edict_fine', metadata: { action: 'spoken_name', zone: this.world.zone }, timestamp: this.clock() }, this.db);
+      events.push({ type: 'chat_announcement', body: { text: `A Sentry: a traveller has violated the Edict of Unnaming. A fine of ${ruling.fine} CHROMA is paid to the Treasury.`, fined: ruling.fine, speaker: id } });
+      events.push({ to: id, type: 'edict', body: { fined: ruling.fine } }, ...this.purse(id));
+    } else {
+      flagFromRoom(p.accountId, 'Spoke a banished name in Chromara and could not pay the Edict fine', this.db);
+      events.push({ type: 'chat_announcement', body: { text: `A Sentry: a traveller has violated the Edict of Unnaming and cannot pay. A red flag is set against their name.`, flagged: true, speaker: id } });
+      events.push({ to: id, type: 'edict', body: { flagged: true } });
+    }
+    return events;
   }
 
   kill(k: KillReport): EconEvent[] {

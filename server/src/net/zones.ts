@@ -1,4 +1,4 @@
-import { SINDR_SPAWN } from '@elements/shared';
+import { CHROMARA_SPAWN, SINDR_SPAWN } from '@elements/shared';
 import { nationalRegion } from './coordinates.js';
 
 export type EnemyKind = 'hound' | 'brawler' | 'armed' | 'robber' | 'deserter' | 'bender';
@@ -25,6 +25,11 @@ export const ZONES: Record<string, ZoneLayout> = {
       { id: 'villain_1', kind: 'brawler', x: 138, z: -3 },
       { id: 'villain_2', kind: 'armed', x: 140, z: 9 },
     ],
+  },
+  // The Lord's capital: the Sentries keep its peace, so nothing hunts in its streets.
+  chromara: {
+    respawn: { x: CHROMARA_SPAWN.x, z: CHROMARA_SPAWN.z },
+    enemies: [],
   },
   arena: {
     respawn: { x: 0, z: 0 },

@@ -16,6 +16,11 @@ import { createArena, disposeObject, loadProps } from './scene.js';
 import { loaders } from './assets/loaders.js';
 import { inTurn } from './world/warmup.js';
 import { createZone, SPAWN } from './world/zone.js';
+import { createChromara } from './world/chromara.js';
+import { CoachRide } from './travel/coach.js';
+import { ChatBox } from './ui/chat-box.js';
+import { CHROMARA_SPAWN } from '../../shared/src/world/chromara/chromara.js';
+import { COACH_STOPS } from '../../shared/src/net/coach.js';
 import { initPhysics } from './physics.js';
 import { FpsCounter } from './fps.js';
 import { loadHero, type HeroInstance } from './hero.js';
@@ -65,7 +70,7 @@ import { ClientDeserterBand } from './agents/outlaws/deserterBand.js';
 import type { OutlawSenses } from '../../shared/src/agents/types.js';
 import type { Quarry } from './enemy.js';
 import { CombatSpace } from './attacks/space.js';
-import { getStoredAuthToken, shouldPlayOnline } from './auth/server-api.js';
+import { fetchTravelWhere, getStoredAuthToken, shouldPlayOnline } from './auth/server-api.js';
 import type { OnlineSession } from './net/online.js';
 import { ShrineState } from './shrine-state.js';
 import type { WaypointDropTarget } from './story/waypoint-marker.js';
@@ -91,10 +96,17 @@ import.meta.hot?.dispose(dispose);
 async function main(): Promise<void> {
   const params = new URLSearchParams(window.location.search);
   const inTown = isTownMode(params);
+  // Chromara, the Lord's capital, is where the coach last left this player: online the server says so, and
+  // ?zone=chromara walks it offline. Its page raises the city in place of Sindr and the national world.
+  const inCity = inTown && (shouldPlayOnline(params)
+    ? await fetchTravelWhere().catch(() => null) === 'chromara'
+    : params.get('zone') === 'chromara');
+  const townName = inCity ? 'Chromara' : 'Sindr';
+  const townSpawn = inCity ? CHROMARA_SPAWN : SPAWN;
   const canvas = document.querySelector<HTMLCanvasElement>('#game');
   if (!canvas) throw new Error('Game canvas is missing.');
   canvas.tabIndex = 0;
-  canvas.setAttribute('aria-label', `${inTown ? 'Sindr' : 'Arena'}. WASD to move. Shift to run. Click to capture the mouse.`);
+  canvas.setAttribute('aria-label', `${inTown ? townName : 'Arena'}. WASD to move. Shift to run. Click to capture the mouse.`);
 
   // The opening starts with Play Now: the film plays while the world loads behind it, then the Drawing.
   let openingResult: DrawingResult | null = null;
@@ -146,9 +158,9 @@ async function main(): Promise<void> {
   cleanup.push(() => loader.dispose());
   loader.setProgress(0.05, 'Reading the world manifest');
 
-  loader.setProgress(0.10, inTown ? "Raising Sindr's streets" : 'Shaping the arena');
+  loader.setProgress(0.10, inTown ? `Raising ${townName}'s streets` : 'Shaping the arena');
   const zoneStart = performance.now();
-  const zone = inTown ? await createZone(canvas) : null;
+  const zone = inTown ? await (inCity ? createChromara(canvas) : createZone(canvas)) : null;
   if (zone) (window as unknown as { zoneLoadMs?: number }).zoneLoadMs = performance.now() - zoneStart;
   const physics = zone ? zone.physics : await initPhysics(initialChoice);
   if (disposed) { physics.dispose(); return; }
@@ -158,12 +170,19 @@ async function main(): Promise<void> {
   const assets = loaders(renderer);
   if (!zone) loadProps(scene, assets, initialChoice).catch((error: unknown) => console.error('Arena props failed to load:', error));
   cleanup.push(() => { renderer.setAnimationLoop(null); arena.dispose(); });
-  loader.setProgress(0.40, inTown ? "Raising Sindr's streets" : 'Shaping the arena');
-  const controller = new HeroController(physics.world, zone ? SPAWN : undefined, undefined, !zone);
+  loader.setProgress(0.40, inTown ? `Raising ${townName}'s streets` : 'Shaping the arena');
+  const controller = new HeroController(physics.world, zone ? townSpawn : undefined, undefined, !zone);
   cleanup.push(() => controller.dispose());
   zone?.follow(controller.position);
   const shoulderCamera = new ShoulderCamera(camera, physics.world, !zone);
-  if (zone) { controller.facing = SPAWN.facing; shoulderCamera.yaw = SPAWN.facing + Math.PI; }
+  if (zone) { controller.facing = townSpawn.facing; shoulderCamera.yaw = townSpawn.facing + Math.PI; }
+  // Off the coach in Sindr: set down at its stop inside the East Gate, facing into town.
+  if (zone && !inCity && params.get('arrive') === 'coach') {
+    const alight = COACH_STOPS.sindr.alight;
+    controller.place(alight.x, 0.1, alight.z);
+    controller.facing = alight.facing;
+    shoulderCamera.yaw = alight.facing + Math.PI;
+  }
   let hero: HeroInstance;
   const windskiffBones = ['thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'upperarm_l', 'upperarm_r', 'spine_01'] as const;
   const initialBoneRotations = new Map<string, { x: number; y: number; z: number }>();
@@ -202,7 +221,7 @@ async function main(): Promise<void> {
   const togglePlaying = (): void => { document.body.classList.toggle('playing', document.pointerLockElement === canvas); };
   document.addEventListener('pointerlockchange', togglePlaying);
   cleanup.push(() => { document.removeEventListener('pointerlockchange', togglePlaying); document.body.classList.remove('playing'); });
-  const input = new GameInput(canvas, button, (dx, dy) => shoulderCamera.orbit(dx, dy), status, inTown ? 'Enter Sindr' : 'Enter the arena');
+  const input = new GameInput(canvas, button, (dx, dy) => shoulderCamera.orbit(dx, dy), status, inTown ? `Enter ${townName}` : 'Enter the arena');
   input.onSatchelToggle = () => townEconomy?.toggleSatchel();
   cleanup.push(() => input.dispose());
   let controls: Controls | null = null;
@@ -243,7 +262,8 @@ async function main(): Promise<void> {
     if (!document.getElementById('elements-loader')) canvas.focus({ preventScroll: true });
   });
   let storyMission: MissionFlow | null = null;
-  let missionAccess = !inTown;
+  // The coach only carries those who finished the first mission, so the city is always past it.
+  let missionAccess = !inTown || inCity;
   let lifeSystem: SindrLifeSystem | null = null;
   let townEconomy: TownEconomy | null = null;
   let remoteLock: NetEnemy | null = null;
@@ -473,11 +493,12 @@ async function main(): Promise<void> {
   const startRound = Number(new URLSearchParams(window.location.search).get('round'));
   if (startRound > 1) fight.setRound(startRound);
   if (zone) { fight.stopWaves(); fightHud.say(''); }
-  const nationalEncounters = zone && !playingOnline && !params.has('legacyEast')
+  const nationalEncounters = zone && !inCity && !playingOnline && !params.has('legacyEast')
     ? new NationalEncounterManager(fight, physics.world, renderer, true, params.get('ambush'), (msg) => notice(msg))
     : null;
   cleanup.push(() => nationalEncounters?.dispose());
-  if (zone) {
+  // Sindr's townsfolk, its master and its story live in Sindr; Chromara has none of them yet.
+  if (zone && !inCity) {
     loader.setProgress(0.70, 'Waking the crowd');
     lifeSystem = new SindrLifeSystem({
       scene,
@@ -523,8 +544,28 @@ async function main(): Promise<void> {
 
   // The town's master keeps a post in the shrine court once the intro is done: where a fighter climbs the tiers.
   let masterPost: MasterPost | null = null;
+  // The Lord's coach between Sindr's East Gate and Chromara's coach yard.
+  const coachRide = zone ? new CoachRide({
+    town: inCity ? 'chromara' : 'sindr',
+    position: () => controller.position,
+    notice: (msg) => notice(msg),
+    free: () => fight.heroAlive && fight.nearestDistance(controller.position) >= balance.stance.engageRadius,
+    go: (url) => { window.location.assign(url); },
+    href: () => window.location.href,
+  }) : null;
+  // The town chat. In Chromara a Sentry fines a banished name spoken aloud.
+  const chatBox = zone ? new ChatBox({
+    zone: inCity ? 'chromara' : 'sindr',
+    done: () => canvas.focus({ preventScroll: true }),
+    edict: (result) => {
+      notice(result.flagged ? 'You could not pay the Edict fine: a red flag is set against your name.' : `The Sentries fined you ${result.fined ?? 0} CHROMA under the Edict.`);
+      void townEconomy?.refresh();
+    },
+  }) : null;
+  cleanup.push(() => chatBox?.dispose());
   // The context key: what is offered where the player stands, shown over that thing.
   const contextAction = new ContextAction([
+    () => coachRide?.contextOffer() ?? null,
     () => storyMission?.contextOffer() ?? null,
     () => masterPost?.contextOffer(controller.position) ?? null,
     () => {
@@ -623,7 +664,7 @@ async function main(): Promise<void> {
   /** Sindr's streets run between the west and east gates; a brawl there breaks the town's law. */
   const SINDR_STREETS = SINDR_STREET_BOUNDS;
   // One person in the street calls the hero out; the brawl starts only if the hero accepts.
-  const streetChallenges = zone && !playingOnline ? new StreetChallenges({
+  const streetChallenges = zone && !inCity && !playingOnline ? new StreetChallenges({
     spawnVillain: (at) => fight.spawnVillain(at, 'robber', 100),
     villainsReady: () => fight.villainsReady,
     enemies: () => fight.enemies,
@@ -639,7 +680,7 @@ async function main(): Promise<void> {
     say: (speaker, concept) => villainSay(speaker, concept),
   }) : null;
   let deserterBand: ClientDeserterBand | null = null;
-  if (zone && !playingOnline) {
+  if (zone && !inCity && !playingOnline) {
     villains.then((template) => {
       robberGang = new ClientRobberGang({
         onAlert: (msg) => notice(msg),
@@ -753,8 +794,8 @@ async function main(): Promise<void> {
     status(text);
     hudLine(text, 1600);
   };
-  const shrineState = new ShrineState({ onNotice: notice, onChange: (lit) => zone?.settlements.setLit(lit) });
-  zone?.settlements.setLit(shrineState.lit);
+  const shrineState = new ShrineState({ onNotice: notice, onChange: (lit) => zone?.settlements?.setLit(lit) });
+  zone?.settlements?.setLit(shrineState.lit);
   /** In a fight, for shrines: a living foe within the stance's engage radius, as the server judges it online. */
   const heroInFight = (): boolean => fight.nearestDistance(controller.position) < balance.stance.engageRadius;
   /** The death marker follows the pile the server made: the outlaw holding it while he lives, else the pile. */
@@ -791,7 +832,7 @@ async function main(): Promise<void> {
   };
   // Loot, the market stalls and death drops, held by the server. Sindr is an IGNIS town.
   let knownFlags: number | null = null;
-  townEconomy = zone ? new TownEconomy(scene, physics.world, 'sindr', 'IGNIS', {
+  townEconomy = zone ? new TownEconomy(scene, physics.world, inCity ? 'chromara' : 'sindr', inCity ? 'CHROMARA' : 'IGNIS', {
     notice,
     standingChanged: (s) => {
       fightHud.setStanding(s.redFlags, s.hasBounty);
@@ -853,8 +894,13 @@ async function main(): Promise<void> {
     getDropTarget: () => activeDropTarget,
     getPlayerPosition: () => ({ x: controller.position.x, y: controller.position.y, z: controller.position.z }),
     getPlayerFacing: () => controller.facing,
-    getLandImage: zone ? () => zone.land.latest() : undefined,
+    getLandImage: zone?.land ? () => zone.land!.latest() : undefined,
     travel: (to) => {
+      // The shrines are in IGNIS's own lands; from the capital the way back is the coach.
+      if (inCity) {
+        notice('The shrines are far from Chromara. Take the coach back to Sindr.');
+        return 'Take the coach back to Sindr';
+      }
       if (playingOnline && onlineSession) {
         onlineSession.travel(to);
         homeMenu.close();
@@ -1399,7 +1445,7 @@ async function main(): Promise<void> {
       clock: zone?.clock,
     }, {
       server: getServerUrl(),
-      zone: inTown && !params.has('legacyEast')
+      zone: inCity ? 'chromara' : inTown && !params.has('legacyEast')
         ? regionFor(toGlobal({ x: SINDR_SPAWN.x, y: 0, z: SINDR_SPAWN.z }, LEGACY_SINDR_ORIGIN)).id
         : inTown ? 'sindr' : 'arena',
       token: getStoredAuthToken(),
@@ -1412,6 +1458,8 @@ async function main(): Promise<void> {
       onlineSession = session;
       cleanup.push(() => session.dispose());
       storyMission?.api.bind(session.channel, roomIdentity);
+      coachRide?.goOnline(session.channel);
+      chatBox?.goOnline(session.channel, () => session.you);
       townEconomy?.goOnline(session.channel, () => {
         const list: Array<{ id: string; name: string; position: Vector3 }> = [];
         for (const [id, rp] of session.players) {
@@ -1440,10 +1488,10 @@ async function main(): Promise<void> {
     await bending.ready;
     loader.setProgress(0.92, 'Attuning the elements');
   }
-  loader.setProgress(1.0, zone ? 'Sindr is ready' : 'The arena is ready');
+  loader.setProgress(1.0, zone ? `${townName} is ready` : 'The arena is ready');
   resetTime();
   button.disabled = false;
-  button.textContent = zone ? 'Enter Sindr' : 'Enter the arena';
+  button.textContent = zone ? `Enter ${townName}` : 'Enter the arena';
   status('');
   panel.hidden = true;
   loader.ready();
@@ -1604,7 +1652,7 @@ async function main(): Promise<void> {
       if (zone) {
         // A death inside a story fight wakes at its checkpoint; anywhere else, at the nearest lit shrine.
         const checkpoint = storyMission?.checkpoint;
-        const spot = checkpoint ? { ...checkpoint, facing: SPAWN.facing } : shrineState.wakeSpot(fallPosition ?? controller.position);
+        const spot = checkpoint ? { ...checkpoint, facing: SPAWN.facing } : inCity ? CHROMARA_SPAWN : shrineState.wakeSpot(fallPosition ?? controller.position);
         controller.place(spot.x, spot.y, spot.z);
         controller.facing = spot.facing;
         shoulderCamera.yaw = spot.facing + Math.PI;
@@ -1875,6 +1923,7 @@ async function main(): Promise<void> {
     lifeSystem?.update(delta);
     masterPost?.update(delta, controller.position);
     contextAction.update();
+    chatBox?.update();
     const remoteNearby = onlineSession ? [...onlineSession.enemies.values()].filter(foe => foe.view.hp > 0 && foe.model.position.distanceTo(controller.position) < 6) : [];
     const nearby = fight.enemies.filter(foe => foe.alive && foe.controller.position.distanceTo(controller.position) < 6);
     controls?.update({
