@@ -53,6 +53,11 @@ function mapRowToMerchant(row: RawMerchantRow): MerchantState {
   };
 }
 
+/** The item a buyer walks away with: a plain "shard" bought here is this merchant's own nation's colour. */
+export function concreteItemId(itemType: string, stockKey: string | null, nation: string): string {
+  return stockKey === 'shard' ? shardItemId(getElementFromItemType(itemType, nation) ?? nation) : itemType;
+}
+
 export function getMerchant(id: string, db: DatabaseSync = getDatabase()): MerchantState | null {
   const row = db
     .prepare(
@@ -390,10 +395,7 @@ function buyFromMerchantNow(
   const totalPrice = params.agreedUnitPrice !== undefined ? params.agreedUnitPrice * params.quantity : quote.totalPrice;
   const salesTax = Math.min(totalPrice, Math.max(1, Math.round(totalPrice * TAX_RATES.merchantSalesTax)));
   // A plain "shard" bought here is this merchant's own nation's colour.
-  const boughtItemId =
-    stockKey === 'shard'
-      ? shardItemId(getElementFromItemType(params.itemType, merchant.nation) ?? merchant.nation)
-      : params.itemType;
+  const boughtItemId = concreteItemId(params.itemType, stockKey, merchant.nation);
 
   return withSavepoint(db, () => {
     // 1. Player pays merchant

@@ -308,6 +308,33 @@ export async function sell(merchantId: string, itemType: string, quantity: numbe
   return data.result;
 }
 
+/** A keeper's answer to an offer, in words; on a deal, what moved. */
+export interface HaggleReply {
+  answer: 'far' | 'close' | 'deal' | 'walked' | 'short';
+  words: string;
+  deal?: { unitPrice: number; totalPrice: number; itemId?: string };
+}
+
+export async function haggleOffer(merchantId: string, itemType: string, side: 'buy' | 'sell', quantity: number, price: number): Promise<HaggleReply> {
+  return call<HaggleReply>('/api/economy/merchants/offer', {
+    method: 'POST',
+    body: JSON.stringify({ merchantId, itemType, side, quantity, price }),
+  });
+}
+
+/** What the traveller says their taxable goods are worth, for the watch at the gate. */
+export async function declareAtGate(value: number): Promise<{ value: number; at: number } | null> {
+  const data = await call<{ declared: { value: number; at: number } | null }>('/api/economy/gate/declare', {
+    method: 'POST',
+    body: JSON.stringify({ value }),
+  });
+  return data.declared;
+}
+
+export async function fetchDeclaration(): Promise<{ value: number; at: number } | null> {
+  return (await call<{ declared: { value: number; at: number } | null }>('/api/economy/gate/declaration')).declared;
+}
+
 // Gives a new player their starting purse; does nothing after the first time.
 export async function claimStartingPurse(): Promise<void> {
   await call('/api/economy/grant-starting-purse', { method: 'POST', body: '{}' });

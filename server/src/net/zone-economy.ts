@@ -2,6 +2,7 @@ import { MissionEncounter, townPosition } from '../story/missionEncounter.js';
 import { roadBand, type RoadBand } from '@elements/shared';
 import { declarationOf, passGate as passGateLedger, roadBandOf, scanRoad, watchInspects } from '../economy/gateService.js';
 import { zama } from '../zama/index.js';
+import { makeOffer } from '../economy/haggleService.js';
 import { missionChoice } from '../story/missionService.js';
 import type { MissionEvent } from '@elements/shared';
 import type { DatabaseSync } from 'node:sqlite';
@@ -305,6 +306,35 @@ export class ZoneEconomy {
       return events;
     } catch (err) {
       return reply(false, { error: err instanceof Error ? err.message : 'Trade failed' });
+    }
+  }
+
+  /** An offer at a stall the player is standing at: their price, the keeper's answer in words. */
+  haggle(id: string, raw: unknown): EconEvent[] {
+    const m = asRecord(raw);
+    const req = reqId(m);
+    const p = this.world.players.get(id);
+    const reply = (ok: boolean, data: Record<string, unknown>, moved = false): EconEvent[] =>
+      [{ to: id, type: 'econ_reply', body: { req, ok, ...data } }, ...(moved ? this.purse(id) : [])];
+    const side = m.side === 'sell' ? 'sell' : m.side === 'buy' ? 'buy' : null;
+    const merchantId = typeof m.merchant === 'string' ? m.merchant : '';
+    const item = typeof m.item === 'string' ? m.item.slice(0, 64) : '';
+    const quantity = typeof m.qty === 'number' ? m.qty : 1;
+    const price = typeof m.price === 'number' ? m.price : NaN;
+    if (!p || !side || !merchantId || !item || !(price >= 1)) return reply(false, { error: 'invalid_input' });
+    if (isGuest(p.accountId)) return reply(false, { error: 'Sign in to trade' });
+    if (!isValidQuantity(quantity) || quantity > MAX_QUANTITY) return reply(false, { error: 'Invalid quantity' });
+    const stall = placesFor(this.world.zone).stalls.find((s) => s.id === merchantId);
+    if (!stall) return reply(false, { error: 'No such stall here' });
+    if (!atPlace(stall, p.x, p.z)) return reply(false, { error: 'Stand at the stall to trade' });
+    const merchant = getMerchant(merchantId, this.db);
+    if (!merchant) return reply(false, { error: 'Merchant not found' });
+    try {
+      const outsider = isOutsider(p.accountId, merchant.nation, this.db);
+      const offer = makeOffer({ merchantId, accountId: p.accountId, itemType: item, side, count: quantity, price, now: this.clock(), ...(outsider ? { isOutsider: true } : {}) }, this.db);
+      return reply(true, { ...offer }, offer.answer === 'deal');
+    } catch (err) {
+      return reply(false, { error: err instanceof Error ? err.message : 'Offer failed' });
     }
   }
 

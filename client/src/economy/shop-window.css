@@ -315,3 +315,25 @@
 @media (max-width: 40rem) {
   .shop-window { place-items: end stretch; padding: var(--space-3); }
 }
+
+/* Haggling: the player's own price under each row. The keeper's price is never shown. */
+.shop-haggle {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.shop-haggle input {
+  width: 6.5rem;
+  min-height: var(--target-min-height);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-subtle);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+.shop-offer {
+  background: transparent;
+}

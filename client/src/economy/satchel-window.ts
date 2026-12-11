@@ -24,6 +24,10 @@ export interface SatchelWindowEvents {
   worn(): { item: string | null; outfit: string; armour: number };
   wear(itemId: string | null): Promise<{ item: string | null; outfit: string; armour: number }>;
   changed(): Promise<void>;
+  /** Papers for the gate: the declaration waiting there, if the gate takes them here. */
+  declaration?(): Promise<number | null>;
+  /** Hands the watch a value for the taxable goods carried; answers in words. */
+  declare?(value: number): Promise<string>;
 }
 
 /** A sealed chest as the satchel names it, from the kind of fight it came out of. */
@@ -82,6 +86,7 @@ export class SatchelWindow {
     this.note = '';
     this.el.hidden = false;
     document.body.classList.add('satchel-open');
+    if (this.events.declaration) this.papers = await this.events.declaration().catch(() => this.papers);
     await this.render();
   }
 
@@ -210,6 +215,7 @@ export class SatchelWindow {
         <div class="satchel-body">
           ${noteHtml}
           ${chestsHtml}
+          ${this.papersHtml()}
           ${wornHtml}
           <div class="satchel-list-section">
             <span class="satchel-section-label">Carried Items</span>
@@ -220,6 +226,46 @@ export class SatchelWindow {
     `;
 
     this.bindEvents();
+  }
+
+  /** The papers last handed in; read when the satchel opens. */
+  private papers: number | null = null;
+
+  private papersHtml(): string {
+    if (!this.events.declare) return '';
+    const current = this.papers === null ? 'You carry no papers for the gate.' : `Your papers say ${this.papers.toLocaleString()} CHROMA of taxable goods.`;
+    return `
+      <div class="satchel-list-section">
+        <span class="satchel-section-label">Papers for the gate</span>
+        <p class="satchel-item-detail">Shards, ores and glass are taxed at the gate. The watch charges duty on what your papers say, and fines what they leave out.</p>
+        <p class="satchel-item-detail">${escape(current)}</p>
+        <div class="satchel-item-actions">
+          <input type="number" min="0" step="1" class="satchel-declare-value" aria-label="Value of your taxable goods" value="${this.papers ?? ''}">
+          <button type="button" class="satchel-btn satchel-btn-action" data-declare ${this.busy ? 'disabled' : ''}>Hand in papers</button>
+        </div>
+      </div>`;
+  }
+
+  private async handleDeclare(): Promise<void> {
+    if (this.busy || !this.events.declare) return;
+    const value = Math.floor(Number(this.el.querySelector<HTMLInputElement>('.satchel-declare-value')?.value));
+    if (!(value >= 0)) {
+      this.note = 'Write a whole number of CHROMA.';
+      await this.render();
+      return;
+    }
+    this.busy = true;
+    this.note = '';
+    await this.render();
+    try {
+      this.note = await this.events.declare(value);
+      this.papers = value;
+    } catch (err) {
+      this.note = err instanceof Error ? err.message : 'The papers were not taken';
+    } finally {
+      this.busy = false;
+      await this.render();
+    }
   }
 
   private bindEvents(): void {
@@ -236,6 +282,8 @@ export class SatchelWindow {
       this.found = null;
       this.close();
     });
+
+    this.el.querySelector('[data-declare]')?.addEventListener('click', () => void this.handleDeclare());
 
     for (const btn of this.el.querySelectorAll<HTMLButtonElement>('[data-open-chest]')) {
       btn.addEventListener('click', () => void this.handleOpen(btn.dataset.openChest!));

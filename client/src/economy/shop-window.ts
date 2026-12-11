@@ -9,6 +9,7 @@ import {
   fetchShopsForSale,
   setShopPrices,
   withdrawShopProfit,
+  type HaggleReply,
   type Merchant,
   type MerchantMind,
   type Quote,
@@ -40,6 +41,8 @@ export interface ShopWindowEvents {
   coin(): number;
   changed(): Promise<void>;
   trade(action: 'buy' | 'sell', merchantId: string, item: string): Promise<StallResult>;
+  /** One unit at the player's own price. The keeper's hidden price decides; the answer is in words. */
+  haggle?(side: 'buy' | 'sell', merchantId: string, item: string, price: number): Promise<HaggleReply>;
   /** Opens a talk with the stall's keeper; the window closes for it. */
   talk?(merchantId: string): void;
   /** The stall was opened and read: its state and a buy quote per shelf, in shelf order. Not called for a closed stall. */
@@ -155,6 +158,7 @@ export class ShopWindow {
         item: key,
         disabled: closed || shelf.stock <= 0 || (buyQuotes[i]?.unitPrice ?? Infinity) > this.events.coin(),
         label: 'Buy one',
+        haggle: !closed && shelf.stock > 0,
       }))
       .join('');
 
@@ -169,6 +173,7 @@ export class ShopWindow {
             item: itemId,
             disabled: merchant.status !== 'open' || !sellQuotes[i]?.canExecute,
             label: 'Sell one',
+            haggle: merchant.status === 'open',
           }))
           .join('')
       : '<p class="shop-empty">Nothing you carry is wanted at this stall.</p>';
@@ -192,6 +197,7 @@ export class ShopWindow {
       b.addEventListener('click', () => {
         const action = b.dataset.action!;
         if (action === 'buy' || action === 'sell') void this.act(action, b.dataset.item!);
+        else if (action === 'offer_buy' || action === 'offer_sell') void this.offer(action === 'offer_buy' ? 'buy' : 'sell', b.dataset.item!, b);
         else if (action === 'buy_shop') void this.buy(id);
         else if (action === 'withdraw') void this.withdraw(id);
         else if (action === 'set_prices') void this.setPrices(id);
@@ -307,7 +313,7 @@ export class ShopWindow {
           </div>
         </header>
         <div class="shop-body">${body}</div>
-        <footer class="shop-footer">Hover or focus a price to hear why. Esc to leave.</footer>
+        <footer class="shop-footer">Hover or focus a price to hear why. Name your own price and the keeper may take it. Esc to leave.</footer>
       </div>`;
   }
 
@@ -320,6 +326,7 @@ export class ShopWindow {
     item: string;
     disabled: boolean;
     label: string;
+    haggle?: boolean;
   }): string {
     const price = r.quote ? `${r.quote.unitPrice}` : '–';
     const why = r.quote?.summary ?? r.quote?.reason ?? '';
@@ -338,6 +345,11 @@ export class ShopWindow {
           ${why ? `<div class="shop-why" role="tooltip"><p>${escape(why)}</p>${steps ? `<ul>${steps}</ul>` : ''}</div>` : ''}
         </div>
         <button type="button" class="shop-act" data-action="${r.action}" data-item="${escape(r.item)}" ${r.disabled ? 'disabled' : ''}>${r.label}</button>
+        ${r.haggle && this.events.haggle ? `
+        <div class="shop-haggle">
+          <input type="number" min="1" step="1" value="${r.quote ? r.quote.unitPrice : ''}" data-offer-for="${escape(r.action)}:${escape(r.item)}" aria-label="Your price for one ${escape(r.name)}">
+          <button type="button" class="shop-act shop-offer" data-action="offer_${r.action}" data-item="${escape(r.item)}">Offer</button>
+        </div>` : ''}
       </div>`;
   }
 
@@ -348,6 +360,37 @@ export class ShopWindow {
       this.close();
       if (id) this.events.talk?.(id);
     });
+  }
+
+  /** An offer at the player's price. The keeper never says theirs; a deal moves one at the named price. */
+  private async offer(side: 'buy' | 'sell', item: string, button: HTMLButtonElement): Promise<void> {
+    const id = this.merchantId;
+    if (!id || this.busy || !this.events.haggle) return;
+    const input = button.parentElement?.querySelector<HTMLInputElement>('input[data-offer-for]');
+    const price = Math.floor(Number(input?.value));
+    if (!(price >= 1)) {
+      await this.render('Name a price of at least 1 CHROMA.');
+      return;
+    }
+    this.busy = true;
+    const keeper = KEEPERS.get(id)?.split(' ')[0] ?? 'The keeper';
+    let note: string;
+    try {
+      const r = await this.events.haggle(side, id, item, price);
+      note = `${keeper}: "${r.words}"`;
+      if (r.answer === 'deal') {
+        note += side === 'buy'
+          ? ` You paid ${r.deal?.totalPrice ?? price} CHROMA for ${itemName(r.deal?.itemId ?? item)}.`
+          : ` You got ${r.deal?.totalPrice ?? price} CHROMA for ${itemName(item)}.`;
+        if (this.merchant?.id === id) (side === 'buy' ? this.events.bought : this.events.sold)?.(this.merchant);
+        await this.events.changed();
+      }
+    } catch (err) {
+      note = err instanceof EconomyError || err instanceof Error ? err.message : 'The keeper would not hear the offer.';
+    } finally {
+      this.busy = false;
+    }
+    await this.render(note);
   }
 
   private async act(action: 'buy' | 'sell', item: string): Promise<void> {

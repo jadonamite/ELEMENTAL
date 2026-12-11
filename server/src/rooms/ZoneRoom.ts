@@ -332,6 +332,7 @@ export class ZoneRoom extends Room {
 
     this.onMessage('loot_claim', (client: Client, message: unknown) => this.pay(this.economy.claim(client.sessionId, message)));
     this.onMessage('shop', (client: Client, message: unknown) => this.pay(this.economy.shop(client.sessionId, message)));
+    this.onMessage('haggle', (client: Client, message: unknown) => this.pay(this.economy.haggle(client.sessionId, message)));
     this.onMessage('bank', (client: Client, message: unknown) => this.pay(this.economy.bank(client.sessionId, message)));
     this.onMessage('trade_offer', (client: Client, message: unknown) => this.pay(this.economy.offer(client.sessionId, message)));
     this.onMessage('trade_accept', (client: Client) => this.pay(this.economy.accept(client.sessionId)));

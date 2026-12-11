@@ -4,10 +4,12 @@ import {
   claimLoot,
   depositCountingHouse,
   fetchAccountNotes,
+  haggleOffer,
   sell,
   setWornArmour,
   withdrawCountingHouse,
   type CountingHouseNote,
+  type HaggleReply,
   type LootContents,
 } from './api.js';
 
@@ -41,6 +43,8 @@ export interface MoneyDoor {
   readonly online: boolean;
   claim(pileId: string, x: number, z: number): Promise<LootContents>;
   trade(action: 'buy' | 'sell', merchantId: string, item: string, quantity: number): Promise<StallResult>;
+  /** An offer at the player's own price; the keeper answers in words. */
+  haggle(side: 'buy' | 'sell', merchantId: string, item: string, quantity: number, price: number): Promise<HaggleReply>;
   deposit(houseId: string, amount: number): Promise<CountingHouseNote>;
   withdraw(houseId: string, noteId: string): Promise<{ withdrawnAmount: number; note: CountingHouseNote }>;
   notes(houseId: string, accountId?: string): Promise<CountingHouseNote[]>;
@@ -55,6 +59,7 @@ export const httpDoor: MoneyDoor = {
   online: false,
   claim: async (pileId, x, z) => (await claimLoot(pileId, x, z)).contents,
   trade: (action, merchantId, item, quantity) => (action === 'buy' ? buy(merchantId, item, quantity) : sell(merchantId, item, quantity)),
+  haggle: (side, merchantId, item, quantity, price) => haggleOffer(merchantId, item, side, quantity, price),
   deposit: async (houseId, amount) => (await depositCountingHouse(houseId, amount)).note,
   withdraw: (houseId, noteId) => withdrawCountingHouse(houseId, noteId),
   notes: (_houseId, accountId) => (accountId ? fetchAccountNotes(accountId) : Promise.resolve([])),
@@ -113,6 +118,16 @@ export class RoomDoor implements MoneyDoor {
     const req = this.nextReq++;
     return this.ask(this.replies, req, 'shop', { req, action, merchant: merchantId, item, qty: quantity })
       .then((body) => body.result as StallResult);
+  }
+
+  haggle(side: 'buy' | 'sell', merchantId: string, item: string, quantity: number, price: number): Promise<HaggleReply> {
+    const req = this.nextReq++;
+    return this.ask(this.replies, req, 'haggle', { req, side, merchant: merchantId, item, qty: quantity, price })
+      .then((body) => {
+        const reply: HaggleReply = { answer: body.answer as HaggleReply['answer'], words: String(body.words ?? '') };
+        if (body.deal) reply.deal = body.deal as NonNullable<HaggleReply['deal']>;
+        return reply;
+      });
   }
 
   deposit(houseId: string, amount: number): Promise<CountingHouseNote> {

@@ -15,8 +15,10 @@ import {
   reportKill,
   fetchMerchantMind,
   fetchDailyChronicle,
+  fetchDeclaration,
+  declareAtGate,
 } from './api.js';
-import type { LootPile, Merchant, Quote, SentryFine, Standing } from './api.js';
+import type { HaggleReply, LootPile, Merchant, Quote, SentryFine, Standing } from './api.js';
 import { CountingHouseWindow } from './counting-house-window.js';
 import { httpDoor, RoomDoor, type MoneyDoor, type RoomChannel, type TradeState } from './door.js';
 import { describeLoot, itemName } from './items.js';
@@ -28,6 +30,7 @@ import { isOutlawHolder, onGround, placesFor, PLACE_REACH, TRADE_REACH, SINDR_ME
 import { stallsShut } from '../../../shared/src/net/clock.js';
 import { WorldLoot } from './world-loot.js';
 import { chainSession, type ChainNews, type ChainSession } from '../zama/chain.js';
+import { gateNotice, type GateNews } from './gate-news.js';
 
 // The money loop in the town: loot that falls where enemies die, picked up by walking over it, sold at
 // the market stalls, banked at counting houses, read on the notice board, and traded hand to hand with
@@ -139,6 +142,7 @@ export class TownEconomy {
       trade: (action, merchantId, item) => this.shuttered
         ? Promise.reject(new Error('The stalls are shuttered for the night'))
         : this.door.trade(action, merchantId, item, 1),
+      haggle: (side, merchantId, item, price) => this.haggle(side, merchantId, item, price),
       talk: (merchantId) => this.events.talkToKeeper?.(merchantId),
       opened: (merchant, quotes) => this.events.stallOpened?.(merchant, quotes),
       bought: (merchant) => this.events.stallBought?.(merchant),
@@ -179,6 +183,8 @@ export class TownEconomy {
       worn: () => this.worn,
       wear: (item) => this.wear(item),
       changed: () => this.refresh(),
+      declaration: () => (this.chain?.declares ? Promise.reject(new Error('sealed')) : fetchDeclaration().then((d) => d?.value ?? null)),
+      declare: (value) => this.declare(value),
     });
     void this.start();
   }
@@ -394,6 +400,11 @@ export class TownEconomy {
       this.known = true;
     });
     room.on('chain', (m) => this.chain?.news(m as ChainNews));
+    room.on('gate', (m) => {
+      const text = gateNotice(m as GateNews);
+      if (text) this.events.notice(text);
+      void this.chain?.refresh();
+    });
     room.on('loot', (m) => this.loot?.replace((m as { piles: LootPile[] }).piles));
     room.on('loot_new', (m) => {
       const pile = (m as { pile: LootPile }).pile;
@@ -536,6 +547,24 @@ export class TownEconomy {
         this.satchelWindow?.purseChanged();
       });
     }
+  }
+
+  /** An offer at the player's price: sealed on chain when the market is there, else the server's keeper. */
+  private haggle(side: 'buy' | 'sell', merchantId: string, item: string, price: number): Promise<HaggleReply> {
+    if (this.shuttered) return Promise.reject(new Error('The stalls are shuttered for the night'));
+    if (this.chain?.haggles) return this.chain.haggle(side, merchantId, item, 1, price) as Promise<HaggleReply>;
+    return this.door.haggle(side, merchantId, item, 1, price);
+  }
+
+  /** Papers for the gate. On chain the value is sealed in this browser and only the gate's sums see it. */
+  private async declare(value: number): Promise<string> {
+    if (isGuestSession()) throw new Error('Sign in to carry papers');
+    if (this.chain?.declares) {
+      await this.chain.declare(value);
+      return 'Your papers are sealed and with the watch. Nobody reads the figure but the gate\'s own sums.';
+    }
+    await declareAtGate(value);
+    return `Your papers say ${value.toLocaleString()} CHROMA. The watch reads them when you leave town.`;
   }
 
   /** What the satchel shows: items the server holds, plus items held on chain from opened chests. */

@@ -7,7 +7,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { encodeFunctionData, getAddress, type Hex } from 'viem';
 import { itemId, keeperId, marketAbi } from '@elemental/holdings';
 import { haggleAnswerOf, haggleWords, stockKeyForItem, type HaggleAnswer } from '@elements/shared';
-import { getMerchant, recordMerchantDemand, saveMerchant } from '../economy/merchantService.js';
+import { concreteItemId, getMerchant, recordMerchantDemand, saveMerchant } from '../economy/merchantService.js';
 import { ChainRefused, Desk, type DeskDeps } from './desk.js';
 import type { WalletBook } from './wallets.js';
 
@@ -42,7 +42,9 @@ export class MarketDesk extends Desk {
     const shelf = stockKey ? merchant.inventory[stockKey] : undefined;
     if (!shelf) throw new ChainRefused('I do not trade in those goods.');
     const keeper = this.keeperOf(merchantId);
-    const id = itemId(itemKey);
+    // On chain a shelf holds one exact item: a plain "shard" is the keeper's own nation's colour.
+    const item = concreteItemId(itemKey, stockKey, merchant.nation);
+    const id = itemId(item);
     const lane = `keeper:${merchantId}`;
     const call = (functionName: string, args: unknown[]) => ({ to: this.contract, data: encodeFunctionData({ abi: marketAbi, functionName: functionName as any, args: args as any }) });
     const [defined] = (await this.d.client.readContract({ address: this.contract, abi: marketAbi, functionName: 'keeperOf', args: [keeper] })) as [boolean, bigint, boolean];
@@ -50,11 +52,11 @@ export class MarketDesk extends Desk {
       await this.send(lane, lane, 'market.define', call('defineKeeper', [keeper]), `market.define:${merchantId}`);
       await this.send(lane, lane, 'market.fund', call('fund', [keeper, KEEPER_FUND]), `market.fund:${merchantId}`);
     }
-    await this.send(lane, lane, 'market.restock', call('restock', [keeper, id, BigInt(Math.max(0, shelf.stock))]), `market.stock:${merchantId}:${itemKey}`);
+    await this.send(lane, lane, 'market.restock', call('restock', [keeper, id, BigInt(Math.max(0, shelf.stock))]), `market.stock:${merchantId}:${item}`);
     const day = BigInt(Math.floor(now / DAY_MS) + 1);
     const priced = (await this.d.client.readContract({ address: this.contract, abi: marketAbi, functionName: 'priceDayOf', args: [keeper, id] })) as bigint;
-    if (priced !== day) await this.send(lane, lane, 'market.roll', call('rollPrices', [keeper, [id]]), `market.roll:${merchantId}:${itemKey}:${day}`);
-    return { keeper, item: id.toString() };
+    if (priced !== day) await this.send(lane, lane, 'market.roll', call('rollPrices', [keeper, [id]]), `market.roll:${merchantId}:${item}:${day}`);
+    return { keeper, item };
   }
 
   /**

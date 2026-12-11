@@ -2,7 +2,7 @@
 // Amounts are decrypted here, in the player's own browser; the game server only ever relays
 // actions the player's wallet signed, and sees handles, never amounts.
 import { getAddress, isAddressEqual, type Address, type Hex } from 'viem';
-import { chestIdOf, createHoldings, itemId, lootAbi, walletSigner, type ActionName, type Deployment, type RelayRequest } from '@elemental/holdings';
+import { chestIdOf, createHoldings, itemId, keeperId, lootAbi, walletSigner, type ActionName, type Deployment, type RelayRequest } from '@elemental/holdings';
 import { armourCatalogue, chainLootTables } from '@elements/shared';
 import balance from '../../../shared/balance.json';
 import { basicsFrom, fheFor, type ChainFacts } from './sdk.js';
@@ -171,6 +171,61 @@ export class ChainSession {
       this.view.lastTx = opened.hash;
       await this.refresh();
       return { coin: opened.coin, items, hash: opened.hash };
+    } finally {
+      this.view.settling = null;
+      this.emit();
+    }
+  }
+
+  /** Whether this chain has keepers who haggle in sealed prices. */
+  get haggles(): boolean {
+    return !!this.deployment.market;
+  }
+
+  /** Whether the gate takes a sealed declaration. */
+  get declares(): boolean {
+    return !!this.deployment.gate;
+  }
+
+  /**
+   * An offer to a keeper at a price that never leaves the player's browser in the clear. The server
+   * readies the keeper for the item, the wallet signs the sealed offer, and the server opens only the
+   * keeper's answer. On a deal the coin and goods have already moved on chain.
+   */
+  async haggle(side: 'buy' | 'sell', merchantId: string, item: string, count: number, price: number): Promise<{ answer: string; words: string }> {
+    if (this.view.settling) throw new Error('Wait for the last one to settle');
+    this.view.settling = 'Making an offer';
+    this.emit();
+    try {
+      // The server readies the keeper and names the exact item on the shelf (a "shard" has a colour).
+      const ready = await call<{ item: string }>('/api/zama/market/prepare', { method: 'POST', body: JSON.stringify({ merchantId, itemType: item }) });
+      const market = this.deployment.market!;
+      // The market draws coin to buy and goods to sell, so it must be the player's operator (once).
+      const kind = side === 'buy' ? 'chroma' : 'items';
+      if (!(await this.holdings.isOperator(kind, market))) await this.holdings.allowOperator(kind, market, NEVER_EXPIRES);
+      const made = await this.holdings.offer(side, keeperId(merchantId), ready.item, BigInt(count), BigInt(price));
+      this.view.lastTx = made.hash;
+      const answer = await call<{ answer: string; words: string }>('/api/zama/market/settle', {
+        method: 'POST',
+        body: JSON.stringify({ merchantId, itemType: ready.item, hash: made.hash }),
+      });
+      await this.refresh();
+      return answer;
+    } finally {
+      this.view.settling = null;
+      this.emit();
+    }
+  }
+
+  /** Declares at the gate. The value is sealed in the browser; only Gate.sol's sums see it. */
+  async declare(value: number): Promise<Hex> {
+    if (this.view.settling) throw new Error('Wait for the last one to settle');
+    this.view.settling = 'Handing in your papers';
+    this.emit();
+    try {
+      const { hash } = await this.holdings.declare(BigInt(value));
+      this.view.lastTx = hash;
+      return hash;
     } finally {
       this.view.settling = null;
       this.emit();
