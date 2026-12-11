@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
   advanceMission, freshMission, normalizeMission, ARRIVAL_GRANT, HOME_MEAL_PRICE, MEAL_ITEM,
-  IGNIS_MISSION, TREASURY_ACCOUNT_ID, type MissionEvent, type MissionState,
+  CHROMARA_MISSION, IGNIS_MISSION, TREASURY_ACCOUNT_ID, type MissionEvent, type MissionState,
 } from '@elements/shared';
 import { getDatabase, getRising } from '../db.js';
 import { getAccountBalance, recordTransaction } from '../economy/ledgerService.js';
@@ -49,7 +49,8 @@ export function missionChoice(
   db: DatabaseSync = getDatabase(),
 ): MissionSnapshot & { applied: boolean } {
   if (typeof operationId !== 'string' || !/^[a-zA-Z0-9:_-]{1,100}$/.test(operationId)) throw new Error('A valid operation ID is required');
-  if (!['training_complete', 'register', 'take_pouch', 'buy_meal', 'eat_meal', 'meet_neri', 'accept_search', 'inspect_invitation', 'kellan_lead', 'hall_briefing', 'identify_invitation'].includes(event)) {
+  if (!['training_complete', 'register', 'take_pouch', 'buy_meal', 'eat_meal', 'meet_neri', 'accept_search', 'inspect_invitation', 'kellan_lead', 'hall_briefing', 'identify_invitation',
+    'chromara_lead', 'hear_edict', 'register_arena', 'read_arena_book'].includes(event)) {
     throw new Error('This event requires the mission encounter');
   }
   return withSavepoint(db, () => {
@@ -60,8 +61,13 @@ export function missionChoice(
       return { ...missionSnapshot(accountId, db), applied: false };
     }
     if (state.zone !== 'sindr') throw new Error('This mission is not available in Sindr');
-    if ((context.zone !== 'sindr' && event !== 'inspect_invitation') || ![context.x, context.y, context.z].every(Number.isFinite)) throw new Error('A town position is required');
+    // Mission 2's last steps are taken in Chromara; everything else in Sindr. Reading the invitation works anywhere.
+    const town = event === 'hear_edict' || event === 'register_arena' || event === 'read_arena_book' ? 'chromara' : 'sindr';
+    if ((context.zone !== town && event !== 'inspect_invitation') || ![context.x, context.y, context.z].every(Number.isFinite)) throw new Error('A town position is required');
     const place = event === 'training_complete' || event === 'inspect_invitation' ? null
+      : event === 'hear_edict' ? CHROMARA_MISSION.sentry
+      : event === 'register_arena' || event === 'read_arena_book' ? CHROMARA_MISSION.desk
+      : event === 'chromara_lead' ? IGNIS_MISSION.kellan
       : event === 'register' || event === 'take_pouch' ? IGNIS_MISSION.gate
       : event === 'hall_briefing' ? IGNIS_MISSION.hall
       : event === 'identify_invitation' ? IGNIS_MISSION.kellan

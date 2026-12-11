@@ -5,6 +5,7 @@ import { buildChromara } from '../src/world/chromara-city.ts';
 import { CHROMARA_SPAWN, chromaraAnchor } from '../../shared/src/world/chromara/chromara.js';
 import { COACH_STOPS } from '../../shared/src/net/coach.js';
 import { placesFor } from '../../shared/src/net/places.js';
+import { CHROMARA_MISSION } from '../../shared/src/story/missions.js';
 
 const built = (() => { const b = new WorldBuilder({ low: false }); buildChromara(b); return b; })();
 
@@ -60,6 +61,9 @@ test('From the coach yard a traveller can walk to every place the city serves', 
     arena: [[bank.x, -26], [60, -20], [arena.x, arena.z]],
     statue: [[30, 4], [10, 22], [statue.x + 8, statue.z]],
     gate: [[statue.x + 8, statue.z], [8, 60], [gate.x, gate.z]],
+    // Mission 2: the Sentry at the Edict stone and the front of the Arena registrar's desk.
+    sentry: [[s.x, s.z], [-26, 0], [CHROMARA_MISSION.sentry.x, CHROMARA_MISSION.sentry.z]],
+    registrar: [[bank.x, -26], [60, -20], [CHROMARA_MISSION.desk.x, CHROMARA_MISSION.desk.z]],
   };
   for (const [name, points] of Object.entries(routes)) assert.equal(walk(points), null, `${name} is walkable`);
 });
@@ -71,4 +75,11 @@ test('The sealed statue, the shut Arena and the closed road gate keep the travel
   assert.notEqual(walk([[arena.x, arena.z], [arena.x + 6, arena.z]]), null, 'the Arena grate is down');
   const gate = chromaraAnchor('boss_gate');
   assert.notEqual(walk([[gate.x, gate.z], [gate.x, gate.z + 16]]), null, 'the road gate is shut');
+});
+
+test("The Arena registrar's desk stands before the grate, with her seat behind it", () => {
+  const desk = chromaraAnchor('arena_desk');
+  assert.ok(blocked(desk.x, 0.5, desk.z), 'the desk is solid');
+  assert.equal(blocked(CHROMARA_MISSION.desk.x, 1, CHROMARA_MISSION.desk.z), false, 'a traveller stands in front of it');
+  assert.ok(Math.hypot(desk.x - chromaraAnchor('arena').door.x, desk.z - chromaraAnchor('arena').door.z) < 10, 'by the Arena door');
 });

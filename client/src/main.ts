@@ -18,6 +18,7 @@ import { inTurn } from './world/warmup.js';
 import { createZone, SPAWN } from './world/zone.js';
 import { createChromara } from './world/chromara.js';
 import { CoachRide } from './travel/coach.js';
+import { CityMission } from './story/city-mission.js';
 import { ChatBox } from './ui/chat-box.js';
 import { CHROMARA_SPAWN } from '../../shared/src/world/chromara/chromara.js';
 import { COACH_STOPS } from '../../shared/src/net/coach.js';
@@ -262,6 +263,8 @@ async function main(): Promise<void> {
     if (!document.getElementById('elements-loader')) canvas.focus({ preventScroll: true });
   });
   let storyMission: MissionFlow | null = null;
+  /** Mission 2's people in Chromara: the Sentry at the Edict stone and the Arena registrar. */
+  let cityMission: CityMission | null = null;
   // The coach only carries those who finished the first mission, so the city is always past it.
   let missionAccess = !inTown || inCity;
   let lifeSystem: SindrLifeSystem | null = null;
@@ -565,6 +568,7 @@ async function main(): Promise<void> {
   cleanup.push(() => chatBox?.dispose());
   // The context key: what is offered where the player stands, shown over that thing.
   const contextAction = new ContextAction([
+    () => cityMission?.contextOffer() ?? null,
     () => coachRide?.contextOffer() ?? null,
     () => storyMission?.contextOffer() ?? null,
     () => masterPost?.contextOffer(controller.position) ?? null,
@@ -955,6 +959,13 @@ async function main(): Promise<void> {
     cleanup.push(() => storyMission?.dispose());
   }
   cleanup.push(() => nationIntro?.dispose());
+  if (zone && inCity) {
+    cityMission = new CityMission({
+      scene, loaders: assets, controller, notice,
+      changed: snapshot => { applyTier(snapshot.tier); void townEconomy?.refresh(); },
+    });
+    cleanup.push(() => cityMission?.dispose());
+  }
   // The master walks up once the player can see the street: the loader has handed over and the Draw is closed.
   // The Drawing is applied first (its handler was registered earlier), so the intro gets the drawn nation's master.
   const startNationIntro = async (): Promise<void> => {
@@ -1458,6 +1469,7 @@ async function main(): Promise<void> {
       onlineSession = session;
       cleanup.push(() => session.dispose());
       storyMission?.api.bind(session.channel, roomIdentity);
+      cityMission?.api.bind(session.channel, roomIdentity);
       coachRide?.goOnline(session.channel);
       chatBox?.goOnline(session.channel, () => session.you);
       townEconomy?.goOnline(session.channel, () => {
@@ -1528,7 +1540,7 @@ async function main(): Promise<void> {
 
   // The mission under way, on screen and in the menu's journal.
   const missionTracker = new MissionTracker({
-    state: () => storyMission?.api.snapshot?.state ?? null,
+    state: () => (storyMission ?? cityMission)?.api.snapshot?.state ?? null,
     arrival: () => ({ masterName: getNationIntroConfig(kitElement).master.name, trained: storyMission?.trainingReady ?? false }),
     hidden: () => !!document.getElementById('opening-overlay') || !zone
       || ((nationIntro?.isRunning ?? false) && nationIntro?.step !== 'active_mission'),
@@ -1569,6 +1581,7 @@ async function main(): Promise<void> {
 
     const alive = fight.heroAlive;
     storyMission?.update(rawDelta, alive);
+    cityMission?.update(rawDelta);
     if ((trackerIn -= rawDelta) <= 0) { trackerIn = 0.25; missionTracker.update(); }
     nationIntro?.update(rawDelta);
     townEconomy?.update(rawDelta, controller.position, alive);

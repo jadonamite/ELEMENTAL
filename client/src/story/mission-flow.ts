@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, SphereGeometry, TorusGeometry, Vector3, type Scene } from 'three';
-import { IGNIS_MISSION as M, MISSION_COPY as COPY, HOME_MEAL_PRICE, MEAL_ITEM, type MissionEvent } from '../../../shared/src/story/missions.js';
+import { IGNIS_MISSION as M, CHROMARA_MISSION as C, MISSION_COPY as COPY, HOME_MEAL_PRICE, MEAL_ITEM, type MissionEvent } from '../../../shared/src/story/missions.js';
 import type { Loaders } from '../assets/loaders.js';
 import type { HeroController } from '../controller.js';
 import type { ContextOffer } from '../ui/context-action.js';
@@ -45,6 +45,8 @@ export class MissionFlow {
   private disposed = false;
   private routePoint = 0;
   private ambushing = false;
+  /** Mission 2: the hunters at the coach stop have been called out this life. */
+  private hunting = false;
   private nextPoll = 0;
   private polling = false;
   private wasAlive = true;
@@ -96,6 +98,8 @@ export class MissionFlow {
   get acting(): boolean { return performance.now() < this.gestureUntil; }
   get checkpoint(): { x: number; y: number; z: number } | null {
     const f = this.api.snapshot?.state.flags;
+    // Mission 2: a fall to the hunters wakes back along Cinder Row, short of the coach stop.
+    if (f?.chromara_lead && !f.hunters_survived) return { x: C.hunt.x - 10, y: 0, z: C.hunt.z };
     return f?.hall_briefed ? M.yard : f?.mission_1a_complete ? M.hall : f?.neri_search_accepted ? M.checkpoint : null;
   }
 
@@ -254,8 +258,28 @@ export class MissionFlow {
       { label: 'Begin spar', run: async () => { await this.event('start_spar'); this.close(); this.opts.notice('Supervised spar: best both disciples. Guard, then answer their strike.'); } },
       { label: 'Practise later', run: () => this.close() },
     ]);
-    else this.show('Kellan', COPY.identified, [
-      { label: 'Keep the invitation', run: async () => { if (!f.invitation_identified) await this.event('identify_invitation'); this.close(); this.opts.notice('Kellan has identified the Arena invitation. Tarin remains missing.'); } },
+    else if (!f.invitation_identified) this.show('Kellan', COPY.identified, [
+      { label: 'Keep the invitation', run: async () => {
+        await this.event('identify_invitation');
+        this.opts.notice('Kellan has identified the Arena invitation. Tarin remains missing.');
+        this.arenaLead();
+      } },
+    ]);
+    else if (!f.chromara_lead) this.arenaLead();
+    else this.show('Kellan', f.hunters_survived ? 'Go on to Chromara. The Arena registrar keeps the book.' : COPY.huntWarning, [{ label: 'Leave', run: () => this.close() }]);
+  }
+
+  /** Mission 2 begins: Kellan names the Arena in Chromara and the coach that goes there. */
+  private arenaLead(): void {
+    this.show('Kellan', COPY.arenaLead, [
+      { label: 'Where is the Arena?', run: async () => {
+        await this.event('chromara_lead');
+        this.show('Kellan', COPY.huntWarning, [{ label: 'I will take the coach', run: () => {
+          this.close();
+          this.opts.notice("Take the Lord's coach to Chromara. It leaves from inside the East Gate.");
+        } }]);
+      } },
+      { label: 'Later', run: () => this.close() },
     ]);
   }
 
@@ -266,10 +290,10 @@ export class MissionFlow {
     const f = this.api.snapshot?.state.flags;
     if (this.seated && hero.distanceTo(new Vector3(M.seat.x, M.seat.y, M.seat.z)) > 1) this.seated = false;
     if (this.wasAlive && !alive) {
-      this.seated = false; this.ambushing = false; this.deathPending = true; this.close();
+      this.seated = false; this.ambushing = false; this.hunting = false; this.deathPending = true; this.close();
       this.routePoint = M.route.length - 1;
       const checkpoint = f?.mission_1a_complete ? M.hall : M.checkpoint;
-      this.neri.position.set(checkpoint.x - 2, checkpoint.y, checkpoint.z);
+      if (!f?.chromara_lead) this.neri.position.set(checkpoint.x - 2, checkpoint.y, checkpoint.z);
     }
     if (!this.wasAlive && alive) this.deathPending = false;
     this.wasAlive = alive;
@@ -301,6 +325,15 @@ export class MissionFlow {
       else this.neri.pose('idle');
     }
     else if (this.ambushing) this.neri.pose('cower', 'idle');
+    // Mission 2: hunters wait at the coach stop for whoever carries the invitation.
+    if (f?.chromara_lead && !f.hunters_survived && !this.hunting && alive && !this.deathPending && !this.panel && !this.busy
+      && Math.hypot(hero.x - C.hunt.x, hero.z - C.hunt.z) < 10) {
+      this.hunting = true;
+      if (!this.api.online) {
+        this.opts.notice('Reconnect to the shared world to face the hunters.');
+      } else void this.event('start_hunt').then(() => this.opts.notice(COPY.hunters))
+        .catch(error => { this.opts.notice((error as Error).message); this.hunting = false; });
+    }
     if (f?.meal_eaten && !f.neri_met && !f.neri_search_accepted) {
       const target = this.returnAt > performance.now() ? { x: 124, y: 0, z: 4 } : { x: M.seat.x + 1.5, y: M.seat.y, z: M.seat.z };
       this.routeTarget.set(target.x, target.y, target.z);
@@ -327,7 +360,8 @@ export class MissionFlow {
     this.registrar.pose(this.panel && this.speaking === 'Registrar' ? 'sit_talk' : atDesk ? 'sit_table' : 'sit_write');
     this.registrar.tick(dt, this.registrarFacing);
     this.neri.tick(dt, escort && this.routePoint < M.route.length ? this.routeTarget : hero, this.ambushing && !f?.ambush_survived);
-    if (f?.neri_search_accepted && !f.invitation_identified && performance.now() > this.nextPoll && !this.polling) {
+    const story = (f?.neri_search_accepted && !f.invitation_identified) || (f?.chromara_lead && !f.hunters_survived);
+    if (story && performance.now() > this.nextPoll && !this.polling) {
       this.nextPoll = performance.now() + 2000; this.polling = true;
       void this.api.load().catch(() => {}).finally(() => { this.polling = false; });
     }

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { COACH_FARE, COACH_STOPS, EDICT_SPEECH_FINE, CHROMARA_SPAWN, TREASURY_ACCOUNT_ID } from '@elements/shared';
-import { createOrGetAccount, migrateDatabase, setDatabase } from '../src/db.js';
+import { advanceMission, CHROMARA_MISSION, COACH_FARE, COACH_STOPS, EDICT_SPEECH_FINE, CHROMARA_SPAWN, IGNIS_MISSION, TREASURY_ACCOUNT_ID, type MissionEvent } from '@elements/shared';
+import { createOrGetAccount, createOrGetRising, migrateDatabase, setDatabase } from '../src/db.js';
+import { getMission, saveMission } from '../src/story/missionService.js';
 import { getAccountBalance, getActiveRedFlags, grantPlayerStartingPurse, recordTransaction } from '../src/economy/index.js';
 import { residenceOf, settle } from '../src/economy/coachService.js';
 import { ZoneWorld, type Identity } from '../src/net/world.js';
@@ -15,6 +16,15 @@ import { resetPresence } from '../src/net/presence.js';
 const who = (accountId: string): Identity => ({ accountId, role: 'Shaper', element: 'IGNIS', tier: 5 });
 const ofType = (events: EconEvent[], type: string) => events.filter(e => e.type === type);
 
+/** A traveller signed in at the gate: mission 1 done, as the coach requires. */
+function registered(accountId: string, db: DatabaseSync, more: readonly MissionEvent[] = []): void {
+  if (!db.prepare('SELECT 1 FROM risings WHERE account_id = ?').get(accountId)) createOrGetRising(accountId, () => 0.99, db);
+  let state = getMission(accountId, db);
+  const events = state.flags.mission_1_complete ? more : [...(['training_complete', 'register', 'take_pouch'] as const), ...more];
+  for (const event of events) state = advanceMission(state, event, false);
+  saveMission(accountId, state, db);
+}
+
 function setup(zone: string) {
   const db = new DatabaseSync(':memory:');
   migrateDatabase(db);
@@ -24,6 +34,7 @@ function setup(zone: string) {
   const pay = (accountId: string, amount: number) => {
     createOrGetAccount(accountId, db);
     recordTransaction({ from: TREASURY_ACCOUNT_ID, to: accountId, amount, reason: 'genesis' }, db);
+    registered(accountId, db);
   };
   return { db, world, econ, pay };
 }
@@ -119,7 +130,6 @@ test('Room: the coach carries a rider to Chromara, who then lives there until ri
   const { db, pay } = setup('sindr');
   resetPresence();
   pay('rider', 60);
-  db.prepare('INSERT INTO risings (account_id, role, element, created_at) VALUES (?, ?, ?, ?)').run('rider', 'Shaper', 'IGNIS', 0);
   setTokenVerifier(async () => ({ userId: 'rider' }));
   const sent: Array<{ type: string; body: unknown }> = [];
   const client = { sessionId: 'S', send(type: string, body: unknown) { sent.push({ type, body }); } } as unknown as Parameters<ZoneRoom['onJoin']>[0];
@@ -164,4 +174,68 @@ test('Residence: a ride from the nation returns the rider to the nation', () => 
   settle('x', 'chromara', 'ignis:3:4', db, 5);
   assert.deepEqual(residenceOf('x', db), { town: 'chromara', fromZone: 'ignis:3:4', at: 5 });
   db.close();
+});
+
+test('Mission 2: Kellan sends you on, hunters at the coach, the ride, the Edict and the Arena book', () => {
+  const { db, world, econ, pay } = setup('sindr');
+  pay('hero', 100);
+  registered('hero', db, ['buy_meal', 'eat_meal', 'meet_neri', 'accept_search', 'start_ambush', 'survive_ambush', 'collect_ticket',
+    'inspect_invitation', 'kellan_lead', 'hall_briefing', 'start_spar', 'survive_spar', 'identify_invitation']);
+  const p = world.join('H', who('hero'), 0);
+  const say = (event: string) => econ.story('H', { event, operationId: `op:${event}` })[0]?.body as { error?: string; result?: { state: { flags: Record<string, boolean> } } };
+  const flags = () => getMission('hero', db).flags;
+
+  // Kellan, at his post by the Hall, names the Arena in Chromara.
+  assert.match(String(say('chromara_lead').error), /Stand beside/);
+  Object.assign(p, IGNIS_MISSION.kellan);
+  assert.equal(say('chromara_lead').error, undefined);
+  assert.equal(flags().chromara_lead, true);
+
+  // The coach waits while the hunters watch its road.
+  Object.assign(p, { x: COACH_STOPS.sindr.x, y: 0, z: COACH_STOPS.sindr.z });
+  assert.match(String((ofType(econ.boardCoach('H').events, 'coach')[0]!.body as { error: string }).error), /Hunters/);
+  assert.equal(say('start_hunt').error, undefined);
+  const hunters = [...world.enemies.values()].filter(e => e.id.startsWith('mission:'));
+  assert.equal(hunters.length, 2);
+  for (const h of hunters) assert.ok(Math.hypot(h.x - CHROMARA_MISSION.hunt.x, h.z - CHROMARA_MISSION.hunt.z) < 7, 'out of the East Gate, by the coach');
+  assert.match(String((ofType(econ.boardCoach('H').events, 'coach')[0]!.body as { error: string }).error), /hunters are on the road/);
+  for (const h of hunters) {
+    econ.missionEncounter.killed({ zone: 'sindr', worldId: world.id, enemyId: h.id, kind: h.kind, x: h.x, z: h.z, killerAccountId: 'hero', damageBy: { hero: 100 }, at: 20 }, null);
+  }
+  assert.equal(flags().hunters_survived, true);
+
+  // The first ride to the capital with the invitation.
+  const { ride } = econ.boardCoach('H');
+  assert.equal(ride?.to, 'chromara');
+  assert.equal(flags().reached_chromara, true);
+  econ.dispose();
+
+  // In Chromara: the Sentry at the Edict stone, then the Arena's registrar and her book.
+  const city = new ZoneWorld('chromara', () => 0.5);
+  const cityEcon = new ZoneEconomy(city, db, () => 2_000, () => 0.99);
+  const q = city.join('H', who('hero'), 0);
+  const ask = (event: string) => cityEcon.story('H', { event, operationId: `city:${event}` })[0]?.body as { error?: string };
+  assert.match(String(ask('register_arena').error), /Stand beside|requires/);
+  Object.assign(q, CHROMARA_MISSION.sentry);
+  assert.equal(ask('hear_edict').error, undefined);
+  Object.assign(q, CHROMARA_MISSION.desk);
+  assert.equal(ask('register_arena').error, undefined);
+  assert.equal(ask('read_arena_book').error, undefined);
+  assert.equal(flags().tarin_trace, true);
+  assert.equal(flags().mission_2_complete, true);
+  cityEcon.dispose(); db.close();
+});
+
+test('Coach: a traveller who never signed in at the gate is not carried', () => {
+  const { db, world, econ } = setup('sindr');
+  createOrGetAccount('newcomer', db);
+  recordTransaction({ from: TREASURY_ACCOUNT_ID, to: 'newcomer', amount: 50, reason: 'genesis' }, db);
+  createOrGetRising('newcomer', () => 0.99, db);
+  const p = world.join('N', who('newcomer'), 0);
+  p.x = COACH_STOPS.sindr.x; p.z = COACH_STOPS.sindr.z;
+  const { events, ride } = econ.boardCoach('N');
+  assert.equal(ride, undefined);
+  assert.match(String((ofType(events, 'coach')[0]!.body as { error: string }).error), /signed in at the gate/);
+  assert.equal(getAccountBalance('newcomer', db), 50);
+  econ.dispose(); db.close();
 });

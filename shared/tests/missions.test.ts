@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceMission, currentObjective, freshMission, missionJournal, normalizeMission, MISSION_FLAGS, IGNIS_MISSION, MISSION_COPY } from '../src/story/missions.js';
+import { advanceMission, currentObjective, freshMission, missionJournal, normalizeMission, MISSION_FLAGS, IGNIS_MISSION, MISSION_COPY, CHROMARA_MISSION } from '../src/story/missions.js';
 import { SINDR_ANCHORS } from '../src/world/ignis/sindr.js';
+import { COACH_STOPS } from '../src/net/coach.js';
 
 test('the meal stall cook and seat follow the shared Sindr world anchor', () => {
   const stall = SINDR_ANCHORS.find(anchor => anchor.id === 'stall_food');
@@ -30,6 +31,10 @@ for (const nation of ['IGNIS', 'AQUES', 'TERRA', 'AURA'] as const) for (const hu
     for (const event of ['survive_ambush', 'collect_ticket', 'inspect_invitation', 'kellan_lead', 'hall_briefing', 'start_spar', 'survive_spar', 'identify_invitation'] as const) state = advanceMission(state, event, hush);
     assert.equal(state.flags.mission_1a_complete, true);
     assert.equal(state.flags.meal_eaten, true);
+    assert.throws(() => advanceMission(state, 'start_hunt', hush), /chromara_lead/);
+    for (const event of ['chromara_lead', 'start_hunt', 'survive_hunt', 'reach_chromara', 'hear_edict', 'register_arena', 'read_arena_book'] as const) state = advanceMission(state, event, hush);
+    assert.equal(state.flags.mission_2_complete, true);
+    assert.equal(state.checkpoint, 'city');
     assert.equal(MISSION_FLAGS.filter(flag => state.flags[flag]).length, hush ? MISSION_FLAGS.length - 1 : MISSION_FLAGS.length);
   });
 }
@@ -91,13 +96,48 @@ test('inspection, Hall and supervised spar precede Kellan identification', () =>
 test('the journal ticks steps from saved flags and names one current mission', () => {
   const arrival = { masterName: 'Master Brandr', trained: false };
   const fresh = missionJournal(null, arrival);
-  assert.deepEqual(fresh.map(m => m.status), ['current', 'ahead', 'ahead']);
+  assert.deepEqual(fresh.map(m => m.status), ['current', 'ahead', 'ahead', 'ahead']);
   assert.equal(currentObjective(fresh)?.step, 'Learn to fight from Master Brandr');
   const trained = missionJournal(null, { ...arrival, trained: true });
   assert.equal(currentObjective(trained)?.step, 'Follow the stone road to the West Gate');
   let state = freshMission('IGNIS');
   for (const event of ['training_complete', 'register', 'take_pouch'] as const) state = advanceMission(state, event, false);
   const arrived = missionJournal(state, arrival);
-  assert.deepEqual(arrived.map(m => m.status), ['done', 'current', 'ahead']);
+  assert.deepEqual(arrived.map(m => m.status), ['done', 'current', 'ahead', 'ahead']);
   assert.equal(currentObjective(arrived)?.step, 'Find the stall with a bowl above it and buy a meal');
+});
+
+test('mission 2: the road to Chromara follows the invitation, and the hunt must be fought before the coach', () => {
+  let state = freshMission('IGNIS');
+  for (const event of ['training_complete', 'register', 'take_pouch', 'buy_meal', 'eat_meal', 'meet_neri', 'accept_search', 'start_ambush',
+    'survive_ambush', 'collect_ticket', 'inspect_invitation', 'kellan_lead', 'hall_briefing', 'start_spar', 'survive_spar'] as const) state = advanceMission(state, event, false);
+  assert.throws(() => advanceMission(state, 'chromara_lead', false), /invitation_identified/);
+  state = advanceMission(advanceMission(state, 'identify_invitation', false), 'chromara_lead', false);
+  assert.equal(state.checkpoint, 'coach');
+  assert.throws(() => advanceMission(state, 'survive_hunt', false), /No hunt attempt/);
+  assert.throws(() => advanceMission(state, 'reach_chromara', false), /hunters_survived/);
+  state = advanceMission(state, 'start_hunt', false);
+  assert.equal(state.huntAttempt, 1);
+  state = advanceMission(state, 'survive_hunt', false);
+  assert.throws(() => advanceMission(state, 'start_hunt', false), /already beaten/);
+  assert.throws(() => advanceMission(state, 'hear_edict', false), /reached_chromara/);
+  state = advanceMission(state, 'reach_chromara', false);
+  assert.throws(() => advanceMission(state, 'register_arena', false), /edict_heard/);
+  for (const event of ['hear_edict', 'register_arena', 'read_arena_book'] as const) state = advanceMission(state, event, false);
+  assert.equal(state.flags.tarin_trace, true);
+  const journal = missionJournal(state, { masterName: 'Master Brandr', trained: true });
+  assert.equal(journal[3]?.title, 'The road to Chromara');
+  assert.ok(journal.every(m => m.status === 'done'));
+  assert.equal(currentObjective(journal), null);
+  // A save from before mission 2 reads with no hunt attempts.
+  const old = JSON.parse(JSON.stringify(state)) as Record<string, unknown>;
+  delete old.huntAttempt;
+  assert.equal(normalizeMission(old as never).huntAttempt, 0);
+});
+
+test("mission 2's places: the hunt at Sindr's coach stop, the Sentry by the Edict stone, the Arena registrar's desk", () => {
+  assert.ok(Math.hypot(CHROMARA_MISSION.hunt.x - COACH_STOPS.sindr.x, CHROMARA_MISSION.hunt.z - COACH_STOPS.sindr.z) < 1);
+  for (const s of CHROMARA_MISSION.huntSpawns) assert.ok(Math.hypot(s.x - CHROMARA_MISSION.hunt.x, s.z - CHROMARA_MISSION.hunt.z) < 7);
+  assert.ok(Math.hypot(CHROMARA_MISSION.desk.x - CHROMARA_MISSION.registrar.x, CHROMARA_MISSION.desk.z - CHROMARA_MISSION.registrar.z) < 2.5);
+  assert.match(MISSION_COPY.sentryEdict, /ten CHROMA/);
 });

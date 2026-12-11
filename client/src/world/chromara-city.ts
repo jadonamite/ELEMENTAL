@@ -2,6 +2,7 @@ import { seeded, type WorldBuilder } from './builder.js';
 import { CHROMARA_BOUNDS, chromaraAnchor } from '../../../shared/src/world/chromara/chromara.js';
 import { COACH_STOPS } from '../../../shared/src/net/coach.js';
 import { coachCarriage } from './coach-carriage.js';
+import { registrarDesk } from './style-kit.js';
 
 /**
  * Chromara, the Lord's capital, in the city's own metres (shared/src/world/chromara/chromara.json places every
@@ -213,6 +214,9 @@ function arena(b: WorldBuilder): void {
   for (let i = -3; i <= 3; i++) b.box('blackened_rusted_iron', a.door!.x + 1, 2.4, cz + i * 0.75, 0.16, 4.8, 0.16);
   b.box('blackened_rusted_iron', a.door!.x + 1, 4.7, cz, 0.2, 0.2, 5);
   b.solid(a.door!.x + 1, 3, cz, 0.6, 6, 6);
+  // The Arena registrar's desk before the grate, where invitations are shown and the book is kept.
+  const desk = chromaraAnchor('arena_desk');
+  registrarDesk(b, desk.x, desk.z, desk.y, desk.yaw);
 }
 
 function allborn(b: WorldBuilder): void {

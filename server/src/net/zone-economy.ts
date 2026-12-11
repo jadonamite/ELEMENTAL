@@ -1,5 +1,5 @@
 import { MissionEncounter, townPosition } from '../story/missionEncounter.js';
-import { coachBoarding, edictRuling, roadBand, TREASURY_ACCOUNT_ID, type CoachTown, type RoadBand } from '@elements/shared';
+import { advanceMission, coachBoarding, edictRuling, roadBand, TREASURY_ACCOUNT_ID, type CoachTown, type RoadBand } from '@elements/shared';
 import { payFare } from '../economy/coachService.js';
 import { recordTransaction } from '../economy/ledgerService.js';
 import { hasActiveBounty } from '../economy/crimeService.js';
@@ -9,7 +9,7 @@ import { toSindrLocal } from './outlaws.js';
 import { declarationOf, passGate as passGateLedger, roadBandOf, scanRoad, watchInspects } from '../economy/gateService.js';
 import { zama } from '../zama/index.js';
 import { makeOffer } from '../economy/haggleService.js';
-import { missionChoice } from '../story/missionService.js';
+import { getMission, missionChoice, saveMission } from '../story/missionService.js';
 import type { MissionEvent } from '@elements/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import { atPlace, isValidQuantity, type LootPile, onGround, placesFor, TRADE_REACH } from '@elements/shared';
@@ -207,12 +207,22 @@ export class ZoneEconomy {
       coin: guest ? 0 : getAccountBalance(p.accountId, this.db),
     });
     if (!check.ok) return refuse(check.error);
+    // The coach carries registered travellers only; and while hunters watch the coach road for the invitation, it waits.
+    const story = guest ? null : getMission(p.accountId, this.db);
+    if (!story?.flags.mission_1_complete) return refuse('The coachman carries only travellers signed in at the gate');
+    if (story.flags.chromara_lead && !story.flags.hunters_survived) {
+      return refuse(this.missionEncounter.fighting(p.accountId) ? 'The coachman will not leave while the hunters are on the road' : 'Hunters are watching the coach road. Deal with them first.');
+    }
     // Leaving Sindr the coach goes out by the East Gate, so the watch judges a rider still inside the walls.
     const events: EconEvent[] = town === 'sindr' && gateSide(at.x, at.z) === 'inside' ? this.passGate(id, 'east_gate') : [];
     try {
       payFare(p.accountId, town, check.to, check.fare, this.db, this.clock());
     } catch (err) {
       return { events: [...events, ...refuse(err instanceof Error ? err.message : 'The coachman turned you away').events] };
+    }
+    // Mission 2: the first ride to the capital with the invitation.
+    if (check.to === 'chromara' && story.flags.hunters_survived && !story.flags.reached_chromara) {
+      saveMission(p.accountId, advanceMission(story, 'reach_chromara', false), this.db);
     }
     events.push({ to: id, type: 'coach', body: { ok: true, from: town, to: check.to, fare: check.fare, stop: check.stop.name } }, ...this.purse(id));
     return { events, ride: { from: town, to: check.to, fare: check.fare } };
@@ -286,8 +296,9 @@ export class ZoneEconomy {
     if (!p || isGuest(p.accountId) || !p.alive || p.transferUntil > 0) return reply({ error: 'Sign in and stand beside the person to continue' });
     try {
       const at = townPosition(this.world.zone, p);
-      const result = m.event === 'start_ambush' || m.event === 'start_spar'
-        ? { ...this.missionEncounter.start(p.accountId, at, m.event === 'start_spar' ? 'spar' : 'ambush'), applied: true }
+      const encounter = m.event === 'start_ambush' ? 'ambush' : m.event === 'start_spar' ? 'spar' : m.event === 'start_hunt' ? 'hunt' : null;
+      const result = encounter
+        ? { ...this.missionEncounter.start(p.accountId, at, encounter), applied: true }
         : missionChoice(p.accountId, m.event as MissionEvent, m.operationId as string, at, this.db);
       p.tier = result.tier;
       p.arrivalRegistered = result.state.flags.mission_1_complete;

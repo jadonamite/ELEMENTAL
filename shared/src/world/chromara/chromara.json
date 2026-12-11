@@ -129,6 +129,27 @@
       }
     },
     {
+      "id": "arena_desk",
+      "kind": "registrar",
+      "name": "The Arena registrar's desk",
+      "x": 76,
+      "y": 0,
+      "z": -31,
+      "yaw": 0,
+      "reach": 3.6,
+      "seat": {
+        "x": 76,
+        "y": 0,
+        "z": -31.85
+      },
+      "keeper": {
+        "x": 76,
+        "y": 0,
+        "z": -31.85,
+        "facing": 0
+      }
+    },
+    {
       "id": "allborn_statue",
       "kind": "statue",
       "name": "The sealed statue of the Allborn",
