@@ -29,6 +29,7 @@ import {
   getStanding,
   listLootPiles,
   claimLootPile,
+  getLootPileById,
   getMerchantMind,
   getShopsForSale,
   getShopOwnership,
@@ -657,6 +658,10 @@ export function setupApi(app: Application): void {
     if (!accountId) return;
     if (heldByRoom(accountId, res)) return;
     const { x, z, zone, killer } = req.body || {};
+    if (typeof zone === 'string' && isZoneOnline(zone)) {
+      res.status(409).json({ error: 'This zone is played online: a fall there is judged by the game server' });
+      return;
+    }
     const numX = Number(x);
     const numZ = Number(z);
     if (typeof zone !== 'string' || !Number.isFinite(numX) || !Number.isFinite(numZ)) {
@@ -731,6 +736,13 @@ export function setupApi(app: Application): void {
     const numZ = Number(z);
     if (Number.isNaN(numX) || Number.isNaN(numZ)) {
       res.status(400).json({ error: 'Invalid coordinates x or z' });
+      return;
+    }
+
+    // A pile in a zone someone is playing online belongs to that room: it is picked up there, in the world.
+    const lying = getLootPileById(pileId);
+    if (lying && isZoneOnline(lying.zone)) {
+      res.status(409).json({ error: 'That pile lies in an online zone: pick it up in the world' });
       return;
     }
 

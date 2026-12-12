@@ -398,7 +398,8 @@ export function claimLootPile(
     throw new Error('Loot pile has expired');
   }
 
-  // TODO: Position is currently provided by the caller; validate against authoritative game server player position when connected.
+  // In a zone room the caller passes the room's own record of where the player stands. The offline route trusts
+  // the browser, and refuses anyone a room holds (heldByRoom), so a player online can't claim from afar that way.
   const eligible = pureCanClaim(pile, params.accountId, params.x, params.z, now);
   if (!eligible) {
     const dist = Math.hypot(params.x - pile.x, params.z - pile.z);
