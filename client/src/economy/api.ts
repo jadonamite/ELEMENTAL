@@ -71,14 +71,24 @@ export function isGuestSession(): boolean {
   return getStoredAuthToken() === null;
 }
 
-export async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+let walletPayer: ((amount: number) => Promise<void>) | null = null;
+/** Set when playing online: a refusal that names a sum to pay from the wallet is paid there and asked once more. */
+export function useWalletPayer(pay: ((amount: number) => Promise<void>) | null): void { walletPayer = pay; }
+
+export async function call<T>(path: string, init: RequestInit = {}, paid = false): Promise<T> {
   if (!hasGameServer()) throw new EconomyError('Unavailable', 503);
   const token = getStoredAuthToken();
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
   const response = await fetch(`${getServerUrl()}${path}`, { ...init, headers });
-  const body = (await response.json().catch(() => ({}))) as T & { error?: string };
-  if (!response.ok) throw new EconomyError(body.error ?? `Request failed (${response.status})`, response.status);
+  const body = (await response.json().catch(() => ({}))) as T & { error?: string; pay?: unknown };
+  if (!response.ok) {
+    if (!paid && walletPayer && typeof body.pay === 'number' && body.pay > 0) {
+      await walletPayer(body.pay);
+      return call<T>(path, init, true);
+    }
+    throw new EconomyError(body.error ?? `Request failed (${response.status})`, response.status);
+  }
   return body;
 }
 

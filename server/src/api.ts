@@ -1,4 +1,5 @@
 import { saveMissionTraining, missionSnapshot } from './story/missionService.js';
+import { ChainShort } from './economy/ledgerService.js';
 import express, { type Application, type Request, type Response } from 'express';
 import { ARMOUR } from './economy/armourService.js';
 import { getDatabase } from './db.js';
@@ -879,8 +880,10 @@ export function setupApi(app: Application): void {
       });
       res.json(result);
     } catch (err: unknown) {
+      // A wallet buyer short of what they've paid in is told how much to pay from the wallet, then asks again.
       res.status(400).json({
         error: err instanceof Error ? err.message : 'Failed to purchase shop',
+        ...(err instanceof ChainShort ? { pay: err.owed } : {}),
       });
     }
   });

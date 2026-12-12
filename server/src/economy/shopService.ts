@@ -25,7 +25,9 @@ import {
   insertShopSale,
   getShopSales,
 } from '../db.js';
-import { getAccountBalance, recordTransaction } from './ledgerService.js';
+import { chainCredit, getAccountBalance, recordTransaction } from './ledgerService.js';
+import { isChainAccount } from '../zama/store.js';
+import { canSpend } from './feeCredit.js';
 import { getMerchant, getAllMerchants, saveMerchant } from './merchantService.js';
 import { getActiveRedFlags, hasActiveBounty } from './crimeService.js';
 import { reportPricesSet } from './agents/events/worldEvents.js';
@@ -109,7 +111,8 @@ export function buyShop(
 
   const redFlags = getActiveRedFlags(params.buyerAccountId, db, now);
   const bountyActive = hasActiveBounty(params.buyerAccountId, db);
-  const balance = getAccountBalance(params.buyerAccountId, db);
+  // A wallet buyer is asked for the price from the wallet when the ledger write needs it.
+  const balance = canSpend(params.buyerAccountId, db);
   const ownedShops = getPlayerOwnedShops(params.buyerAccountId, db);
 
   const validation = validateShopPurchase({
@@ -483,14 +486,25 @@ export function tickShopDay(
 
   if (active) {
     // Player-owned shop: attempt daily upkeep deduction
-    const ownerBalance = getAccountBalance(active.ownerId, db);
     const upkeepAmount = SHOPS_CONFIG.upkeepPerDay;
+    // An owner whose coin is in the wallet pays from what they've paid in; short of that, the shop pays its own
+    // upkeep from its takings, since nobody is there each day to be asked.
+    let payer: string | null = null;
+    if (isChainAccount(active.ownerId, db)) {
+      const till = getMerchant(params.merchantId, db);
+      if (chainCredit(active.ownerId, db) >= upkeepAmount) payer = active.ownerId;
+      else if (till && till.balance >= upkeepAmount && getAccountBalance(till.id, db) >= upkeepAmount) {
+        payer = till.id;
+        till.balance -= upkeepAmount;
+        saveMerchant(till, db);
+      }
+    } else if (getAccountBalance(active.ownerId, db) >= upkeepAmount) payer = active.ownerId;
 
-    if (ownerBalance >= upkeepAmount) {
+    if (payer) {
       // Upkeep successfully paid
       recordTransaction(
         {
-          from: active.ownerId,
+          from: payer,
           to: TREASURY_ACCOUNT_ID,
           amount: upkeepAmount,
           reason: 'shop_upkeep',

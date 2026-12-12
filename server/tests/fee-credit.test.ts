@@ -192,3 +192,30 @@ test('two wallet players trade coin: the payer puts it up from the wallet, and t
     econ.dispose();
   } finally { useChainPayout(null); }
 });
+
+test('a wallet player buys a shop from the wallet, and its upkeep comes from what they paid in or else from its takings', async () => {
+  const { getMerchant, saveMerchant } = await import('../src/economy/merchantService.js');
+  const { ensureSindrMerchants } = await import('../src/economy/agents/agentLoop.js');
+  const { buyShop, tickShopDay } = await import('../src/economy/shopService.js');
+  const { getActiveShopOwnership } = await import('../src/db.js');
+  const { SHOPS_CONFIG } = await import('@elements/shared');
+  const db = fresh();
+  ensureSindrMerchants(db, 0);
+  onChain('w', db);
+  useChainPayout(async () => {});
+  try {
+    const shop = getMerchant('sindr_supplies', db)!;
+    shop.status = 'closed';
+    saveMerchant(shop, db);
+    assert.throws(() => buyShop({ merchantId: 'sindr_supplies', buyerAccountId: 'w', now: 100_000 }, db), (e: unknown) => e instanceof FeeShort);
+    addFeeCredit('w', H(91), SHOPS_CONFIG.salePrice + SHOPS_CONFIG.upkeepPerDay, db);
+    buyShop({ merchantId: 'sindr_supplies', buyerAccountId: 'w', now: 100_000 }, db);
+    assert.equal(getActiveShopOwnership('sindr_supplies', db)?.ownerId, 'w');
+    // Day one comes out of their credit; day two, with none left, out of the shop's takings.
+    assert.equal(tickShopDay({ merchantId: 'sindr_supplies', now: 200_000 }, db).unpaidUpkeepDays, 0);
+    assert.equal(feeCredit('w', db), 0);
+    const till = getMerchant('sindr_supplies', db)!.balance;
+    assert.equal(tickShopDay({ merchantId: 'sindr_supplies', now: 300_000 }, db).unpaidUpkeepDays, 0);
+    assert.equal(getMerchant('sindr_supplies', db)!.balance, till - SHOPS_CONFIG.upkeepPerDay);
+  } finally { useChainPayout(null); }
+});

@@ -84,7 +84,7 @@ import { MissionTracker } from './story/mission-tracker.js';
 import { playerPerson } from './life/crowd.js';
 import { MasterPost } from './story/master-post.js';
 import { getNationIntroConfig } from '../../shared/src/story/nation-intro.js';
-import { enrolClimb, fetchAllborn, fetchClimb, fetchRumours, readAllbornRecord, reportTrialWon } from './economy/api.js';
+import { enrolClimb, useWalletPayer, fetchAllborn, fetchClimb, fetchRumours, readAllbornRecord, reportTrialWon } from './economy/api.js';
 import { Group, MeshStandardMaterial, Vector3 } from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { ClientRobberGang } from './agents/outlaws/robberGang.js';
@@ -333,7 +333,7 @@ async function main(): Promise<void> {
     if (!session) throw new Error('Your purse could not be reached. Try again.');
     await session.payTown(amount);
   };
-  if (playingOnline) { MissionApi.walletPayer = payFromWallet; RoomLink.payFromWallet = payFromWallet; }
+  if (playingOnline) { MissionApi.walletPayer = payFromWallet; RoomLink.payFromWallet = payFromWallet; useWalletPayer(payFromWallet); }
   const tier = Math.max(1, Math.min(7, Number(params.get('tier')) || 5));
   /** The element a Hush's shards carry; a Shaper's own element otherwise. */
   let kitElement: Element = 'IGNIS';
