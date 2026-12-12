@@ -9,7 +9,7 @@ import { getDatabase } from '../db.js';
 export type ItemReason =
   | 'guest_claim' | 'loot_claim' | 'merchant_buy' | 'merchant_sell' | 'shop_stock' | 'death_drop' | 'grant' | 'trade'
   | 'loot_drop' | 'loot_expired' | 'merchant_restock' | 'merchant_tribute' | 'opening_stock' | 'item_use' | 'stock_conversion'
-  | 'forge_craft' | 'forge_merge';
+  | 'forge_craft' | 'forge_merge' | 'stall_stock' | 'stall_sale' | 'mine_collect';
 
 let savepointCounter = 0;
 
@@ -215,6 +215,7 @@ export function verifyItemLedger(db: DatabaseSync): { ok: boolean; mismatches: s
   const add = (account:string,item:string,quantity:number) => { if(quantity>0) current.set(`${account}\0${item}`,quantity); };
   for (const r of db.prepare('SELECT account_id,item_id,quantity FROM player_items WHERE quantity>0').all() as Array<{account_id:string;item_id:string;quantity:number}>) add(r.account_id,r.item_id,r.quantity);
   for (const r of db.prepare('SELECT id,contents FROM loot_piles WHERE claimed=0 AND expired=0').all() as Array<{id:string;contents:string}>) for (const s of lootStacksFromJson(r.contents)) add(r.id,s.itemId,s.quantity);
+  for (const r of db.prepare('SELECT id,item_id,quantity FROM plot_listings').all() as Array<{id:string;item_id:string;quantity:number}>) add(`lot_${r.id}`,r.item_id,r.quantity);
   const merchants = db.prepare('SELECT id,inventory FROM merchant_states').all() as Array<{id:string;inventory:string}>;
   const mismatches: string[] = [];
   for (const merchant of merchants) {

@@ -403,6 +403,66 @@ export function migrateDatabase(database: DatabaseSync): void {
       updated_at INTEGER NOT NULL
     );
 
+    -- Land: a row per held plot, its buildings, a stall's lots and who trained at its dojo when.
+    CREATE TABLE IF NOT EXISTS plots (
+      id TEXT PRIMARY KEY,
+      owner TEXT NOT NULL,
+      guild TEXT,
+      price INTEGER NOT NULL,
+      unpaid_days INTEGER NOT NULL DEFAULT 0,
+      dojo_fee INTEGER NOT NULL DEFAULT 10,
+      bought_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_plots_owner ON plots(owner);
+    CREATE INDEX IF NOT EXISTS idx_plots_guild ON plots(guild);
+
+    CREATE TABLE IF NOT EXISTS plot_structures (
+      id TEXT PRIMARY KEY,
+      plot_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      i INTEGER NOT NULL,
+      j INTEGER NOT NULL,
+      turned INTEGER NOT NULL DEFAULT 0,
+      condition INTEGER NOT NULL,
+      stock INTEGER NOT NULL DEFAULT 0,
+      seq INTEGER NOT NULL,
+      built_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_plot_structures_plot ON plot_structures(plot_id);
+
+    CREATE TABLE IF NOT EXISTS plot_listings (
+      id TEXT PRIMARY KEY,
+      plot_id TEXT NOT NULL,
+      structure_id TEXT NOT NULL,
+      item_id TEXT NOT NULL,
+      quantity INTEGER NOT NULL,
+      price INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_plot_listings_plot ON plot_listings(plot_id);
+
+    CREATE TABLE IF NOT EXISTS plot_training (
+      plot_id TEXT NOT NULL,
+      account_id TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      PRIMARY KEY (plot_id, account_id)
+    );
+
+    -- Guilds lite: the registry and who belongs where. The pooled purse is the ledger account guild_<id>.
+    CREATE TABLE IF NOT EXISTS guilds (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      founder TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS guild_members (
+      account_id TEXT PRIMARY KEY,
+      guild_id TEXT NOT NULL,
+      joined_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_guild_members_guild ON guild_members(guild_id);
+
     -- The world boss's one shared health bar, and how many times it has fallen this season.
     CREATE TABLE IF NOT EXISTS world_boss (
       id INTEGER PRIMARY KEY CHECK (id = 1),

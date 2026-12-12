@@ -14,6 +14,7 @@ import { RuleDecider } from './agents/ruleDecider.js';
 import { sweepExpiredPiles } from './lootService.js';
 import { getMerchant } from './merchantService.js';
 import { tickAllShopsDay } from './shopService.js';
+import { tickLandDay } from './landService.js';
 import { tickCaravans } from './caravanService.js';
 import { tickRivalClanTrade } from './rivalClanService.js';
 import { tickWorldDirector } from './worldDirectorService.js';
@@ -92,7 +93,8 @@ export function startEconomyLoop(options: EconomyLoopOptions = {}): EconomyLoop 
   const newDay = async (at: number): Promise<void> => {
     const { closed } = tickMerchantAgentsDay(at, db);
     const shops = tickAllShopsDay(at, db);
-    log(`day passed: closed ${closed.length}, forfeited ${shops.forfeited.length}, new merchants ${shops.bailoutReopened.length}`);
+    const land = tickLandDay(at, db);
+    log(`day passed: closed ${closed.length}, forfeited ${shops.forfeited.length}, new merchants ${shops.bailoutReopened.length}, plots billed ${land.length}, plots gone back ${land.filter((l) => l.forfeit).length}`);
   };
 
   const runStep = async (): Promise<void> => {

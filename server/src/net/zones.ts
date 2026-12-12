@@ -1,4 +1,4 @@
-import { CHROMARA_SPAWN, HOLLOW, SINDR_SPAWN } from '@elements/shared';
+import { CHROMARA_SPAWN, HOLLOW, LAND_FIELDS, SINDR_SPAWN } from '@elements/shared';
 import { nationalRegion } from './coordinates.js';
 
 export type EnemyKind = 'hound' | 'brawler' | 'armed' | 'robber' | 'deserter' | 'bender' | 'boss' | 'rival';
@@ -34,6 +34,11 @@ export const ZONES: Record<string, ZoneLayout> = {
   // The Hollow outside Chromara's south gate: the world boss and the rival guild are put in by the room (zone-boss.ts).
   hollow: {
     respawn: { x: HOLLOW.entry.x, z: HOLLOW.entry.z },
+    enemies: [],
+  },
+  // The Ashfield outside Sindr's East Gate: IGNIS's plots. Quiet ground; the night thieves only take from mines.
+  ashfield: {
+    respawn: { x: LAND_FIELDS.IGNIS!.entry.x, z: LAND_FIELDS.IGNIS!.entry.z },
     enemies: [],
   },
   arena: {

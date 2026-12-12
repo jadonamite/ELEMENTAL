@@ -44,10 +44,13 @@ export class ZoneForge {
     private readonly rng: () => number = Math.random,
   ) {}
 
+  /** A forge the room knows of besides the towns' own: a plot's forge in a field. */
+  extraPlace: ((p: ServerPlayer) => ForgePlace | null) | null = null;
+
   /** The forge the player stands at, or null. */
   private placeOf(p: ServerPlayer): ForgePlace | null {
     const town = townPosition(this.world.zone, p);
-    return forgeAt(town.zone, town.x, town.z, town.y);
+    return forgeAt(town.zone, town.x, town.z, town.y) ?? this.extraPlace?.(p) ?? null;
   }
 
   private reply(id: string, ok: boolean, data: Record<string, unknown> = {}): EconEvent {

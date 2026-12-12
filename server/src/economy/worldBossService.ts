@@ -1,10 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { bossMaxHealth, rewardPurse, splitPurse, TREASURY_ACCOUNT_ID, type BossPayout } from '@elements/shared';
+import { bossMaxHealth, FINAL_BLOW_SHARE, guildPurseAccount, rewardPurse, splitPurse, TREASURY_ACCOUNT_ID, type BossPayout } from '@elements/shared';
 import { getDatabase } from '../db.js';
 import { getAccountBalance, recordTransaction } from './ledgerService.js';
 import { withSavepoint } from './satchelService.js';
 import { isChainAccount } from '../zama/store.js';
 import { zama } from '../zama/index.js';
+import { guildOf } from './guildService.js';
 
 /**
  * The world boss's one health bar and its tally, kept in the database so every copy of the Hollow, every room
@@ -38,7 +39,7 @@ export function bossTally(generation: number, db: DatabaseSync = getDatabase()):
   return new Map(rows.map((r) => [r.account_id, r.damage]));
 }
 
-export interface BossFall { generation: number; finalBlow: string; purse: number; payouts: BossPayout[]; next: BossBar }
+export interface BossFall { generation: number; finalBlow: string; guild: string | null; purse: number; payouts: BossPayout[]; next: BossBar }
 
 export interface BossBlow { bar: BossBar; dealt: number; fall: BossFall | null }
 
@@ -69,7 +70,16 @@ export function strikeBoss(params: { accountId: string; damage: number; now?: nu
 function fell(generation: number, finalBlow: string, now: number, db: DatabaseSync): BossFall {
   const purse = rewardPurse(getAccountBalance(TREASURY_ACCOUNT_ID, db));
   const payouts = splitPurse(purse, bossTally(generation, db), finalBlow);
+  // A guild races for the final blow together: its member's bonus goes into the guild's purse.
+  const guild = guildOf(finalBlow, db);
+  const bonus = Math.floor(purse * FINAL_BLOW_SHARE);
+  if (guild && bonus > 0 && payouts.some((p) => p.finalBlow)) {
+    recordTransaction({ from: TREASURY_ACCOUNT_ID, to: guildPurseAccount(guild.id), amount: bonus, reason: 'boss_reward', refId: `boss:${generation}:guild`,
+      metadata: { generation, finalBlow: true, member: finalBlow } }, db);
+  }
   for (const p of payouts) {
+    if (guild && p.finalBlow) p.amount -= bonus;
+    if (p.amount <= 0) continue;
     const ref = `boss:${generation}:${p.account}`;
     if (isChainAccount(p.account, db)) {
       // Coin for a player on chain is paid from the treasury there; the ledger never holds it.
@@ -83,5 +93,5 @@ function fell(generation: number, finalBlow: string, now: number, db: DatabaseSy
   const max = bossMaxHealth(generation + 1);
   db.prepare('UPDATE world_boss SET generation = ?, hp = ?, max_hp = ?, fell_at = ?, final_blow = ?, updated_at = ? WHERE id = 1')
     .run(generation + 1, max, max, now, finalBlow, now);
-  return { generation, finalBlow, purse, payouts, next: { generation: generation + 1, hp: max, maxHp: max, fellAt: now, finalBlow } };
+  return { generation, finalBlow, guild: guild?.name ?? null, purse, payouts, next: { generation: generation + 1, hp: max, maxHp: max, fellAt: now, finalBlow } };
 }

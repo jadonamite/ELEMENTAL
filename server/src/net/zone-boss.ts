@@ -89,7 +89,7 @@ export class ZoneBoss {
       const mine = fall.payouts.find((x) => x.account === p.accountId);
       this.queued.push({ to: p.id, type: 'boss_fell', body: {
         generation: fall.generation, purse: fall.purse, rival, you: fall.finalBlow === p.accountId,
-        guild: RIVAL_GUILD.name, reward: mine?.amount ?? 0, damage: mine?.damage ?? 0,
+        guild: RIVAL_GUILD.name, blowGuild: fall.guild, reward: mine?.amount ?? 0, damage: mine?.damage ?? 0,
       } });
       if (mine) this.queued.push(...this.purse(p.id));
     }

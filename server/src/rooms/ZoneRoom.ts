@@ -19,6 +19,9 @@ import { OPEN_TIER, ServerPlayer, ZoneWorld, type Identity, type WorldEvent } fr
 import { ZoneEconomy, type EconEvent } from '../net/zone-economy.js';
 import { ZoneForge } from '../net/zone-forge.js';
 import { ZoneBoss } from '../net/zone-boss.js';
+import { homeFromField, setOutToField, takeFieldReturn, ZoneLand } from '../net/zone-land.js';
+import { fieldOfZone, LAND_FIELDS, nearSpot } from '@elements/shared';
+import { townPosition } from '../story/missionEncounter.js';
 import { bossAwake, readBar, returnFromHollow, takeReturn } from '../net/boss-hub.js';
 import { BOSS_ZONE, HOLLOW, HOLLOW_GATE } from '@elements/shared';
 import { relicMight } from '../economy/forgeService.js';
@@ -94,6 +97,8 @@ export class ZoneRoom extends Room {
   world!: ZoneWorld;
   economy!: ZoneEconomy;
   forge?: ZoneForge;
+  /** Land and guilds: plots in a field zone, guilds everywhere. */
+  land?: ZoneLand;
   /** The Hollow only: the world boss, the rival guild and the phase's hazards in this copy of the arena. */
   boss?: ZoneBoss;
   outlaws?: ServerRobberGang;
@@ -122,6 +127,8 @@ export class ZoneRoom extends Room {
     this.world = new ZoneWorld(zone);
     this.economy = new ZoneEconomy(this.world);
     this.forge = new ZoneForge(this.world, (id) => this.economy.purse(id), undefined, () => performance.now());
+    this.land = new ZoneLand(this.world, (id) => this.economy.purse(id));
+    this.forge.extraPlace = (p) => this.land?.forgeFor(p) ?? null;
     if (zone === BOSS_ZONE) {
       // Each copy of the arena holds a group; a full copy sends the next fighter to a new one.
       this.maxClients = HOLLOW.copySize;
@@ -340,6 +347,7 @@ export class ZoneRoom extends Room {
       client.send('region_committed', { zone: this.world.zone });
       client.send('snap', this.world.snapshot(this.now()));
       this.pay(this.economy.join(client.sessionId));
+      this.pay(this.land?.join(client.sessionId) ?? []);
     });
 
     // Stamina: dodges, heavies and jumps the player started. The room keeps its own count from these.
@@ -420,6 +428,25 @@ export class ZoneRoom extends Room {
       this.toChromara(client.sessionId);
     });
     this.onMessage('boss_open', (client: Client) => this.pay(this.boss?.view(client.sessionId) ?? []));
+
+    // The field road out of town and back, and the land in a field: plots, buildings, the mine, the dojo, the stalls.
+    this.onMessage('field_enter', (client: Client) => this.toField(client));
+    this.onMessage('field_leave', (client: Client) => this.fromField(client));
+    const land: Array<[string, (id: string, m: unknown) => EconEvent[] | undefined]> = [
+      ['land_open', (id) => this.land?.view(id)], ['land_buy', (id, m) => this.land?.buy(id, m)],
+      ['land_deposit', (id, m) => this.land?.deposit(id, m)], ['land_withdraw', (id, m) => this.land?.withdraw(id, m)],
+      ['land_build', (id, m) => this.land?.build(id, m)], ['land_demolish', (id, m) => this.land?.demolish(id, m)],
+      ['land_repair', (id, m) => this.land?.repair(id, m)], ['land_collect', (id, m) => this.land?.collect(id, m)],
+      ['land_fee', (id, m) => this.land?.fee(id, m)], ['land_train', (id, m) => this.land?.train(id, m)],
+      ['land_list', (id, m) => this.land?.list(id, m)], ['land_unlist', (id, m) => this.land?.unlist(id, m)],
+      ['land_shop', (id, m) => this.land?.shop(id, m)],
+      // Guilds, from any room.
+      ['guild_open', (id) => this.land?.guild(id)], ['guild_found', (id, m) => this.land?.found(id, m)],
+      ['guild_invite', (id, m) => this.land?.invite(id, m)], ['guild_accept', (id, m) => this.land?.accept(id, m)],
+      ['guild_leave', (id) => this.land?.quit(id)], ['guild_dismiss', (id, m) => this.land?.dismiss(id, m)],
+      ['guild_deposit', (id, m) => this.land?.give(id, m)], ['guild_withdraw', (id, m) => this.land?.draw(id, m)],
+    ];
+    for (const [type, handle] of land) this.onMessage(type, (client: Client, message: unknown) => this.pay(handle(client.sessionId, message) ?? []));
   }
 
   override async onAuth(_client: Client, options: Record<string, unknown>, context: { token?: string }): Promise<Identity> {
@@ -432,6 +459,10 @@ export class ZoneRoom extends Room {
       if (this.world.zone === 'chromara' && home !== 'chromara') throw new Error("Take the coach from Sindr's East Gate to reach Chromara");
       if (this.world.zone === BOSS_ZONE && home !== 'chromara') throw new Error("The Hollow is reached from Chromara's road gate");
       if ((this.world.zone === 'sindr' || nationalRegion(this.world.zone)) && home === 'chromara') throw new Error('Resume in chromara');
+    }
+    if (fieldOfZone(this.world.zone)) {
+      if (isGuest(who.accountId)) throw new Error('Sign in to walk out to the fields');
+      if (residenceOf(who.accountId)?.town === 'chromara') throw new Error('Resume in chromara');
     }
     if (this.world.zone === BOSS_ZONE) {
       if (isGuest(who.accountId)) throw new Error('Sign in to fight in the Hollow');
@@ -494,6 +525,13 @@ export class ZoneRoom extends Room {
       };
       if (this.world.zone === 'chromara' && !isGuest(who.accountId) && takeReturn(who.accountId)) stand(HOLLOW_GATE.inside);
       if (this.world.zone === BOSS_ZONE) stand(HOLLOW.entry);
+      // Out along the field road: at the field's gate. Back from it: inside Sindr's East Gate by the road post.
+      const field = fieldOfZone(this.world.zone);
+      if (field) stand(field.entry);
+      if (this.world.zone === 'sindr' && !isGuest(who.accountId) && takeFieldReturn(who.accountId)) {
+        const road = LAND_FIELDS.IGNIS!.road;
+        stand({ x: road.x, z: road.z + 2, facing: 0 });
+      }
       const gate = !isGuest(who.accountId) && !arriving ? missionGateCheckpoint(who.accountId) : null;
       if (gate && (region || this.world.zone === 'sindr')) {
         const checkpoint = roomPosition(this.world.zone, gate);
@@ -584,6 +622,38 @@ export class ZoneRoom extends Room {
     client.send('hollow_depart', { zone: BOSS_ZONE });
   }
 
+  /** Out of Sindr along the field road to the Ashfield. The browser then joins the field's room. */
+  private toField(client: Client): void {
+    const p = this.world.players.get(client.sessionId);
+    if (!p) return;
+    const refuse = (error: string): void => { client.send('field_refused', { error }); };
+    const town = townPosition(this.world.zone, p);
+    const field = Object.values(LAND_FIELDS).find((f) => f!.town === town.zone);
+    if (!field) return refuse('No field road leads out of here');
+    if (isGuest(p.accountId)) return refuse('Sign in to walk out to the fields');
+    if (!p.alive) return refuse('You cannot travel now');
+    if (p.inFight) return refuse('Finish your fight first');
+    if (!nearSpot(field.road, town.x, town.z)) return refuse('Walk to the field road post by the East Gate');
+    setOutToField(p.accountId, this.world.zone);
+    this.detach(client.sessionId);
+    client.send('field_depart', { zone: field.zone });
+  }
+
+  /** Back from a field: to the room the traveller came from, at the road post inside Sindr's East Gate. */
+  private fromField(client: Client): void {
+    const p = this.world.players.get(client.sessionId);
+    const field = fieldOfZone(this.world.zone);
+    if (!p || !field) return;
+    if (!nearSpot(field.exit, p.x, p.z)) { client.send('field_refused', { error: 'Walk back to the field gate' }); return; }
+    const from = homeFromField(p.accountId);
+    const road = field.road;
+    const zone = from && from !== field.town
+      ? resumeAt(p.accountId, toGlobal({ x: road.x, y: 0, z: road.z + 2 }, LEGACY_SINDR_ORIGIN)) ?? field.town
+      : field.town;
+    this.detach(client.sessionId);
+    client.send('field_depart', { zone });
+  }
+
   /** Back up the causeway: the browser rejoins Chromara and stands inside its road gate. */
   private toChromara(id: string): void {
     const client = this.clients.find((c) => c.sessionId === id);
@@ -608,6 +678,7 @@ export class ZoneRoom extends Room {
     const p = this.world.players.get(id);
     this.pay(this.economy.leave(id));
     this.pay(this.forge?.leave(id) ?? []);
+    this.land?.leave(id);
     if (p && !isGuest(p.accountId)) leaveRoom(p.accountId);
     if (p?.region) rememberNationalPosition(p.accountId, p.region.id, p);
     this.world.leave(id);

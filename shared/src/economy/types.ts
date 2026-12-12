@@ -35,7 +35,19 @@ export type LedgerReason =
   | 'gate_fine'
   | 'coach_fare'
   | 'forge_trial_fee'
-  | 'forge_repair';
+  | 'forge_repair'
+  | 'plot_purchase'
+  | 'plot_deposit'
+  | 'plot_withdrawal'
+  | 'plot_tax'
+  | 'plot_build'
+  | 'plot_repair'
+  | 'stall_sale'
+  | 'stall_tax'
+  | 'dojo_fee'
+  | 'guild_founding'
+  | 'guild_deposit'
+  | 'guild_withdrawal';
 
 export interface LedgerEntry {
   id: string;
