@@ -176,4 +176,22 @@ describe("Lane D: haggling with hidden prices (mock)", function () {
       () => market.connect(player).checkPurse(KEEPER),
     ]) await expectRejected(call(), "player runs the keeper");
   });
+  it("a price so large that price x count would wrap is no offer: FAR, and nothing moves", async function () {
+    // 2 units at 2^63 + 1 each: price * 2 wraps to 2. Before the fix this was a deal for 2 CHROMA.
+    const huge = 2n ** 63n + 1n;
+    const r = await buy(huge, 2n);
+    expect((await answerOf(r)).answer).to.equal(FAR);
+    expect(await w.coin(player)).to.equal(1000n);
+    expect(await w.held(player, SHARD)).to.equal(0n);
+    expect(await stock()).to.equal(10n);
+    // A price that wraps only at x100 is refused too, and never reads as close.
+    const r2 = await buy(2n ** 64n / 100n + 1n, 1n);
+    expect((await answerOf(r2)).answer).to.equal(FAR);
+    expect(await w.coin(player)).to.equal(1000n);
+  });
+
+  it("an offer for more units than MAX_COUNT is refused outright", async function () {
+    const max = await market.MAX_COUNT();
+    await expectRejected(buy(150n, max + 1n), "too many units");
+  });
 });

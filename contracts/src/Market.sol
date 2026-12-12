@@ -38,6 +38,9 @@ contract Market is ZamaEthereumConfig, PlayerAuth, AccessControl {
     uint8 public constant SHORT = 4;
 
     uint16 public constant ROLL_RANGE = 1024;
+    /// The most units one offer may name. With it, every price the contract accepts can be multiplied by the
+    /// count and by 100 without wrapping (FHE arithmetic wraps silently).
+    uint64 public constant MAX_COUNT = 1_000_000;
 
     struct Bands {
         /// Floor in [base * sellFrom%, base * (sellFrom + sellSpan)%).
@@ -294,14 +297,17 @@ contract Market is ZamaEthereumConfig, PlayerAuth, AccessControl {
         m = _mood(h.keeper, h.player);
         v.patient = FHE.lt(m.refused, m.patience);
         uint64 closePct = bands.closePct;
+        // A price so large that price * count or price * 100 would wrap is no offer at all: it answers FAR and moves
+        // nothing. Without this, 2 units at 2^63 + 1 each would cost 2 CHROMA in all.
+        ebool sane = FHE.le(h.price, FHE.asEuint64(type(uint64).max / (h.count * 100)));
         if (buying) {
-            v.priceOk = FHE.and(v.patient, FHE.ge(h.price, p.floor));
+            v.priceOk = FHE.and(sane, FHE.and(v.patient, FHE.ge(h.price, p.floor)));
             // price * 100 >= floor * closePct
-            v.close = FHE.ge(FHE.mul(h.price, 100), FHE.mul(p.floor, closePct));
+            v.close = FHE.and(sane, FHE.ge(FHE.mul(h.price, 100), FHE.mul(p.floor, closePct)));
         } else {
-            v.priceOk = FHE.and(v.patient, FHE.le(h.price, p.ceiling));
+            v.priceOk = FHE.and(sane, FHE.and(v.patient, FHE.le(h.price, p.ceiling)));
             // price * 100 <= ceiling * (200 - closePct): within closePct's distance above the ceiling
-            v.close = FHE.le(FHE.mul(h.price, 100), FHE.mul(p.ceiling, 200 - closePct));
+            v.close = FHE.and(sane, FHE.le(FHE.mul(h.price, 100), FHE.mul(p.ceiling, 200 - closePct)));
         }
     }
 
@@ -466,7 +472,7 @@ contract Market is ZamaEthereumConfig, PlayerAuth, AccessControl {
     }
 
     function _priced(bytes32 keeper, uint256 itemId, uint64 count) private view returns (Price storage p) {
-        if (count == 0) revert BadCount();
+        if (count == 0 || count > MAX_COUNT) revert BadCount();
         p = _prices[keeper][itemId];
         if (p.day != today()) revert NotPricedToday(keeper, itemId);
     }
