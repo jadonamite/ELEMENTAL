@@ -1,3 +1,5 @@
+import { NATION_DIG_SQUARES } from './home/nation-world.js';
+
 /**
  * Treasure maps (BUILD-LIST 7). A cache is buried at a spot rolled inside a public square of IGNIS land,
  * and a map is the right to read that spot. A map comes out of a fallen foe's chest now and then, or is
@@ -9,6 +11,8 @@
  */
 export interface DigSquare {
   id: string;
+  /** The home town's zone whose land holds it, in that town's metres; none for IGNIS land. */
+  zone?: string;
   name: string;
   /** Where a traveller hears of it. */
   near: string;
@@ -18,8 +22,8 @@ export interface DigSquare {
   size: number;
 }
 
-/** Dry, gentle land clear of roads, rivers and every settlement's precinct (tests/treasure.test.ts). */
-export const DIG_SQUARES: readonly DigSquare[] = [
+/** IGNIS's squares: dry, gentle land clear of roads, rivers and every settlement's precinct (tests/treasure.test.ts). */
+const IGNIS_DIG_SQUARES: readonly DigSquare[] = [
   { id: 'sindr_back_hills', name: "Sindr's back hills", near: 'Sindr', cornerX: 7248, cornerZ: 8624, size: 128 },
   { id: 'fort_meadow', name: 'The meadow below the Border Fort', near: 'East Border Fort', cornerX: 2336, cornerZ: 8696, size: 128 },
   { id: 'pinewatch_clearing', name: 'The Pinewatch clearing', near: 'Pinewatch', cornerX: 4440, cornerZ: 5696, size: 128 },
@@ -27,6 +31,9 @@ export const DIG_SQUARES: readonly DigSquare[] = [
   { id: 'terrace_slopes', name: 'The Terrace village slopes', near: 'Terrace village', cornerX: 9376, cornerZ: 10976, size: 128 },
   { id: 'march_fields', name: 'The March station fields', near: 'March station', cornerX: 8080, cornerZ: 14440, size: 128 },
 ];
+
+/** Every square a cache may lie in: IGNIS's first, then the lands of AQUES, TERRA and AURA (tests/nation-lands.test.ts). */
+export const DIG_SQUARES: readonly DigSquare[] = [...IGNIS_DIG_SQUARES, ...NATION_DIG_SQUARES];
 
 export const TREASURE = {
   /** How close a dig must be on each axis, metres. */
@@ -57,9 +64,10 @@ export const TREASURE = {
 
 export const digSquare = (id: string): DigSquare | undefined => DIG_SQUARES.find((s) => s.id === id);
 
-/** The square a nation-global point stands in, if any. */
-export function squareAt(x: number, z: number): DigSquare | null {
-  return DIG_SQUARES.find((s) => x >= s.cornerX && x < s.cornerX + s.size && z >= s.cornerZ && z < s.cornerZ + s.size) ?? null;
+/** The square a point stands in, if any: IGNIS nation-global metres, or a home town's metres with its `zone`. */
+export function squareAt(x: number, z: number, zone?: string | null): DigSquare | null {
+  return DIG_SQUARES.find((s) => (s.zone ?? null) === (zone ?? null)
+    && x >= s.cornerX && x < s.cornerX + s.size && z >= s.cornerZ && z < s.cornerZ + s.size) ?? null;
 }
 
 /** A point's whole-metre offset inside its square, as the server attests it to the contract. */

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomInt } from 'node:crypto';
 import {
-  AWAKENING, BURNED_ACCOUNT_ID, awakeningChance, awakeningRefusal, nextSeasonAt, seasonOf, seasonShrine, shrineById,
+  AWAKENING, BURNED_ACCOUNT_ID, awakeningChance, awakeningRefusal, nextSeasonAt, seasonOf, seasonShrine, awakeningShrineName,
   type AwakeningRefusal,
 } from '@elements/shared';
 import { withSavepoint } from './satchelService.js';
@@ -45,7 +45,7 @@ export function awakeningTerms(accountId: string, shrineId: string | null, db: D
     triedThisSeason: tried, purse: canSpend(accountId, db), vaknaCount: pop.vakna, population: pop.all,
   }) : 'not_hush';
   return {
-    season, shrine, shrineName: shrineById(shrine)?.name ?? shrine, nextSeasonAt: nextSeasonAt(now), burn: AWAKENING.burn,
+    season, shrine, shrineName: awakeningShrineName(shrine), nextSeasonAt: nextSeasonAt(now), burn: AWAKENING.burn,
     chance: awakeningChance(pop.all), refusal, vakna: !!rising?.vakna,
   };
 }

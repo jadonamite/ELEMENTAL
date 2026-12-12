@@ -2,7 +2,7 @@ import { groundHeight, waterHeight } from './ground.js';
 import { NATIONAL_ROUTES, routePointAt } from './routes.js';
 import { wildPlace } from './wild.js';
 
-export type RoadEncounterKind = 'robber' | 'deserter' | 'hounds';
+export type RoadEncounterKind = 'robber' | 'deserter' | 'hounds' | 'serpent';
 
 export interface RoadEncounter {
   id: string;
@@ -14,7 +14,7 @@ export interface RoadEncounter {
 
 export interface RoadEncounterSpawn {
   id: string;
-  kind: 'hound' | 'robber' | 'deserter';
+  kind: 'hound' | 'serpent' | 'robber' | 'deserter';
   x: number;
   y: number;
   z: number;
@@ -78,12 +78,13 @@ export function encounterSpawns(spot: RoadEncounter): RoadEncounterSpawn[] {
 /** Ambush odds scale with darkness from dusk to night. */
 export function encounterAmbushChance(kind: RoadEncounterKind, nightness: number): number {
   const darkness = Math.max(0, Math.min(1, nightness));
-  return kind === 'hounds' ? 0.4 + darkness * 0.45 : 0.3 + darkness * 0.5;
+  return kind === 'hounds' || kind === 'serpent' ? 0.4 + darkness * 0.45 : 0.3 + darkness * 0.5;
 }
 
 /** The notice shown when an encounter is triggered. */
 export function encounterNotice(kind: RoadEncounterKind): string {
   if (kind === 'hounds') return 'Ember hounds are stalking the road.';
+  if (kind === 'serpent') return 'Something moves under the water.';
   return kind === 'robber' ? 'Robbers block the road.' : 'Deserters break cover.';
 }
 
@@ -97,8 +98,15 @@ export interface ActiveRoadEncounter {
 export class RoadEncounterDecider {
   private readonly visited = new Map<string, number>();
 
+  /** IGNIS's road encounters by default; a home town's land passes its own spots, foes and notices. */
+  constructor(
+    private readonly spots: readonly RoadEncounter[] = NATIONAL_ENCOUNTERS,
+    private readonly spawnsOf: (spot: RoadEncounter) => RoadEncounterSpawn[] = encounterSpawns,
+    private readonly noticeOf: (spot: RoadEncounter) => string = (spot) => encounterNotice(spot.kind),
+  ) {}
+
   updateRearm(elapsed: number, heroX: number, heroZ: number): void {
-    for (const spot of NATIONAL_ENCOUNTERS) {
+    for (const spot of this.spots) {
       const last = this.visited.get(spot.id);
       if (last !== undefined && elapsed - last > 180 && Math.hypot(heroX - spot.x, heroZ - spot.z) > 250) {
         this.visited.delete(spot.id);
@@ -118,7 +126,7 @@ export class RoadEncounterDecider {
     this.updateRearm(elapsed, heroX, heroZ);
     if (inFight || ambushMode === 'off') return null;
 
-    for (const spot of NATIONAL_ENCOUNTERS) {
+    for (const spot of this.spots) {
       if (this.visited.has(spot.id)) continue;
       if (Math.hypot(heroX - spot.x, heroZ - spot.z) > 26) continue;
 
@@ -128,8 +136,8 @@ export class RoadEncounterDecider {
 
       return {
         spot,
-        spawns: encounterSpawns(spot),
-        notice: encounterNotice(spot.kind),
+        spawns: this.spawnsOf(spot),
+        notice: this.noticeOf(spot),
       };
     }
     return null;

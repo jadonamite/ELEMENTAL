@@ -260,8 +260,8 @@ export type DigResult =
  * A dig where the room has the player standing (nation-global). Only a map the digger holds counts:
  * a cache nobody showed them is not theirs to stumble on. The first find claims it.
  */
-export function dig(accountId: string, at: { x: number; z: number }, now: number = Date.now(), db: DatabaseSync = getDatabase()): DigResult {
-  const square = squareAt(at.x, at.z);
+export function dig(accountId: string, at: { x: number; z: number; zone?: string }, now: number = Date.now(), db: DatabaseSync = getDatabase()): DigResult {
+  const square = squareAt(at.x, at.z, at.zone);
   if (!square) return { found: false, square: null };
   const here = offsetIn(square, at.x, at.z);
   const rows = db.prepare(`SELECT c.*, m.id AS map_id FROM treasure_maps m JOIN caches c ON c.id = m.cache_id

@@ -82,6 +82,8 @@ export class ServerRoadEncounters {
         notices.push(candidate.notice);
 
         for (const spawn of candidate.spawns) {
+          // IGNIS's roads have no serpents; a river serpent is drawn and fought by the client alone.
+          if (spawn.kind === 'serpent') continue;
           const local = networkPosition(world.zone, spawn);
           const enemy = new ServerEnemy({
             id: spawn.id,

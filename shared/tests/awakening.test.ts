@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AWAKENING, awakeningChance, awakeningRefusal, nextSeasonAt, seasonOf, seasonShrine, vaknaRoom } from '../src/growth/awakening.js';
-import { SHRINES } from '../src/net/places.js';
+import { AWAKENING, AWAKENING_SHRINES, awakeningChance, awakeningRefusal, nextSeasonAt, seasonOf, seasonShrine, vaknaRoom } from '../src/growth/awakening.js';
 import { ALLBORN_RECORDS, allbornRecord, statueLine } from '../src/story/allborn.js';
 
-const ids = SHRINES.map((s) => s.id);
+const ids = AWAKENING_SHRINES.map((s) => s.id);
 
 test('each season the world listens at one shrine, the same for everyone, and it moves', () => {
   const picks = new Set<string>();

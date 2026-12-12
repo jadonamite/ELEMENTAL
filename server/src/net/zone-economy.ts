@@ -464,11 +464,13 @@ export class ZoneEconomy {
     const fail = (error: string): EconEvent[] => [{ to: id, type: 'dig_result', body: { ok: false, error } }];
     if (!p || isGuest(p.accountId)) return fail('Sign in to dig');
     if (!p.alive || p.inFight) return fail('Not now');
-    if (!p.region) return fail('There is nothing to dig for here');
+    const home = isHomeZone(this.world.zone);
+    if (!p.region && !home) return fail('There is nothing to dig for here');
     const now = this.clock();
     if (now - (this.dugAt.get(p.accountId) ?? 0) < TREASURE.digCooldownMs) return fail('Catch your breath first');
     this.dugAt.set(p.accountId, now);
-    const at = persistentPosition(this.world.zone, p);
+    // IGNIS digs are judged in nation-global metres; a home town's land in its own metres, by its zone.
+    const at = home ? { x: p.x, z: p.z, zone: this.world.zone } : persistentPosition(this.world.zone, p);
     const out = digForCache(p.accountId, at, now, this.db);
     if (!out.found && out.sealed && out.square && out.here) {
       // The spot is sealed on Maps.sol: the contract judges the dig and its verdict comes later.

@@ -21,14 +21,14 @@ import { ZoneEconomy, type EconEvent } from '../net/zone-economy.js';
 import { ZoneForge } from '../net/zone-forge.js';
 import { ZoneBoss } from '../net/zone-boss.js';
 import { homeFromField, setOutToField, takeFieldReturn, ZoneLand } from '../net/zone-land.js';
-import { fieldOfZone, LAND_FIELDS, nearSpot } from '@elements/shared';
+import { fieldInTown, LAND_FIELDS, nearSpot, outlyingField } from '@elements/shared';
 import { townPosition } from '../story/missionEncounter.js';
 import { bossAwake, grantHollowPass, holdsHollowPass, readBar, returnFromHollow, spendHollowPass, takeReturn } from '../net/boss-hub.js';
 import { BOSS_ZONE, HOLLOW, HOLLOW_GATE } from '@elements/shared';
 import { relicMight } from '../economy/forgeService.js';
 import { ServerGateWatch } from '../net/gate-watch.js';
 import { litShrinesOf, reachShrine, resumeOf, travelCheck } from '../net/shrines.js';
-import { AWAKENING, awakeningRefusalLine, COACH_STOPS, homeTownByZone, homeTownOf, isHomeZone, LEGACY_SINDR_ORIGIN, SHRINES, shrineById, toGlobal, type Shrine } from '@elements/shared';
+import { AWAKENING, awakeningRefusalLine, COACH_STOPS, homeTownByZone, homeTownOf, isHomeZone, LEGACY_SINDR_ORIGIN, nationShrineAt, SHRINES, shrineById, toGlobal, type Shrine } from '@elements/shared';
 import { awakeningTerms, tryAwakening } from '../economy/awakeningService.js';
 import { markCoachArrival, leftByCoach, residenceOf, settle, takeCoachArrival, unsettle } from '../economy/coachService.js';
 import { adjacentRegions, HANDOFF_SECONDS, nationalRegion, networkPosition, persistentPosition, REGION_OVERLAP, regionContains, RegionHandoffs, SPAWN_REGION, rememberNationalPosition, resumeAt } from '../net/coordinates.js';
@@ -261,6 +261,9 @@ export class ZoneRoom extends Room {
 
     // Awakening: at the shrine the world picks this season, a Hush of craft tier 4 may burn CHROMA and try once.
     const shrineHere = (p: ServerPlayer): string | null => {
+      // A home town's land keeps its own shrine, in the town's metres.
+      if (isHomeZone(this.world.zone)) return nationShrineAt(this.world.zone, p.x, p.z, AWAKENING.reach)?.id ?? null;
+      if (!p.region) return null;
       const at = persistentPosition(this.world.zone, p);
       let best: string | null = null, near = AWAKENING.reach;
       for (const s of SHRINES) {
@@ -273,7 +276,7 @@ export class ZoneRoom extends Room {
       const p = this.world.players.get(client.sessionId);
       if (!p) return;
       if (isGuest(p.accountId)) { client.send('awaken_reply', { ok: false, error: awakeningRefusalLine('guest', '') }); return; }
-      const terms = awakeningTerms(p.accountId, p.region ? shrineHere(p) : null);
+      const terms = awakeningTerms(p.accountId, shrineHere(p));
       client.send('awaken_terms', { ...terms, line: terms.refusal ? awakeningRefusalLine(terms.refusal, terms.shrineName) : null });
     });
     this.onMessage('awaken', (client: Client) => {
@@ -282,7 +285,7 @@ export class ZoneRoom extends Room {
       if (isGuest(p.accountId)) { client.send('awaken_reply', { ok: false, error: awakeningRefusalLine('guest', '') }); return; }
       if (p.inFight || !p.alive) { client.send('awaken_reply', { ok: false, error: awakeningRefusalLine('fight', '') }); return; }
       let out: ReturnType<typeof tryAwakening>;
-      try { out = tryAwakening(p.accountId, p.region ? shrineHere(p) : null); } catch (e) {
+      try { out = tryAwakening(p.accountId, shrineHere(p)); } catch (e) {
         // A wallet player is told what to pay from the wallet and asks again; nothing was rolled.
         this.pay([{ to: client.sessionId, type: 'awaken_reply', body: { ok: false, error: e instanceof Error ? e.message : 'The shrine is silent' } }]);
         return;
@@ -525,9 +528,9 @@ export class ZoneRoom extends Room {
         const native = homeTownOf(getRising(who.accountId)?.element)?.zone === town.zone;
         if (!native || home || leftByCoach(who.accountId, town.zone) || getMission(who.accountId).flags.mission_1_complete) throw new Error(`Take the post coach from Sindr's East Gate to reach ${town.name}`);
       }
-      if ((this.world.zone === 'sindr' || nationalRegion(this.world.zone) || fieldOfZone(this.world.zone)) && isHomeZone(home)) throw new Error(`Resume in ${home}`);
+      if ((this.world.zone === 'sindr' || nationalRegion(this.world.zone) || outlyingField(this.world.zone)) && isHomeZone(home)) throw new Error(`Resume in ${home}`);
     }
-    if (fieldOfZone(this.world.zone)) {
+    if (outlyingField(this.world.zone)) {
       if (isGuest(who.accountId)) throw new Error('Sign in to walk out to the fields');
       if (residenceOf(who.accountId)?.town === 'chromara') throw new Error('Resume in chromara');
     }
@@ -600,7 +603,7 @@ export class ZoneRoom extends Room {
       }
       if (this.world.zone === BOSS_ZONE) stand(HOLLOW.entry);
       // Out along the field road: at the field's gate. Back from it: inside Sindr's East Gate by the road post.
-      const field = fieldOfZone(this.world.zone);
+      const field = outlyingField(this.world.zone);
       if (field) stand(field.entry);
       if (this.world.zone === 'sindr' && !isGuest(who.accountId) && takeFieldReturn(who.accountId)) {
         const road = LAND_FIELDS.IGNIS!.road;
@@ -708,7 +711,8 @@ export class ZoneRoom extends Room {
     if (!p) return;
     const refuse = (error: string): void => { client.send('field_refused', { error }); };
     const town = townPosition(this.world.zone, p);
-    const field = Object.values(LAND_FIELDS).find((f) => f!.town === town.zone);
+    // A home town's field lies in its own land, through a gate: no field road to ride.
+    const field = Object.values(LAND_FIELDS).find((f) => f!.town === town.zone && !fieldInTown(f!));
     if (!field) return refuse('No field road leads out of here');
     if (isGuest(p.accountId)) return refuse('Sign in to walk out to the fields');
     if (!p.alive) return refuse('You cannot travel now');
@@ -722,7 +726,7 @@ export class ZoneRoom extends Room {
   /** Back from a field: to the room the traveller came from, at the road post inside Sindr's East Gate. */
   private fromField(client: Client): void {
     const p = this.world.players.get(client.sessionId);
-    const field = fieldOfZone(this.world.zone);
+    const field = outlyingField(this.world.zone);
     if (!p || !field) return;
     if (!nearSpot(field.exit, p.x, p.z)) { client.send('field_refused', { error: 'Walk back to the field gate' }); return; }
     const from = homeFromField(p.accountId);

@@ -7,8 +7,8 @@ import { groundAt } from '../src/world/ignis/ground.js';
 import { SETTLEMENTS } from '../src/world/ignis/pins.js';
 import { nationalRoadAt } from '../src/world/ignis/routes.js';
 
-test('every dig square is dry land off the roads and outside every settlement', () => {
-  for (const s of DIG_SQUARES) {
+test("every IGNIS dig square is dry land off the roads and outside every settlement", () => {
+  for (const s of DIG_SQUARES.filter((d) => !d.zone)) {
     assert.equal(s.size & (s.size - 1), 0, `${s.id} is a power of two`);
     for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
       const x = s.cornerX + (i * s.size) / 8, z = s.cornerZ + (j * s.size) / 8;

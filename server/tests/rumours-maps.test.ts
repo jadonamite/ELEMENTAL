@@ -90,11 +90,11 @@ test('a cache rumour pins a map to the board; the first to take it can dig it up
   assert.equal(mapsOf('first', db).length, 1);
   assert.equal(mapsOf('second', db).length, 0);
   const square = DIG_SQUARES.find((s) => s.id === map.square)!;
-  const spot = { x: square.cornerX + map.spot.x + 0.5, z: square.cornerZ + map.spot.z + 0.5 };
+  const spot = { x: square.cornerX + map.spot.x + 0.5, z: square.cornerZ + map.spot.z + 0.5, zone: square.zone };
   assert.equal(dig('second', spot, at, db).found, false, 'a cache nobody showed you is not yours to find');
-  const miss = dig('first', { x: spot.x + TREASURE.reach + 3, z: spot.z }, at, db);
+  const miss = dig('first', { ...spot, x: spot.x + TREASURE.reach + 3 }, at, db);
   assert.equal(miss.found, false);
-  const hit = dig('first', { x: spot.x + 1.4, z: spot.z - 1.2 }, at, db);
+  const hit = dig('first', { ...spot, x: spot.x + 1.4, z: spot.z - 1.2 }, at, db);
   assert.equal(hit.found, true);
   assert.equal(dig('first', spot, at, db).found, false);
   assert.equal(mapsOf('first', db).length, 0, 'a found map is spent');

@@ -1,4 +1,5 @@
 import { SHRINES } from '../net/places.js';
+import { NATION_SHRINES } from '../world/home/nation-world.js';
 
 /**
  * Awakening (LORE 10, GAME-DESIGN "Awakening"): a Hush of crafting tier 4 or more may try, once a season, at the
@@ -40,8 +41,16 @@ export const seasonOf = (now: number, cfg = AWAKENING): number => Math.floor(now
 /** When the season after `now` starts. */
 export const nextSeasonAt = (now: number, cfg = AWAKENING): number => (seasonOf(now, cfg) + 1) * cfg.seasonDays * DAY;
 
-/** The shrine the world picks for a season: one of the nation's lit-able shrines, the same for everyone. */
-export function seasonShrine(season: number, shrineIds: readonly string[] = SHRINES.map((s) => s.id)): string {
+/** Every shrine a Hush may awaken at: IGNIS's, then one in each of the lands of AQUES, TERRA and AURA. */
+export const AWAKENING_SHRINES: ReadonlyArray<{ id: string; name: string; zone: string | null }> = [
+  ...SHRINES.map((s) => ({ id: s.id, name: s.name, zone: null })),
+  ...NATION_SHRINES.map((s) => ({ id: s.id, name: s.name, zone: s.zone })),
+];
+
+export const awakeningShrineName = (id: string): string => AWAKENING_SHRINES.find((s) => s.id === id)?.name ?? id;
+
+/** The shrine the world picks for a season: one of the world's shrines, the same for everyone. */
+export function seasonShrine(season: number, shrineIds: readonly string[] = AWAKENING_SHRINES.map((s) => s.id)): string {
   // A fixed scramble of the season number, so the pick moves round the map rather than stepping along the list.
   let h = Math.imul(season, 2654435761) >>> 0;
   h = (h ^ (h >>> 15)) >>> 0;

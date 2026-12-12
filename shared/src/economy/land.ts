@@ -60,9 +60,30 @@ const sitesFor = (prefix: string): PlotSite[] => {
 };
 
 /**
- * The fields by nation. IGNIS has the Ashfield outside Sindr's East Gate; the other nations' fields come with
- * their home towns. Sindr's road post stands inside the East Gate on the north side of Cinder Row, clear of
- * the coach.
+ * A field laid out like the Ashfield (road up the middle from a gate, plots either side) but standing in a home
+ * town's own zone, its gate at (gateX, gateZ) and the field running away from it along +z (dir 1) or -z (dir -1).
+ * There is no road between zones: a home town's field is walked to out of a town gate.
+ */
+function fieldAt(f: { zone: string; name: string; nation: Element; prefix: string; gateX: number; gateZ: number; dir: 1 | -1 }): LandField {
+  const x = (lx: number): number => f.gateX + f.dir * lx;
+  const z = (lz: number): number => f.gateZ + f.dir * (lz + 72);
+  const xs = [x(-34), x(34)], zs = [z(-72), z(70)];
+  return {
+    zone: f.zone, name: f.name, nation: f.nation, town: f.zone,
+    road: { x: x(0), z: z(-60), reach: 4 },
+    entry: { x: x(0), z: z(-60), facing: f.dir > 0 ? 0 : Math.PI },
+    exit: { x: x(0), z: z(-66), reach: 4 },
+    surveyor: { x: x(-8), z: z(-56), reach: 4 },
+    bounds: { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) },
+    plots: sitesFor(f.prefix).map((p) => ({ id: p.id, x: x(p.x), z: z(p.z), face: (p.face * f.dir) as 1 | -1 })),
+  };
+}
+
+/**
+ * The fields by nation. IGNIS has the Ashfield outside Sindr's East Gate, a zone of its own reached by the field
+ * road; Sindr's road post stands inside the East Gate on the north side of Cinder Row, clear of the coach. The other
+ * nations' fields lie in their home town's land, out of a town gate: the Reedmere north of Varda, the Ochre Shelf
+ * south of Halda, the High Leas north of Naust.
  */
 export const LAND_FIELDS: Partial<Record<Element, LandField>> = {
   IGNIS: {
@@ -74,12 +95,25 @@ export const LAND_FIELDS: Partial<Record<Element, LandField>> = {
     bounds: { x0: -34, x1: 34, z0: -72, z1: 70 },
     plots: sitesFor('ignis'),
   },
+  AQUES: fieldAt({ zone: 'varda', name: 'The Reedmere', nation: 'AQUES', prefix: 'aques', gateX: 22, gateZ: -104, dir: -1 }),
+  TERRA: fieldAt({ zone: 'halda', name: 'The Ochre Shelf', nation: 'TERRA', prefix: 'terra', gateX: 14, gateZ: 92, dir: 1 }),
+  AURA: fieldAt({ zone: 'naust', name: 'The High Leas', nation: 'AURA', prefix: 'aura', gateX: 0, gateZ: -100, dir: -1 }),
 };
 
-export const FIELD_ZONES: readonly string[] = Object.values(LAND_FIELDS).map((f) => f!.zone);
+/** Whether a field stands in its town's own zone (a home town's), not in a zone of its own. */
+export const fieldInTown = (field: LandField): boolean => field.zone === field.town;
+
+/** The zones that are fields and nothing else (a home town's field is in the town's zone). */
+export const FIELD_ZONES: readonly string[] = Object.values(LAND_FIELDS).filter((f) => !fieldInTown(f!)).map((f) => f!.zone);
 
 export function fieldOfZone(zone: string): LandField | null {
   return Object.values(LAND_FIELDS).find((f) => f!.zone === zone) ?? null;
+}
+
+/** A field with a room of its own, reached along a field road (the Ashfield), rather than one inside a home town's land. */
+export function outlyingField(zone: string): LandField | null {
+  const f = fieldOfZone(zone);
+  return f && !fieldInTown(f) ? f : null;
 }
 
 export function fieldOfPlot(plotId: string): LandField | null {

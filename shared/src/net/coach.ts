@@ -32,7 +32,7 @@ export const COACH_STOPS: Record<CoachTown, CoachStop> = {
   // The post coaches stand outside each home town's east arch; a rider steps down inside it, facing up the street.
   ...Object.fromEntries(Object.values(HOME_TOWNS).map(t => {
     const stop = t.anchors.find(a => a.kind === 'coach_stop')!;
-    return [t.zone, { town: t.zone, name: `${t.name}'s post coach`, x: stop.x, z: stop.z, alight: { x: stop.x - 14, z: 0, facing: -Math.PI / 2 } }];
+    return [t.zone, { town: t.zone, name: `${t.name}'s post coach`, x: stop.x, z: stop.z, alight: { ...t.alight } }];
   })) as Record<HomeZone, CoachStop>,
 };
 
