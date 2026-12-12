@@ -293,7 +293,15 @@ export class ChainSession {
     const moved = await this.settle(label, async () => {
       const paid = await this.holdings.pay(this.treasury!, BigInt(amount));
       if (paid.moved === 0n) return paid;
-      await call('/api/zama/fees/confirm', { method: 'POST', body: JSON.stringify({ hash: paid.hash }) });
+      // The coin has left the wallet: try hard to have the town count it, since a lost hash is lost coin.
+      const confirm = () => call('/api/zama/fees/confirm', { method: 'POST', body: JSON.stringify({ hash: paid.hash }) });
+      for (let tries = 1; ; tries++) {
+        try { await confirm(); break; } catch (e) {
+          if (e instanceof Error && /counted already/.test(e.message)) break;
+          if (tries >= 4) throw e;
+          await new Promise((r) => setTimeout(r, 1500 * tries));
+        }
+      }
       return paid;
     });
     if (moved === 0n) throw new Error('Your purse is short');

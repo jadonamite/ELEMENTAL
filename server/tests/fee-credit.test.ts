@@ -144,3 +144,19 @@ test('a room asks a wallet player to pay a refused charge from the wallet and sa
   room.pay([{ to: 'S', type: 'land_reply', body: { ok: false, error: 'Stand on the plot' } }]);
   assert.equal(sent[1]!.body.pay, undefined, 'outside a handler nothing is asked');
 });
+
+test('a refused town charge keeps what the wallet paid in, and paying the treasury itself needs no ledger coin', () => {
+  const db = fresh();
+  onChain('w', db);
+  addFeeCredit('w', H(77), 50, db);
+  // The treasury holds nothing on this ledger, so it cannot stand in to pay a stall: the write is refused...
+  createOrGetAccount('stall', db);
+  createOrGetAccount('sink', db);
+  const held = getAccountBalance(TREASURY_ACCOUNT_ID, db);
+  if (held > 0) recordTransaction({ from: TREASURY_ACCOUNT_ID, to: 'sink', amount: held, reason: 'bounty_payout' as never }, db);
+  assert.throws(() => recordTransaction({ from: 'w', to: 'stall', amount: 10, reason: 'merchant_trade' as never }, db), /Insufficient/);
+  assert.equal(feeCredit('w', db), 50, '...and the credit is untouched');
+  // A charge paid to the treasury itself moves nothing on the ledger and goes through.
+  recordTransaction({ from: 'w', to: TREASURY_ACCOUNT_ID, amount: 10, reason: 'coach_fare' as never }, db);
+  assert.equal(feeCredit('w', db), 40);
+});

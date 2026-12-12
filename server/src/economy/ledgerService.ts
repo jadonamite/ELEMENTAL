@@ -139,13 +139,14 @@ export function recordTransaction(
   // them on the ledger; coin paid to them goes to the treasury here and from the treasury to the wallet on chain.
   const fromChain = isChainAccount(entry.from, db);
   const toChain = isChainAccount(entry.to, db);
+  let spendCredit: string | null = null;
   if (fromChain || toChain) {
     if ((fromChain && toChain) || (toChain && !chainPayout)) throw new ChainAccountError();
     const holder = fromChain ? entry.from : entry.to;
     if (fromChain) {
       const credit = chainCredit(entry.from, db);
       if (credit < entry.amount) throw new ChainShort(entry.amount - Math.max(0, credit), `That costs ${entry.amount} CHROMA`);
-      adjustChainCredit(entry.from, -entry.amount, db, entry.timestamp);
+      spendCredit = entry.from;
     }
     entry.metadata = { ...(entry.metadata ?? {}), [fromChain ? 'chainFrom' : 'chainTo']: holder };
     if (fromChain) entry.from = TREASURY_ACCOUNT_ID; else entry.to = TREASURY_ACCOUNT_ID;
@@ -157,7 +158,8 @@ export function recordTransaction(
     }
   }
 
-  if (entry.reason !== 'genesis') {
+  // A treasury-to-treasury row (a wallet paying the town) moves nothing on the ledger, so it needs no balance.
+  if (entry.reason !== 'genesis' && entry.from !== entry.to) {
     const senderBal = getAccountBalance(entry.from, db);
     if (senderBal < entry.amount) {
       throw new Error(
@@ -178,6 +180,8 @@ export function recordTransaction(
     entry.metadata ? JSON.stringify(entry.metadata) : null,
     entry.timestamp,
   );
+  // Spend the credit only once the row is written, so a refused write never eats what the wallet paid.
+  if (spendCredit) adjustChainCredit(spendCredit, -entry.amount, db, entry.timestamp);
 
   return entry;
 }
