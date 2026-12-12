@@ -5,6 +5,7 @@ import { encodeFunctionData, getAddress, type Account, type Address, type Hex } 
 import { checkRelayRequest, chromaAbi, type RelayRequest } from '@elemental/holdings';
 import { ARRIVAL_GRANT, TREASURY_ACCOUNT_ID } from '@elements/shared';
 import { getDatabase } from '../db.js';
+import { chainPouchLocked } from '../net/money.js';
 import { getAccountBalance, recordTransaction, useChainPayout } from '../economy/ledgerService.js';
 import { chainClient, sendFrom } from './chain.js';
 import { DrawingDesk } from './drawing.js';
@@ -130,6 +131,7 @@ export class ZamaService {
     const bound = this.wallets.of(accountId);
     if (!bound) throw new Error('Link your wallet first');
     if (getAddress(request.player) !== bound.address) throw new Error('That request is not signed for your wallet');
+    if (chainPouchLocked(accountId, Date.now(), this.db) && handsCoinAway(request, this.settings.deployment, this.settings.treasury.address)) throw new Error('Your starting purse stays with you for your first hour');
     const call = await checkRelayRequest(this.settings.deployment, request, { client: chainClient(this.settings) as any });
     return this.queue.enqueue({ accountId, sender: this.settings.relayers[bound.relayer]!, kind: request.action, call, deadline: BigInt(request.auth.deadline) });
   }
@@ -139,6 +141,23 @@ export class ZamaService {
     const bound = this.wallets.of(accountId);
     if (!bound) throw new Error('No wallet linked');
     return this.queue.enqueue({ accountId, sender: this.settings.treasury, kind, pay: { to: bound.address, amount }, ...(onceKey ? { onceKey } : {}) });
+  }
+}
+
+/**
+ * Whether a signed request would put coin in another player's reach: a transfer anywhere but the treasury,
+ * an operator that isn't one of the game's contracts, or a bearer note issued or handed on.
+ */
+export function handsCoinAway(request: RelayRequest, d: ZamaSettings['deployment'], treasury: Address): boolean {
+  const game = new Set([d.chroma, d.items, d.notes, d.carried, d.drawing, d.loot, d.market, d.roads, d.gate, d.rumours, d.maps]
+    .filter((a): a is Address => !!a).map((a) => a.toLowerCase()));
+  const to = (request.args[0] ?? '').toLowerCase();
+  switch (request.action) {
+    case 'chroma.transfer': return to !== treasury.toLowerCase();
+    case 'chroma.setOperator': return !game.has(to);
+    case 'notes.issue':
+    case 'notes.transferNote': return true;
+    default: return false;
   }
 }
 

@@ -53,10 +53,26 @@ export function lockedPurse(accountId: string, now = Date.now(), db: DatabaseSyn
   return Math.min(grant.amount, getAccountBalance(accountId, db));
 }
 
+/**
+ * True in a wallet player's first hour after their starting purse: the arrival pouch on chain, or the
+ * ledger's grant if they had one before their wallet. Their balance is sealed, so the server can't tell
+ * the pouch from other coin: in that hour none of it goes to another player.
+ */
+export function chainPouchLocked(accountId: string, now = Date.now(), db: DatabaseSync = getDatabase()): boolean {
+  const pouch = db.prepare('SELECT at FROM zama_once WHERE key = ?').get(`arrival:${accountId}`) as { at: number } | undefined;
+  const grant = db
+    .prepare("SELECT MIN(timestamp) AS at FROM ledger_entries WHERE receiver = ? AND reason = 'player_starting_grant'")
+    .get(accountId) as { at: number | null };
+  const given = Math.min(pouch?.at ?? Infinity, grant.at ?? Infinity);
+  return Number.isFinite(given) && now - given < PURSE_LOCK_SECONDS * 1000;
+}
+
 /** Coin the account may hand to another player right now. */
 export const tradeableChroma = (accountId: string, now = Date.now(), db: DatabaseSync = getDatabase()): number =>
-  // A wallet player's coin is in the wallet, paid from there when asked, and the ledger's starting purse never held it.
-  (isChainAccount(accountId, db) ? Number.MAX_SAFE_INTEGER : Math.max(0, getAccountBalance(accountId, db) - lockedPurse(accountId, now, db)));
+  // A wallet player's coin is in the wallet, paid from there when asked; it is held back whole in their first hour.
+  (isChainAccount(accountId, db)
+    ? (chainPouchLocked(accountId, now, db) ? 0 : Number.MAX_SAFE_INTEGER)
+    : Math.max(0, getAccountBalance(accountId, db) - lockedPurse(accountId, now, db)));
 
 /**
  * Whether a merchant treats the player as from a rival land: their nation (the element of
