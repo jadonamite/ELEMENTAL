@@ -377,12 +377,12 @@ export class ZoneEconomy {
       const { square, sealed, here } = out;
       const accountId = p.accountId;
       void digOnChain(accountId, square, sealed, here, now, this.db).then((v) => {
-        this.pending.push({ to: id, type: 'dig_result', body: { ok: true, found: v.found, onChain: true, line: v.found ? `${digLine(true, square)} Its goods are sealed in your wallet.` : digLine(false, square) } });
+        this.pending.push({ to: id, type: 'dig_result', body: { ok: true, found: v.found, onChain: true, line: v.found ? `${digLine(true, square)} Its chest is in your satchel, still sealed.` : digLine(false, square) } });
         if (v.found) this.pending.push(...this.maps(id));
       }).catch((e: unknown) => {
         this.pending.push({ to: id, type: 'dig_result', body: { ok: false, onChain: true, error: e instanceof Error ? e.message : 'The ground would not answer' } });
       });
-      return [{ to: id, type: 'dig_result', body: { ok: true, pending: true, onChain: true, line: 'You dig. The map\'s seal has to judge it.' } }];
+      return [{ to: id, type: 'dig_result', body: { ok: true, pending: true, onChain: true, line: 'You dig. The earth is slow to answer.' } }];
     }
     if (!out.found) return [{ to: id, type: 'dig_result', body: { ok: true, found: false, line: digLine(false, out.square) } }];
     const table = cacheTable();

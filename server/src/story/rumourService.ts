@@ -39,7 +39,7 @@ const track = (key: string, work: () => Promise<void>): void => {
   inFlight.set(key, p);
 };
 /** The seal a board shows for a rumour Rumours.sol holds: where to check it. */
-export const CHAIN_SEAL = 'sealed by Rumours.sol';
+export const CHAIN_SEAL = 'Sealed under the board\'s wax';
 
 export type Roll = (below: number) => number;
 const secureRoll: Roll = (below) => randomInt(below);
@@ -133,7 +133,7 @@ export function tickRumours(now: number = Date.now(), db: DatabaseSync = getData
 }
 
 export interface SealedView { id: number; seal: string; sealedAt: number; price: number; read: { words: string; at: number; when: string } | null; onChain?: boolean }
-export interface OpenedView { id: number; seal: string; words: string; at: number; when: string; holding: boolean; proof: { kind: number; target: number; at: number; salt: string }; onChain?: boolean }
+export interface OpenedView { id: number; seal: string; sealedAt: number; words: string; at: number; when: string; holding: boolean; proof: { kind: number; target: number; at: number; salt: string }; onChain?: boolean }
 export interface BoardRumours { sealed: SealedView[]; opened: OpenedView[]; pinnedMaps: number }
 
 /** What a notice board shows this player: the sealed rumours (with what they paid to read) and the latest opened. */
@@ -150,7 +150,7 @@ export function boardRumours(accountId: string | null, now: number = Date.now(),
   });
   const opened = (db.prepare('SELECT * FROM rumours WHERE opened_at IS NOT NULL ORDER BY id DESC LIMIT ?').all(RUMOURS.boardOpened) as unknown as RumourRow[]).map((r): OpenedView => {
     const d = decode(r);
-    return { id: r.id, seal: r.seal, words: rumourWords(d.kind, d.nation), at: r.at, when: rumourWhen(r.at, now), holding: rumourHolds(r.at, now), proof: { kind: r.kind, target: r.target, at: r.at, salt: r.salt }, ...(r.chain ? { onChain: true } : {}) };
+    return { id: r.id, seal: r.seal, sealedAt: r.sealed_at, words: rumourWords(d.kind, d.nation), at: r.at, when: rumourWhen(r.at, now), holding: rumourHolds(r.at, now), proof: { kind: r.kind, target: r.target, at: r.at, salt: r.salt }, ...(r.chain ? { onChain: true } : {}) };
   });
   const pinnedMaps = (db.prepare('SELECT COUNT(*) AS n FROM treasure_maps m JOIN caches c ON c.id = m.cache_id WHERE m.holder IS NULL AND c.claimed_by IS NULL').get() as { n: number }).n;
   return { sealed, opened, pinnedMaps };
@@ -162,7 +162,7 @@ export function buyRumour(accountId: string, rumourId: number, now: number = Dat
   const r = db.prepare('SELECT * FROM rumours WHERE id = ?').get(rumourId) as unknown as RumourRow | undefined;
   if (!r) throw new Error('No such rumour');
   if (r.opened_at != null) throw new Error('That rumour is already posted for everyone');
-  if (r.chain) throw new Error('This rumour is sealed on chain: pay for it from your wallet');
+  if (r.chain) throw new Error('The board takes this one from your kept purse, not from your hand');
   const had = db.prepare('SELECT 1 FROM rumour_reads WHERE rumour_id = ? AND account_id = ?').get(rumourId, accountId);
   if (!had) {
     if (getAccountBalance(accountId, db) < RUMOURS.price) throw new Error(`A rumour costs ${RUMOURS.price} CHROMA, and you carry less`);

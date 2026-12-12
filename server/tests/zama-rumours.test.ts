@@ -75,7 +75,7 @@ test('with Rumours.sol the director keeps no roll of its own: the board shows a 
     assert.equal(board.sealed[0]!.seal, CHAIN_SEAL);
     assert.equal(board.sealed[0]!.onChain, true);
     assert.equal(board.sealed[0]!.read, null);
-    assert.throws(() => buyRumour('x', 1, t0 + 2, db), /wallet/);
+    assert.throws(() => buyRumour('x', 1, t0 + 2, db), /kept purse/);
     const row = db.prepare('SELECT kind, target, at FROM rumours WHERE id = 1').get() as { kind: number };
     assert.equal(row.kind, -1, 'the server holds nothing to leak');
     // It opens at the latest its event can fall, and the director applies what the contract says.

@@ -283,7 +283,7 @@ export class ChainSession {
   /** Decrypts a rumour this wallet has paid for (its time in milliseconds). */
   async readRumour(id: number): Promise<{ kind: number; target: number; at: number }> {
     const s = await call<{ contract: Address; canRead: boolean; kind: Hex; target: Hex; at: Hex }>(`/api/zama/rumours/${id}/sealed`);
-    if (!s.canRead) throw new Error('This wallet has not paid for that rumour');
+    if (!s.canRead) throw new Error('The board has no record of your coin for that one');
     const [kind, target, at] = await Promise.all([s.kind, s.target, s.at].map((h) => this.holdings.readSealed(h, s.contract)));
     return { kind: Number(kind), target: Number(target), at: Number(at) * 1000 };
   }

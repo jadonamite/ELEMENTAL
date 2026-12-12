@@ -174,7 +174,7 @@ export class TreasureMaps {
   /** Pays for a rumour on chain from the wallet and reads it in the browser. */
   private async buyOnChain(id: number): Promise<SealedRumour> {
     const chain = await this.o.chain?.();
-    if (!chain) throw new Error('Link your wallet to pay for a rumour on chain');
+    if (!chain) throw new Error('Your purse is still waking. Try the board again in a moment');
     const roll = await chain.buyRumour(id);
     this.chainReads.set(id, roll);
     return { id, seal: '', sealedAt: 0, price: 0, read: chainRumourRead(roll, Date.now()) };
@@ -321,8 +321,8 @@ export class TreasureMaps {
     const how = document.createElement('span');
     how.className = 'treasure-map-how';
     how.textContent = m.spot ? 'Stand on the mark and press E to dig.'
-      : m.pending ? 'The map is still being sealed to your wallet.'
-      : 'The mark is sealed to your wallet. It opens here once your wallet reads it.';
+      : m.pending ? 'The surveyor\'s ink is still drying on this map.'
+      : 'The mark is under wax. It shows once the wax gives way.';
     cap.append(name, where, how);
     card.append(canvas, cap);
     return card;

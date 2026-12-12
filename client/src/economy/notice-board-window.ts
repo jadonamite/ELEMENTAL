@@ -21,6 +21,13 @@ export interface NoticeBoardEvents {
   isGuest(): boolean;
 }
 
+/** When a rumour was sealed, as the board's clerk writes it: "on 12 Dec at 02:14". */
+export function sealedOn(ms: number): string {
+  if (!ms) return '';
+  const d = new Date(ms);
+  return `on ${d.getDate()} ${d.toLocaleString('en-GB', { month: 'short' })} at ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 function escape(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
@@ -201,7 +208,7 @@ export class NoticeBoardWindow {
         </div>
         ${r.read
           ? `<span class="notice-board-reason">${escape(r.read.words)}</span>`
-          : `<span class="notice-board-reason">Sealed ${escape(r.seal.slice(0, 12))}. Whoever pays may read it before it happens.</span>
+          : `<span class="notice-board-reason">${r.onChain ? `Sealed under the board's wax ${escape(sealedOn(r.sealedAt))}` : `Sealed ${escape(r.seal.slice(0, 12))}`}. Whoever pays may read it before it happens.</span>
              ${guest ? '' : `<button class="notice-board-buy" type="button" data-rumour="${r.id}">Read it for ${r.price} CHROMA</button>`}`}
       </li>`).join('');
     const opened = board.opened.map((r) => `
@@ -211,7 +218,9 @@ export class NoticeBoardWindow {
           <span class="notice-board-reward">${escape(r.when)}</span>
         </div>
         <span class="notice-board-reason">${escape(r.words)}</span>
-        <span class="notice-board-proof" title="sha256 of id:kind:target:time:salt">Sealed ${escape(r.seal.slice(0, 12))}, opened with salt ${escape(r.proof.salt.slice(0, 12))}</span>
+        ${r.onChain
+          ? `<span class="notice-board-proof" title="Sealed and opened with a proof">Sealed under wax ${escape(sealedOn(r.sealedAt ?? 0))}, opened with its proof</span>`
+          : `<span class="notice-board-proof" title="sha256 of id:kind:target:time:salt">Sealed ${escape(r.seal.slice(0, 12))}, opened with salt ${escape(r.proof.salt.slice(0, 12))}</span>`}
       </li>`).join('');
     const map = board.pinnedMaps > 0
       ? `<p class="notice-board-marked">A treasure map is pinned here.${guest ? ' Sign in to take it.' : ''}</p>
