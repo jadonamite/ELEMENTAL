@@ -37,6 +37,14 @@ const VIEWS = [
   { town: 'hollow', name: 'hollow-floor-terra', view: '-20,14,2.3', extra: { bossElement: 'TERRA' } },
   { town: 'hollow', name: 'hollow-floor-aura', view: '22,10,-2.0', extra: { bossElement: 'AURA' } },
   { town: 'hollow', name: 'hollow-rim-to-city', view: '0,-20,3.1416', extra: { bossElement: 'IGNIS' } },
+  { town: 'sindr', name: 'sindr-field-road-post', view: '204,-4,1.5708' },
+  { town: 'ashfield', name: 'ashfield-plots-free', view: '0,-30,0' },
+  { town: 'ashfield', name: 'ashfield-gate', view: '0,-62,0' },
+  { town: 'ashfield', name: 'ashfield-surveyor', view: '0,-52,-1.5708' },
+  { town: 'ashfield', name: 'ashfield-road-north', extra: { plots: 'sample' }, view: '0,-30,0' },
+  { town: 'ashfield', name: 'ashfield-plots-west', extra: { plots: 'sample' }, view: '0,-2,-1.5708' },
+  { town: 'ashfield', name: 'ashfield-plots-east', extra: { plots: 'sample' }, view: '0,18,1.5708' },
+  { town: 'ashfield', name: 'ashfield-shrine-to-sindr', extra: { plots: 'sample' }, view: '0,60,3.1416' },
 ];
 const HOURS = [{ tag: 'day', night: 0 }, { tag: 'dusk', night: 0.5 }];
 

@@ -530,7 +530,7 @@ export class ZoneRoom extends Room {
       if (field) stand(field.entry);
       if (this.world.zone === 'sindr' && !isGuest(who.accountId) && takeFieldReturn(who.accountId)) {
         const road = LAND_FIELDS.IGNIS!.road;
-        stand({ x: road.x, z: road.z + 2, facing: 0 });
+        stand({ x: road.x, z: road.z + 2, facing: -Math.PI / 2 });
       }
       const gate = !isGuest(who.accountId) && !arriving ? missionGateCheckpoint(who.accountId) : null;
       if (gate && (region || this.world.zone === 'sindr')) {

@@ -36,6 +36,8 @@ export interface BossFell {
   guild: string;
   reward: number;
   damage: number;
+  /** The guild of whoever took the last blow, which takes the last-blow share into its purse; null when none. */
+  blowGuild?: string | null;
 }
 
 export const ELEMENT_NAME: Record<Element, string> = { IGNIS: 'Ignis', AQUES: 'Aques', TERRA: 'Terra', AURA: 'Aura' };
@@ -62,7 +64,10 @@ export function rivalLine(rivals: BossView['rivals']): string {
 
 /** What the fall means for this fighter, in one notice. */
 export function fellLine(f: BossFell): string {
-  const who = f.you ? 'Your blow brought it down' : f.rival ? `${f.guild} took the last blow` : 'Another fighter took the last blow';
+  const guild = !f.rival && f.blowGuild ? f.blowGuild : null;
+  const who = f.you
+    ? (guild ? `Your blow brought it down, and the last-blow share goes to ${guild}'s purse` : 'Your blow brought it down')
+    : f.rival ? `${f.guild} took the last blow` : guild ? `A fighter of ${guild} took the last blow` : 'Another fighter took the last blow';
   const paid = f.reward > 0 ? ` The Lord's treasury paid you ${f.reward.toLocaleString()} CHROMA for ${Math.round(f.damage).toLocaleString()} damage.` : '';
   return `${BOSS_TITLE} has fallen. ${who}.${paid} It will return stronger.`;
 }

@@ -204,4 +204,7 @@ test('the boss bar speaks plainly of the hazard, the rival guild and the fall', 
   assert.match(mine, /Your blow brought it down/);
   assert.match(mine, /1,700 CHROMA/);
   assert.match(fellLine({ generation: 0, purse: 6000, rival: true, you: false, guild: RIVAL_GUILD.name, reward: 0, damage: 0 }), /Ashen Hand took the last blow/);
+  // A guild's member took it: the share goes to the guild's purse.
+  assert.match(fellLine({ generation: 1, purse: 6000, rival: false, you: true, guild: RIVAL_GUILD.name, blowGuild: 'Ember Oath', reward: 900, damage: 4000 }), /share goes to Ember Oath's purse/);
+  assert.match(fellLine({ generation: 1, purse: 6000, rival: false, you: false, guild: RIVAL_GUILD.name, blowGuild: 'Ember Oath', reward: 0, damage: 0 }), /A fighter of Ember Oath took the last blow/);
 });

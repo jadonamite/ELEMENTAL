@@ -362,7 +362,7 @@ export function createForgeMaterial(): MeshBasicMaterial {
 /** A fixed set of point lights handed to the emitters nearest the hero each frame. */
 export class LightPool {
   private readonly lights: PointLight[] = [];
-  private readonly order: Emitter[];
+  private order: Emitter[];
   constructor(scene: Scene, private readonly emitters: Emitter[], count: number) {
     this.order = [...emitters];
     for (let i = 0; i < count; i++) {
@@ -370,6 +370,11 @@ export class LightPool {
       scene.add(light);
       this.lights.push(light);
     }
+  }
+
+  /** Lights raised during play (a building put up on a plot) join the pool beside the town's own. */
+  setExtra(extra: readonly Emitter[]): void {
+    this.order = [...this.emitters, ...extra];
   }
 
   update(focus: Vector3, time: number, camera: Camera): void {

@@ -268,7 +268,7 @@ test("Ashfield: a plot's forge serves the Hush who work it", () => {
   const forge = new ZoneForge(world, () => [], db, () => 0, () => 0.5);
   assert.equal(ofType(forge.view('H'), 'forge')[0]!.place, null, 'no forge without the room telling it');
   forge.extraPlace = (q) => land.forgeFor(q);
-  assert.equal(ofType(forge.view('H'), 'forge')[0]!.place, 'your forge');
+  assert.equal(ofType(forge.view('H'), 'forge')[0]!.place, 'Your forge');
   const at = structurePlace(site, { kind: 'forge', i: 2, j: 2, turned: false });
   assert.equal(at.x, site.x);
   fund(db, 'stranger', 10);

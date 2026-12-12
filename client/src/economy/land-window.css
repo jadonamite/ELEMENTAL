@@ -1,0 +1,68 @@
+/* The land window sits on the forge window's frame (forge-window.css); these are its own parts. */
+
+.land-window {
+  background: radial-gradient(ellipse at 50% 85%, rgba(120, 80, 40, 0.26), rgba(10, 8, 8, 0.7) 60%);
+}
+
+.land-panel { width: min(42rem, 100%); }
+
+.land-tabs { display: flex; align-items: center; gap: var(--space-1); }
+.land-tab-on { color: var(--color-text-primary); border-color: var(--color-ignis-glow); }
+
+.land-plots { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+
+.land-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.land-amount, .land-name {
+  width: 6rem;
+  min-height: var(--target-min-height);
+  padding: 0 var(--space-2);
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+
+.land-name { flex: 1; width: auto; }
+
+.land-warn { color: var(--color-ignis-glow-bright); }
+
+.land-leave { align-self: flex-start; }
+
+/* The builder's grid: the plot from above, cells taken by what stands there, those the piece fits lit. */
+.land-placer { display: flex; flex-direction: column; gap: var(--space-2); }
+
+.land-grid {
+  display: grid;
+  gap: 3px;
+  width: min(18rem, 100%);
+  aspect-ratio: 1;
+  padding: 6px;
+  background: #2a211b;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+}
+
+.land-cell {
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 2px;
+  background: #4a3a2e;
+  cursor: pointer;
+  padding: 0;
+}
+
+.land-cell:disabled { cursor: not-allowed; }
+.land-cell-fits { background: #5e4632; border-color: rgba(214, 150, 80, 0.35); }
+.land-cell-chosen { background: var(--color-ignis-ember); border-color: var(--color-ignis-glow); }
+.land-cell-forge { background: #8a3a1c; }
+.land-cell-dojo { background: #9a2a26; }
+.land-cell-stall { background: #3a4a7a; }
+.land-cell-mine { background: #6a5a4a; }

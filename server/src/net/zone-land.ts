@@ -280,7 +280,7 @@ export class ZoneLand {
     const forge = plot?.structures.find((s) => s.kind === 'forge' && s.condition > 0);
     if (!plot || !forge || !works(plot, p.accountId, this.db)) return null;
     const at = structurePlace(plotSite(plot.id)!, forge);
-    return { id: `${plot.id}_forge`, name: 'your forge', town: this.world.zone, x: at.x, y: 0, z: at.z, reach: 6 };
+    return { id: `${plot.id}_forge`, name: 'Your forge', town: this.world.zone, x: at.x, y: 0, z: at.z, reach: 6 };
   }
 
   // --- Guilds, in any room ---------------------------------------------------------------------------------------

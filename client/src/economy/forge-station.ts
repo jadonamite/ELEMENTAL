@@ -12,6 +12,8 @@ export interface ForgeStationEvents {
   nameOf(sessionId: string): string;
   /** The relic in hand changed: what it adds to blows. */
   relicChanged?(relic: { item: string | null; might: number }): void;
+  /** A forge raised during play that the player may work, such as the forge on their own plot. */
+  extraPlace?(hero: { x: number; y: number; z: number }): ForgePlace | null;
 }
 
 /**
@@ -64,7 +66,7 @@ export class ForgeStation {
 
   /** Called each frame with where the hero stands. */
   update(hero: { x: number; y: number; z: number }): void {
-    this.near = forgeHere(this.town, hero);
+    this.near = forgeHere(this.town, hero) ?? this.events.extraPlace?.(hero) ?? null;
     if (this.near) this.at.set(this.near.x, this.near.y + 2.6, this.near.z + 1.5);
   }
 

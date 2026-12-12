@@ -20,6 +20,11 @@ import { createChromara } from './world/chromara.js';
 import { createHollow, HOLLOW_SPAWN } from './world/hollow.js';
 import { HollowFight } from './world/hollow-fight.js';
 import { HollowRoad } from './travel/hollow-road.js';
+import { createAshfield, ASHFIELD_SPAWN, type FieldZone } from './world/ashfield.js';
+import { FieldRoad, townArrival } from './travel/field-road.js';
+import { freePlotViews, samplePlots } from './world/plot-buildings.js';
+import { LandStation } from './economy/land-station.js';
+import { LAND_FIELDS } from '../../shared/src/economy/land.js';
 import { HOLLOW, HOLLOW_GATE, riseWindow } from '../../shared/src/economy/world-boss.js';
 import { CoachRide } from './travel/coach.js';
 import { CityMission } from './story/city-mission.js';
@@ -108,11 +113,15 @@ async function main(): Promise<void> {
   // The Hollow under Chromara's south gate, where the world boss lies: reached by its road from the capital, so
   // online only a resident of Chromara comes down (?zone=hollow); offline the URL walks it.
   const inHollow = inTown && params.get('zone') === 'hollow' && (shouldPlayOnline(params) ? residence === 'chromara' : true);
-  const inCity = inTown && !inHollow && (shouldPlayOnline(params) ? residence === 'chromara' : params.get('zone') === 'chromara');
-  /** Sindr and its national lands: the home town, not the capital or the Hollow. */
-  const inSindr = inTown && !inCity && !inHollow;
-  const townName = inHollow ? 'the Hollow' : inCity ? 'Chromara' : 'Sindr';
-  const townSpawn = inHollow ? { ...HOLLOW_SPAWN, y: 0.1 } : inCity ? CHROMARA_SPAWN : SPAWN;
+  // The Ashfield outside Sindr's East Gate, the field of plots players buy and build on: reached by the field road
+  // from Sindr (?zone=ashfield), so not by one who lives in the capital.
+  const fieldOfSindr = LAND_FIELDS.IGNIS!;
+  const inField = inTown && !inHollow && params.get('zone') === fieldOfSindr.zone && (shouldPlayOnline(params) ? residence !== 'chromara' : true);
+  const inCity = inTown && !inHollow && !inField && (shouldPlayOnline(params) ? residence === 'chromara' : params.get('zone') === 'chromara');
+  /** Sindr and its national lands: the home town, not the capital, the Hollow or the field. */
+  const inSindr = inTown && !inCity && !inHollow && !inField;
+  const townName = inHollow ? 'the Hollow' : inField ? fieldOfSindr.name : inCity ? 'Chromara' : 'Sindr';
+  const townSpawn = inHollow ? { ...HOLLOW_SPAWN, y: 0.1 } : inField ? { ...ASHFIELD_SPAWN, y: 0.1 } : inCity ? CHROMARA_SPAWN : SPAWN;
   const canvas = document.querySelector<HTMLCanvasElement>('#game');
   if (!canvas) throw new Error('Game canvas is missing.');
   canvas.tabIndex = 0;
@@ -170,7 +179,8 @@ async function main(): Promise<void> {
 
   loader.setProgress(0.10, inTown ? `Raising ${townName}'s streets` : 'Shaping the arena');
   const zoneStart = performance.now();
-  const zone = inTown ? await (inHollow ? createHollow(canvas) : inCity ? createChromara(canvas) : createZone(canvas)) : null;
+  const zone = inTown ? await (inHollow ? createHollow(canvas) : inField ? createAshfield(canvas) : inCity ? createChromara(canvas) : createZone(canvas)) : null;
+  const fieldZone = inField ? zone as FieldZone : null;
   if (zone) (window as unknown as { zoneLoadMs?: number }).zoneLoadMs = performance.now() - zoneStart;
   const physics = zone ? zone.physics : await initPhysics(initialChoice);
   if (disposed) { physics.dispose(); return; }
@@ -192,6 +202,13 @@ async function main(): Promise<void> {
     controller.place(alight.x, 0.1, alight.z);
     controller.facing = alight.facing;
     shoulderCamera.yaw = alight.facing + Math.PI;
+  }
+  // Back in from the field road: by the road post inside the East Gate, facing into town.
+  if (zone && inSindr && params.get('arrive') === 'field') {
+    const back = townArrival(fieldOfSindr);
+    controller.place(back.x, 0.1, back.z);
+    controller.facing = back.facing;
+    shoulderCamera.yaw = back.facing + Math.PI;
   }
   // Back up the road from the Hollow: stand inside Chromara's road gate, facing into the city.
   if (zone && inCity && params.get('arrive') === 'hollow') {
@@ -524,7 +541,7 @@ async function main(): Promise<void> {
   cleanup.push(() => nationalEncounters?.dispose());
   // Each town's street life: Sindr's named townsfolk and crowd, or the capital's keepers, Sentries and crowd.
   // Sindr's master and its story stay in Sindr (see `inSindr` below).
-  if (zone && !inHollow) {
+  if (zone && !inHollow && !inField) {
     loader.setProgress(0.70, 'Waking the crowd');
     lifeSystem = new SindrLifeSystem({
       town: inCity ? 'chromara' : 'sindr',
@@ -572,7 +589,7 @@ async function main(): Promise<void> {
   // The town's master keeps a post in the shrine court once the intro is done: where a fighter climbs the tiers.
   let masterPost: MasterPost | null = null;
   // The Lord's coach between Sindr's East Gate and Chromara's coach yard.
-  const coachRide = zone && !inHollow ? new CoachRide({
+  const coachRide = zone && !inHollow && !inField ? new CoachRide({
     town: inCity ? 'chromara' : 'sindr',
     position: () => controller.position,
     notice: (msg) => notice(msg),
@@ -592,6 +609,16 @@ async function main(): Promise<void> {
     // ?bossRisen holds the road open, for a look at the open gate (scripts/shots.mjs).
     now: params.has('bossRisen') ? () => riseWindow(Date.now()).opensAt + (riseWindow(Date.now()).risen ? 0 : 60_000) : undefined,
   }) : null;
+  // The field road between Sindr's East Gate and the Ashfield.
+  const fieldRoad = zone && (inSindr || inField) ? new FieldRoad({
+    end: inField ? 'field' : 'town',
+    field: fieldOfSindr,
+    position: () => controller.position,
+    notice: (msg) => notice(msg),
+    free: () => fight.heroAlive && fight.nearestDistance(controller.position) >= balance.stance.engageRadius,
+    go: (url) => { window.location.assign(url); },
+    href: () => window.location.href,
+  }) : null;
   const bossFight = zone && inHollow ? new HollowFight({
     scene, world: physics.world,
     stone: zone.surface?.('basalt_rock_face') ?? new MeshStandardMaterial({ color: 0x2c2422, roughness: 0.95 }),
@@ -605,7 +632,7 @@ async function main(): Promise<void> {
   cleanup.push(() => bossFight?.dispose());
   // The town chat. In Chromara a Sentry fines a banished name spoken aloud.
   const chatBox = zone ? new ChatBox({
-    zone: inHollow ? 'hollow' : inCity ? 'chromara' : 'sindr',
+    zone: inHollow ? 'hollow' : inField ? fieldOfSindr.zone : inCity ? 'chromara' : 'sindr',
     done: () => canvas.focus({ preventScroll: true }),
     edict: (result) => {
       notice(result.flagged ? 'You could not pay the Edict fine: a red flag is set against your name.' : `The Sentries fined you ${result.fined ?? 0} CHROMA under the Edict.`);
@@ -614,7 +641,19 @@ async function main(): Promise<void> {
   }) : null;
   cleanup.push(() => chatBox?.dispose());
   // The Great Forge in Sindr: the Hush craft at its anvils, Shapers merge, anyone mends or takes up a piece.
-  const forgeStation = zone && inSindr ? new ForgeStation('sindr', {
+  // Land and guilds: the surveyor and the plots in the field, the guild page anywhere in town.
+  const landStation = zone ? new LandStation(inField ? fieldOfSindr : null, {
+    notice: (msg) => notice(msg),
+    coin: () => townEconomy?.carried?.chroma ?? 0,
+    satchel: () => townEconomy?.satchelItems ?? {},
+    showPlots: (plots) => fieldZone?.plots.show(plots),
+    changed: () => void townEconomy?.refresh(),
+  }) : null;
+  cleanup.push(() => landStation?.dispose());
+  // Offline nothing is held, so every plot stands free; ?plots=sample shows a settled field to look at.
+  if (fieldZone && !playingOnline) fieldZone.plots.show(params.get('plots') === 'sample' ? samplePlots(fieldOfSindr) : freePlotViews(fieldOfSindr));
+  const forgeStation = zone && (inSindr || inField) ? new ForgeStation(inField ? fieldOfSindr.zone : 'sindr', {
+    extraPlace: (hero) => landStation?.forgeHere(hero) ?? null,
     notice: (msg) => notice(msg),
     strikeSound: (clean) => sound.playImpact(false, clean),
     coin: () => townEconomy?.carried?.chroma ?? 0,
@@ -627,6 +666,8 @@ async function main(): Promise<void> {
     () => cityMission?.contextOffer() ?? null,
     () => coachRide?.contextOffer() ?? null,
     () => hollowRoad?.contextOffer() ?? null,
+    () => fieldRoad?.contextOffer() ?? null,
+    () => landStation?.contextOffer() ?? null,
     () => storyMission?.contextOffer() ?? null,
     () => masterPost?.contextOffer(controller.position) ?? null,
     () => {
@@ -894,7 +935,7 @@ async function main(): Promise<void> {
   };
   // Loot, the market stalls and death drops, held by the server. Sindr is an IGNIS town.
   let knownFlags: number | null = null;
-  townEconomy = zone ? new TownEconomy(scene, physics.world, inHollow ? 'hollow' : inCity ? 'chromara' : 'sindr', inCity || inHollow ? 'CHROMARA' : 'IGNIS', {
+  townEconomy = zone ? new TownEconomy(scene, physics.world, inHollow ? 'hollow' : inField ? fieldOfSindr.zone : inCity ? 'chromara' : 'sindr', inCity || inHollow ? 'CHROMARA' : 'IGNIS', {
     notice,
     standingChanged: (s) => {
       fightHud.setStanding(s.redFlags, s.hasBounty);
@@ -962,6 +1003,10 @@ async function main(): Promise<void> {
       if (inHollow) {
         notice('The shrines are far from the Hollow. Climb the causeway back to Chromara first.');
         return 'Climb back up to Chromara';
+      }
+      if (inField) {
+        notice(`The shrines are beyond Sindr. Walk back through the field gate first.`);
+        return 'Walk back to Sindr';
       }
       if (inCity) {
         notice('The shrines are far from Chromara. Take the coach back to Sindr.');
@@ -1518,7 +1563,7 @@ async function main(): Promise<void> {
       clock: zone?.clock,
     }, {
       server: getServerUrl(),
-      zone: inHollow ? 'hollow' : inCity ? 'chromara' : inTown && !params.has('legacyEast')
+      zone: inHollow ? 'hollow' : inField ? fieldOfSindr.zone : inCity ? 'chromara' : inTown && !params.has('legacyEast')
         ? regionFor(toGlobal({ x: SINDR_SPAWN.x, y: 0, z: SINDR_SPAWN.z }, LEGACY_SINDR_ORIGIN)).id
         : inTown ? 'sindr' : 'arena',
       token: getStoredAuthToken(),
@@ -1534,6 +1579,8 @@ async function main(): Promise<void> {
       cityMission?.api.bind(session.channel, roomIdentity);
       coachRide?.goOnline(session.channel);
       hollowRoad?.goOnline(session.channel);
+      fieldRoad?.goOnline(session.channel);
+      landStation?.goOnline(session.channel);
       bossFight?.goOnline(session);
       chatBox?.goOnline(session.channel, () => session.you);
       forgeStation?.goOnline(session.channel);
@@ -1730,7 +1777,7 @@ async function main(): Promise<void> {
       if (zone) {
         // A death inside a story fight wakes at its checkpoint; anywhere else, at the nearest lit shrine.
         const checkpoint = storyMission?.checkpoint;
-        const spot = checkpoint ? { ...checkpoint, facing: SPAWN.facing } : inHollow ? { ...HOLLOW_SPAWN, y: 0.1 } : inCity ? CHROMARA_SPAWN : shrineState.wakeSpot(fallPosition ?? controller.position);
+        const spot = checkpoint ? { ...checkpoint, facing: SPAWN.facing } : inHollow ? { ...HOLLOW_SPAWN, y: 0.1 } : inField ? { ...ASHFIELD_SPAWN, y: 0.1 } : inCity ? CHROMARA_SPAWN : shrineState.wakeSpot(fallPosition ?? controller.position);
         controller.place(spot.x, spot.y, spot.z);
         controller.facing = spot.facing;
         shoulderCamera.yaw = spot.facing + Math.PI;
@@ -2003,6 +2050,7 @@ async function main(): Promise<void> {
     hero.model.visible = camera.position.distanceTo(shoulderCamera.target) > balance.camera.hideHeroDistance;
     lifeSystem?.update(delta);
     masterPost?.update(delta, controller.position);
+    landStation?.update(controller.position);
     forgeStation?.update(controller.position);
     hollowRoad?.update();
     if (bossFight?.update(delta, !playingOnline)) {

@@ -127,6 +127,7 @@ export function buildSindr(b: WorldBuilder): Area[] {
   raidHall(b, rand);
   plotEdge(b, rand);
   eastGate(b);
+  fieldRoadPost(b);
   keep(b, KEEP_Y);
   b.at(0, 0, 0);
   return areas;
@@ -653,6 +654,31 @@ function eastGate(b: WorldBuilder): void {
   b.prop('boulder_huge', 262, -7.5, 0.4, 3.2);
   b.prop('boulder_large', 258, 8.0, 2.1, 2.6);
   b.prop('rock_cluster_b', 256, -8.5, 1.0, 2.2);
+}
+
+/**
+ * The field road post inside the East Gate (LAND_FIELDS.IGNIS.road): a tall timber post with the Lord's lacquer
+ * board and two arm boards pointing out of the gate, where a traveller takes the road out to the Ashfield.
+ */
+function fieldRoadPost(b: WorldBuilder): void {
+  b.at(212.4, -7.5, 0);
+  b.box('basalt_rock_face', 0, 0.25, 0, 0.8, 0.5, 0.8);
+  b.box('pale_stone', 0, 0.53, 0, 0.9, 0.06, 0.9);
+  b.box('charred_timber_beams', 0, 2.2, 0, 0.22, 3.4, 0.22);
+  // Two arms pointing east, out of the gate: a long board over a short one, each with a pointed end.
+  for (const [y, len] of [[3.3, 1.9], [2.75, 1.4]] as const) {
+    b.box('raw_timber', len / 2 - 0.1, y, 0.14, len, 0.32, 0.05);
+    b.box('raw_timber', len + 0.02, y, 0.14, 0.26, 0.23, 0.05, { z: Math.PI / 4 });
+    b.box('charred_timber_beams', len / 2 - 0.05, y, 0.17, len * 0.7, 0.05, 0.01);
+  }
+  // The Lord's board under the arms, facing the street.
+  b.box('red_lacquer', 0, 1.9, 0.14, 0.62, 0.72, 0.05);
+  b.box('gold_trim', 0, 2.24, 0.17, 0.54, 0.04, 0.02);
+  b.box('pale_stone', 0, 1.82, 0.17, 0.3, 0.3, 0.01);
+  b.box('charred_timber_beams', 0, 3.95, 0, 0.5, 0.08, 0.5);
+  b.ao([-0.5, 0.01, -0.5], [0.5, 0.01, -0.5], [0, 0, 1], 0.5);
+  b.solid(0, 2, 0, 0.4, 4, 0.4);
+  b.at(0, 0, 0);
 }
 
 function keep(b: WorldBuilder, y: number): void {
