@@ -6,8 +6,9 @@ import {
 } from '@elements/shared';
 import { withSavepoint } from './satchelService.js';
 import { getDatabase, getRising } from '../db.js';
-import { getAccountBalance, recordTransaction } from './ledgerService.js';
+import { recordTransaction } from './ledgerService.js';
 import { getCraftSkill } from './forgeService.js';
+import { canSpend, requireCoin } from './feeCredit.js';
 
 /** Everything a Hush sees at the shrine before trying: whether it will take them, what it burns, the chance. */
 export interface AwakeningTerms {
@@ -41,7 +42,7 @@ export function awakeningTerms(accountId: string, shrineId: string | null, db: D
   const tried = db.prepare('SELECT 1 FROM awakenings WHERE account_id = ? AND season = ?').get(accountId, season) !== undefined;
   const refusal = rising ? awakeningRefusal({
     role: rising.role, vakna: !!rising.vakna, craftTier: getCraftSkill(accountId, db).tier, shrine: shrineId, seasonShrine: shrine,
-    triedThisSeason: tried, purse: getAccountBalance(accountId, db), vaknaCount: pop.vakna, population: pop.all,
+    triedThisSeason: tried, purse: canSpend(accountId, db), vaknaCount: pop.vakna, population: pop.all,
   }) : 'not_hush';
   return {
     season, shrine, shrineName: shrineById(shrine)?.name ?? shrine, nextSeasonAt: nextSeasonAt(now), burn: AWAKENING.burn,
@@ -61,6 +62,8 @@ export function tryAwakening(
   const terms = awakeningTerms(accountId, shrineId, db, now);
   if (terms.refusal) return { outcome: 'refused', reason: terms.refusal, terms };
   const rising = getRising(accountId, db)!;
+  // A wallet player short of what they've paid in is asked to pay the burn first, before anything is rolled.
+  requireCoin(accountId, AWAKENING.burn, `The shrine asks ${AWAKENING.burn} CHROMA`, db);
   const awakened = roll() < terms.chance;
   // The burn, the spent try and the awakening stand or fall together.
   withSavepoint(db, () => {

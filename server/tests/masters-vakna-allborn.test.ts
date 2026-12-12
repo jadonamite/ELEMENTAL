@@ -9,6 +9,7 @@ import { getAccountBalance, grantPlayerStartingPurse, recordTransaction } from '
 import { climbTerms, enrol, recordWin, STUDENT_LAPSE_MS, studentsOf, trialWon } from '../src/economy/climbService.js';
 import { getMasterStudentCount } from '../src/economy/masterService.js';
 import { awakeningTerms, tryAwakening } from '../src/economy/awakeningService.js';
+import { addFeeCredit, FeeShort } from '../src/economy/feeCredit.js';
 import { allbornFound, readAllborn } from '../src/story/allbornService.js';
 import { TREASURY_ACCOUNT_ID } from '@elements/shared';
 
@@ -119,4 +120,22 @@ test("The Allborn's records are kept as read, and the sealed statue answers once
   assert.match(end.text, /The seal stays shut\.$/);
   // Every record makes a different claim.
   assert.equal(new Set(ALLBORN_RECORDS.map((r) => r.claims)).size, ALLBORN_RECORDS.length);
+});
+
+test('A Hush whose coin is in the wallet pays the burn from it, and nothing is rolled until it is paid', () => {
+  const db = fresh();
+  const now = 1_000 * 24 * 60 * 60 * 1000;
+  const shrine = seasonShrine(seasonOf(now));
+  for (let i = 0; i < 399; i++) db.prepare('INSERT INTO risings (account_id, role, element, created_at) VALUES (?, ?, ?, 0)').run(`n${i}`, 'Shaper', 'IGNIS');
+  createOrGetRising('w', () => 0, db);
+  db.prepare("UPDATE risings SET role = 'Hush', element = 'AQUES' WHERE account_id = 'w'").run();
+  db.prepare("INSERT INTO zama_wallets (account_id, address, relayer, bound_at) VALUES ('w', '0x00000000000000000000000000000000000000a1', 0, 0)").run();
+  db.prepare("INSERT INTO craft_skill (account_id, tier, xp, updated_at) VALUES ('w', 4, 0, 0)").run();
+  assert.equal(awakeningTerms('w', shrine, db, now).refusal, null, 'an empty ledger purse is no refusal for a wallet player');
+  let rolled = 0;
+  assert.throws(() => tryAwakening('w', shrine, db, now, () => { rolled++; return 0.9; }), (e: unknown) => e instanceof FeeShort && e.owed === AWAKENING.burn);
+  assert.equal(rolled, 0);
+  addFeeCredit('w', '0x' + '2'.repeat(64), AWAKENING.burn, db);
+  assert.deepEqual(tryAwakening('w', shrine, db, now, () => 0.9), { outcome: 'hush', burned: AWAKENING.burn });
+  assert.equal(getAccountBalance(BURNED_ACCOUNT_ID, db), AWAKENING.burn);
 });

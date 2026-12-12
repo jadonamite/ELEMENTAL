@@ -281,7 +281,12 @@ export class ZoneRoom extends Room {
       if (!p) return;
       if (isGuest(p.accountId)) { client.send('awaken_reply', { ok: false, error: awakeningRefusalLine('guest', '') }); return; }
       if (p.inFight || !p.alive) { client.send('awaken_reply', { ok: false, error: awakeningRefusalLine('fight', '') }); return; }
-      const out = tryAwakening(p.accountId, p.region ? shrineHere(p) : null);
+      let out: ReturnType<typeof tryAwakening>;
+      try { out = tryAwakening(p.accountId, p.region ? shrineHere(p) : null); } catch (e) {
+        // A wallet player is told what to pay from the wallet and asks again; nothing was rolled.
+        this.pay([{ to: client.sessionId, type: 'awaken_reply', body: { ok: false, error: e instanceof Error ? e.message : 'The shrine is silent' } }]);
+        return;
+      }
       if (out.outcome === 'refused') client.send('awaken_reply', { ok: false, error: awakeningRefusalLine(out.reason, out.terms.shrineName) });
       else client.send('awaken_reply', { ok: true, awakened: out.outcome === 'awakened', element: out.outcome === 'awakened' ? out.element : null, burned: out.burned });
     });
