@@ -1,5 +1,5 @@
 import { seeded, type WorldBuilder } from './builder.js';
-import { CHROMARA_BOUNDS, chromaraAnchor } from '../../../shared/src/world/chromara/chromara.js';
+import { CHROMARA_ANCHORS, CHROMARA_BOUNDS, chromaraAnchor } from '../../../shared/src/world/chromara/chromara.js';
 import { COACH_STOPS } from '../../../shared/src/net/coach.js';
 import { coachCarriage } from './coach-carriage.js';
 import { roof } from './roofs.js';
@@ -540,6 +540,18 @@ function streets(b: WorldBuilder, rand: () => number): void {
   for (const z of [64, 78, 92]) { treePit(b, -9.5, z, 'ginkgo', rand); treePit(b, 9.5, z + 7, 'maple', rand); }
 }
 
+/**
+ * The Lord's Sentries at their posts (the manifest's sentry posts), facing as the manifest has them. A post that
+ * would stand inside a solid (the arch's pylon) is moved a step to its open side.
+ */
+function sentries(b: WorldBuilder): void {
+  b.at(0, 0, 0);
+  for (const a of CHROMARA_ANCHORS.filter(k => k.kind === 'sentry_post')) {
+    const x = a.id === 'sentry_arch' ? a.x + 2.8 : a.x;
+    b.post('sentry', x, a.z, a.yaw ?? 0, a.y ?? 0, 'always');
+  }
+}
+
 /** Builds the whole city into `b`. */
 export function buildChromara(b: WorldBuilder): void {
   const rand = seeded(17);
@@ -559,5 +571,6 @@ export function buildChromara(b: WorldBuilder): void {
   allborn(b);
   bossGate(b, rand);
   streets(b, rand);
+  sentries(b);
   b.at(0, 0, 0);
 }

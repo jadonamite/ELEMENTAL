@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.mjs",
-    "assets:pack": "node scripts/pack-assets.mjs"
+    "assets:pack": "node scripts/pack-assets.mjs",
+    "shots": "node scripts/shots.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

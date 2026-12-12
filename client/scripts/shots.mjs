@@ -1,0 +1,74 @@
+// Screenshots of every built area, for checking each one against Sindr before it counts as done.
+//
+//   npm run shots                 (from the repo root or client/)
+//
+// Starts the client's dev server if nothing answers on 5173, opens each view offline by day and at dusk, and
+// saves PNGs to screens/ at the repo root. Needs Playwright's Chromium once: npx playwright install chromium
+import { spawn } from 'node:child_process';
+import { mkdir } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const out = join(root, 'screens');
+const base = process.env.SHOTS_URL ?? 'http://127.0.0.1:5173/';
+
+/** Where to stand, in each town's own metres, and which way to face (radians; 0 looks along +z). */
+const VIEWS = [
+  { town: 'sindr', name: 'sindr-cinder-row', view: '80,0,1.5708' },
+  { town: 'sindr', name: 'sindr-market', view: '118,3,1.5708' },
+  { town: 'sindr', name: 'sindr-east-gate-coach', arrive: 'coach' },
+  { town: 'chromara', name: 'chromara-coach-yard', view: '-84,0,1.5708' },
+  { town: 'chromara', name: 'chromara-west-avenue', view: '-64,0,1.5708' },
+  { town: 'chromara', name: 'chromara-edict-plaza', view: '-22,3,1.5708' },
+  { town: 'chromara', name: 'chromara-treasury', view: '0,-24,3.1416' },
+  { town: 'chromara', name: 'chromara-bank', view: '34,-24,3.1416' },
+  { town: 'chromara', name: 'chromara-high-market', view: '30,0,1.5708' },
+  { town: 'chromara', name: 'chromara-arena', view: '66,-28,2.0' },
+  { town: 'chromara', name: 'chromara-south-avenue', view: '0,26,0' },
+  { town: 'chromara', name: 'chromara-allborn-statue', view: '8,34,0' },
+  { town: 'chromara', name: 'chromara-lantern-lane', view: '14,40,1.5708' },
+  { town: 'chromara', name: 'chromara-road-gate', view: '0,96,0' },
+];
+const HOURS = [{ tag: 'day', night: 0 }, { tag: 'dusk', night: 0.5 }];
+
+async function up() {
+  try { return (await fetch(base)).ok; } catch { return false; }
+}
+
+async function main() {
+  let playwright;
+  try { playwright = await import('playwright'); } catch {
+    console.error('Playwright is not installed. Run once: npm i -D playwright && npx playwright install chromium');
+    process.exit(1);
+  }
+  let server = null;
+  if (!(await up())) {
+    server = spawn('npm', ['run', 'dev'], { cwd: root, stdio: 'ignore', shell: process.platform === 'win32' });
+    for (let i = 0; i < 120 && !(await up()); i++) await new Promise((r) => setTimeout(r, 1000));
+    if (!(await up())) throw new Error(`The client did not start on ${base}`);
+  }
+  await mkdir(out, { recursive: true });
+  const browser = await playwright.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  page.on('pageerror', (e) => console.warn('  page error:', e.message));
+  try {
+    for (const v of VIEWS) for (const h of HOURS) {
+      const q = new URLSearchParams({ offline: '', skipIntro: '', night: String(h.night) });
+      if (v.town === 'chromara') q.set('zone', 'chromara');
+      if (v.view) q.set('view', v.view);
+      if (v.arrive) q.set('arrive', v.arrive);
+      await page.goto(`${base}?${q.toString().replace(/=(?=&|$)/g, '')}`);
+      await page.waitForFunction(() => !document.getElementById('elements-loader'), null, { timeout: 180000 }).catch(() => {});
+      await page.waitForTimeout(6000);
+      const file = join(out, `${v.name}-${h.tag}.png`);
+      await page.screenshot({ path: file });
+      console.log('saved', file);
+    }
+  } finally {
+    await browser.close();
+    server?.kill();
+  }
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

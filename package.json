@@ -18,7 +18,8 @@
     "test": "npm test --workspace @elements/shared && npm test --workspace @elements/server && npm test --workspace @elements/client",
     "build": "npm run build --workspace @elemental/holdings && npm run build --workspace @elements/shared && npm run build --workspace @elements/server && npm run build --workspace @elements/client",
     "typecheck": "npm run typecheck --workspaces",
-    "assets:pack": "npm run assets:pack --workspace @elements/client --"
+    "assets:pack": "npm run assets:pack --workspace @elements/client --",
+    "shots": "npm run shots --workspace @elements/client"
   },
   "devDependencies": {
     "@gltf-transform/cli": "4.5.1",

@@ -184,6 +184,13 @@ async function main(): Promise<void> {
     controller.facing = alight.facing;
     shoulderCamera.yaw = alight.facing + Math.PI;
   }
+  // ?view=x,z,facing stands the hero there (town metres), for the screenshot script (scripts/shots.mjs).
+  const view = params.get('view')?.split(',').map(Number);
+  if (zone && view && view.length >= 2 && view.every(Number.isFinite)) {
+    controller.place(view[0]!, 0.1, view[1]!);
+    controller.facing = view[2] ?? controller.facing;
+    shoulderCamera.yaw = controller.facing + Math.PI;
+  }
   let hero: HeroInstance;
   const windskiffBones = ['thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'upperarm_l', 'upperarm_r', 'spine_01'] as const;
   const initialBoneRotations = new Map<string, { x: number; y: number; z: number }>();
@@ -500,10 +507,12 @@ async function main(): Promise<void> {
     ? new NationalEncounterManager(fight, physics.world, renderer, true, params.get('ambush'), (msg) => notice(msg))
     : null;
   cleanup.push(() => nationalEncounters?.dispose());
-  // Sindr's townsfolk, its master and its story live in Sindr; Chromara has none of them yet.
-  if (zone && !inCity) {
+  // Each town's street life: Sindr's named townsfolk and crowd, or the capital's keepers, Sentries and crowd.
+  // Sindr's master and its story stay in Sindr (see `!inCity` below).
+  if (zone) {
     loader.setProgress(0.70, 'Waking the crowd');
     lifeSystem = new SindrLifeSystem({
+      town: inCity ? 'chromara' : 'sindr',
       scene,
       camera,
       controller,
@@ -535,7 +544,7 @@ async function main(): Promise<void> {
       mind: {
         // Named people and keepers by their id; someone from the crowd by their trade, name and zone.
         talk: async (npc, message, intent) => {
-          const crowd = /^(crowd|post)_\d+$/.test(npc.data.id) ? { role: npc.data.role, name: npc.data.name, place: 'sindr' } : undefined;
+          const crowd = /^(crowd|post)_\d+$/.test(npc.data.id) ? { role: npc.data.role, name: npc.data.name, place: inCity ? 'chromara' : 'sindr' } : undefined;
           const res = await talkToAgent(npc.data.id, message, { intent, ...(crowd ? { crowd } : {}) });
           return res.reply;
         },
@@ -936,7 +945,7 @@ async function main(): Promise<void> {
   homeMenu.mountControls(controls!);
 
   let nationIntro: NationIntroFlow | null = null;
-  if (zone && lifeSystem) {
+  if (zone && lifeSystem && !inCity) {
     storyMission = new MissionFlow({
       scene, world: physics.world, loaders: assets, controller, notice,
       accountDrawing: account => {
@@ -1018,7 +1027,7 @@ async function main(): Promise<void> {
     else nationIntro.start();
   };
   const townMaster = getNationIntroConfig('IGNIS').master;
-  if (zone && lifeSystem && townMaster.post) {
+  if (zone && lifeSystem && !inCity && townMaster.post) {
     const life = lifeSystem;
     masterPost = new MasterPost({
       scene, loaders: assets, nation: 'IGNIS', master: { ...townMaster, post: townMaster.post }, voices: life.voices, memory: life.dialogueMemory.speech,

@@ -14,7 +14,7 @@ import { getDatabase } from '../../../db.js';
 import { getLatestAgentPlan, getTalkMemory, saveTalk } from '../db.js';
 import { getNpcMemory, recordNpcInteraction } from '../../npcMemoryService.js';
 import { getMerchant } from '../../merchantService.js';
-import { crowdMindId, findMind, mindPlaces, type Mind } from '../minds.js';
+import { crowdMindId, findMind, crowdPlaces, type Mind } from '../minds.js';
 import type { AgentEventQueue } from '../plans/eventQueue.js';
 import { createDeterministicPlan } from '../plans/agentPlan.js';
 import { createDeterministicTownsfolkPlan } from '../townsfolk/townsfolkMinds.js';
@@ -66,7 +66,7 @@ interface Speaker {
 function resolveSpeaker(req: ConversationRequest): Speaker | null {
   if (req.crowd) {
     const role = req.crowd.role as TownsfolkRole;
-    if (!TOWNSFOLK_ROLES.includes(role) || !mindPlaces().includes(req.crowd.place)) return null;
+    if (!TOWNSFOLK_ROLES.includes(role) || !crowdPlaces().includes(req.crowd.place)) return null;
     if (!CROWD_NAME.test(req.crowd.name) || speaksBanished(req.crowd.name)) return null;
     if (!/^(crowd|post)_\d{1,4}$/.test(req.agentId)) return null;
     const mind = findMind(crowdMindId(req.crowd.place, role));

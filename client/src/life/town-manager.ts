@@ -100,6 +100,22 @@ export const SINDR_STREETS: readonly StreetArea[] = [
   { x0: MARKET_SLICE.street.x0, x1: MARKET_SLICE.street.x1, z0: MARKET_SLICE.canal.z1, z1: MARKET_SLICE.street.stalls.z1, y: MARKET_SLICE.street.y },
   { ...MARKET_SLICE.upperWalk, y: MARKET_SLICE.terrace.y },
 ];
+/**
+ * Chromara's open ground: the west and east avenues and the market between their stalls, the Edict plaza, the south
+ * avenue to the road gate, and the lanes off the statue square and behind the Arena.
+ */
+export const CHROMARA_STREETS: readonly StreetArea[] = [
+  { x0: -104, x1: -26, z0: -5, z1: 5, y: 0 },
+  { x0: 26, x1: 108, z0: -6, z1: 6, y: 0 },
+  { x0: -22, x1: 22, z0: -22, z1: 22, y: 0 },
+  { x0: -9, x1: 9, z0: 24, z1: 112, y: 0 },
+  { x0: -58, x1: 72, z0: 37.5, z1: 42.5, y: 0 },
+  { x0: 44, x1: 106, z0: -54, z1: -49, y: 0 },
+];
+/** Chromara's walk map starts at the coach yard and the plaza and spreads inside the walls. */
+export const CHROMARA_WALK: { seeds: readonly Vector3[]; bounds: WalkBounds } = {
+  seeds: [new Vector3(-84, 0, 0), new Vector3(0, 0, 12)], bounds: { x0: -110, x1: 110, z0: -72, z1: 122 },
+};
 const GRID = 2.5;
 /** Sindr's walk map starts on the market square and Cinder Row and spreads over the whole town. */
 export const SINDR_WALK: { seeds: readonly Vector3[]; bounds: WalkBounds; water: WaterQuery } = {

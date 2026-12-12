@@ -37,6 +37,14 @@ export function mindPlaces(): string[] {
   return Object.keys(ZONES).filter((z) => keepersIn(z).length > 0 || townsfolkFor(z).length > 0);
 }
 
+/**
+ * Towns whose passers-by can be spoken to: every zone with people of its own or a built stall. The capital has a
+ * crowd but no named townsfolk and no keeper minds, so its crowd talks but is not planned by the world loop.
+ */
+export function crowdPlaces(): string[] {
+  return Object.keys(ZONES).filter((z) => townsfolkFor(z).length > 0 || placesFor(z).stalls.length > 0);
+}
+
 export const merchantsFor = (place: string): readonly SindrMerchantConfig[] => MERCHANTS_BY_ZONE[place] ?? [];
 
 /** Keepers trading in a place: a built counter, a merchant with stock, and a person who keeps it. */
@@ -82,7 +90,7 @@ const CROWD_CHARACTER: Record<TownsfolkRole, string> = {
 export const crowdMindId = (place: string, role: TownsfolkRole): string => `crowd:${place}:${role}`;
 
 export function crowdMindsIn(place: string): Mind[] {
-  if (townsfolkFor(place).length === 0) return [];
+  if (!crowdPlaces().includes(place)) return [];
   return TOWNSFOLK_ROLES.map((role) => ({ id: crowdMindId(place, role), kind: 'crowd' as const, place, name: `${role} of ${place}`, role, character: CROWD_CHARACTER[role] }));
 }
 
@@ -102,6 +110,8 @@ export function findMind(id: string): Mind | null {
     if (keeper) return keeper;
     const person = townsfolkIn(place).find((m) => m.id === id);
     if (person) return person;
+  }
+  for (const place of crowdPlaces()) {
     const crowd = crowdMindsIn(place).find((m) => m.id === id);
     if (crowd) return crowd;
   }

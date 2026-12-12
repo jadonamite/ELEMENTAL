@@ -83,3 +83,19 @@ test("The Arena registrar's desk stands before the grate, with her seat behind i
   assert.equal(blocked(CHROMARA_MISSION.desk.x, 1, CHROMARA_MISSION.desk.z), false, 'a traveller stands in front of it');
   assert.ok(Math.hypot(desk.x - chromaraAnchor('arena').door.x, desk.z - chromaraAnchor('arena').door.z) < 10, 'by the Arena door');
 });
+
+test('The capital has people: Sentries at every post, keepers at the stalls, open street for a crowd', async () => {
+  const { CHROMARA_STREETS } = await import('../src/life/town-manager.ts');
+  const sentries = built.posts.filter((p) => p.kind === 'sentry');
+  assert.equal(sentries.length, 6, 'one Sentry for each sentry post in the manifest');
+  for (const p of sentries) assert.equal(blocked(p.x, 1, p.z), false, `the Sentry at (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) stands clear`);
+  const keepers = built.posts.filter((p) => p.kind === 'keeper');
+  assert.ok(keepers.length >= 7, `the market's stalls are kept (${keepers.length})`);
+  const stall = chromaraAnchor('stall_chromara');
+  assert.ok(keepers.some((p) => Math.hypot(p.x - stall.keeper.x, p.z - stall.keeper.z) < 0.5), "someone keeps the Lord's stall where its keeper stands");
+  for (const a of CHROMARA_STREETS) {
+    let open = 0;
+    for (let x = a.x0; x <= a.x1; x += 2.5) for (let z = a.z0; z <= a.z1; z += 2.5) if (!blocked(x, 1, z)) open++;
+    assert.ok(open >= 6, `street area (${a.x0}..${a.x1}, ${a.z0}..${a.z1}) has room to walk (${open})`);
+  }
+});

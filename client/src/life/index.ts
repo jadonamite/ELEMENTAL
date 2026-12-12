@@ -4,7 +4,8 @@ import type { HeroController } from '../controller.js';
 import type { CombatSpace } from '../attacks/space.js';
 import type { SoundManager } from '../audio.js';
 import type { WorldClock } from '../world/clock.js';
-import { SINDR_STREETS, SINDR_WALK, TownManager, type LiveTownsperson } from './town-manager.js';
+import { CHROMARA_STREETS, CHROMARA_WALK, SINDR_STREETS, SINDR_WALK, TownManager, type LiveTownsperson, type StreetArea } from './town-manager.js';
+import type { WalkBounds, WaterQuery } from './walk-map.js';
 import { LookBodies, ownLooks } from './townsfolk-bodies.js';
 import type { Look } from './crowd.js';
 import type { Townsperson } from './townsfolk.js';
@@ -30,6 +31,16 @@ const { traffic: TRAFFIC, hearRadius: HEAR_RADIUS } = balance.speech;
 /** People wandering the streets beside the named townsfolk and the keepers of posts, and how many looks they share. */
 const CROWD_PEOPLE = 110;
 const CROWD_LOOKS = 30;
+/**
+ * The towns that have a street life: Sindr with its named townsfolk, and the capital, Chromara, whose people are its
+ * keepers, its Sentries and a crowd (Mission 2's Sentry and registrar are drawn by the city's mission).
+ */
+export type LifeTown = 'sindr' | 'chromara';
+const TOWNS: Record<LifeTown, { cast: readonly Townsperson[]; crowd: number; streets: readonly StreetArea[];
+  walk: { seeds: readonly Vector3[]; bounds: WalkBounds; water?: WaterQuery } }> = {
+  sindr: { cast: SINDR_TOWNSFOLK, crowd: CROWD_PEOPLE, streets: SINDR_STREETS, walk: SINDR_WALK },
+  chromara: { cast: [], crowd: 90, streets: CHROMARA_STREETS, walk: CHROMARA_WALK },
+};
 /** Body files whose wearers are in the street before play; the rest of the crowd follows after. */
 const FIRST_FILES = 2;
 
@@ -44,6 +55,8 @@ export interface Conversation {
 }
 
 export interface SindrLifeOptions {
+  /** Which town's streets and people; Sindr when unset. */
+  town?: LifeTown;
   scene: Scene;
   camera: Camera;
   controller: HeroController;
@@ -147,9 +160,10 @@ export class SindrLifeSystem {
 
     // The named townsfolk, then a crowd wearing its own looks, copied round the streets.
     // Only sheet people are drawn (drawnInTown); the rest wait for their sheets.
-    const crowd = drawnCrowd(makeCrowd(CROWD_PEOPLE, CROWD_LOOKS, undefined, options.playerPerson));
-    const named = ownLooks(SINDR_TOWNSFOLK, options.playerPerson).filter(drawnInTown);
-    const cast = SINDR_TOWNSFOLK.filter(p => p.look || named.some(l => l.id === p.id));
+    const home = TOWNS[options.town ?? 'sindr'];
+    const crowd = drawnCrowd(makeCrowd(home.crowd, CROWD_LOOKS, undefined, options.playerPerson));
+    const named = ownLooks(home.cast, options.playerPerson).filter(drawnInTown);
+    const cast = home.cast.filter(p => p.look || named.some(l => l.id === p.id));
     const keepers = staffPosts(options.posts ?? [], crowd, cast);
     const people = [...cast, ...keepers.people, ...crowd.people];
     const looks = [...named, ...crowd.looks, ...keepers.looks];
@@ -175,7 +189,7 @@ export class SindrLifeSystem {
     const lookBodies = this.bodies = new LookBodies(children, options.loaders, options.warm);
     this.ready = (async () => {
       const [, bodies] = await Promise.all([
-        town.prepare(SINDR_STREETS, SINDR_WALK, options.browse ?? [], options.posts ?? []),
+        town.prepare(home.streets, home.walk, options.browse ?? [], options.posts ?? []),
         lookBodies.build(first),
       ]);
       if (!this.disposed) town.admit(bodies, people);
@@ -244,7 +258,7 @@ export class SindrLifeSystem {
 
   /** Whoever keeps the stall (their post is at it) and stands behind it now; null when they are away or running. */
   private stallKeeper(stallId: string): LiveTownsperson | null {
-    const stall = placesFor('sindr').stalls.find(s => s.id === stallId);
+    const stall = placesFor(this.options.town ?? 'sindr').stalls.find(s => s.id === stallId);
     if (!stall) return null;
     let best: LiveTownsperson | null = null, bestD = STALL.keeperReach;
     for (const p of this.townManager.townsfolk) {
