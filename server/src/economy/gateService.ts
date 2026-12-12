@@ -5,6 +5,7 @@
 // with encrypted values and only the verdict and the band open.
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { withSavepoint } from './satchelService.js';
 import { gateInspection, gateWaveThrough, roadBand, TREASURY_ACCOUNT_ID, type GateVerdict, type RoadBand } from '@elements/shared';
 import { getDatabase } from '../db.js';
 import { valueOf } from './catalogue.js';
@@ -48,6 +49,11 @@ export function watchInspects(declared: boolean, rand: () => number = Math.rando
 
 /** The traveller leaves through `gate`; the declaration is used up either way. */
 export function passGate(accountId: string, gate: string, inspect: boolean, db: DatabaseSync = getDatabase(), now = Date.now()): GatePassage {
+  // The declaration, the duty and the record of passing stand or fall together.
+  return withSavepoint(db, () => passGateNow(accountId, gate, inspect, db, now));
+}
+
+function passGateNow(accountId: string, gate: string, inspect: boolean, db: DatabaseSync, now: number): GatePassage {
   const d = declarationOf(accountId, db);
   db.prepare('DELETE FROM gate_declarations WHERE account_id = ?').run(accountId);
   const declared = d?.value ?? 0;

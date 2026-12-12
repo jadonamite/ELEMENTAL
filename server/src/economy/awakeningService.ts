@@ -4,6 +4,7 @@ import {
   AWAKENING, BURNED_ACCOUNT_ID, awakeningChance, awakeningRefusal, nextSeasonAt, seasonOf, seasonShrine, shrineById,
   type AwakeningRefusal,
 } from '@elements/shared';
+import { withSavepoint } from './satchelService.js';
 import { getDatabase, getRising } from '../db.js';
 import { getAccountBalance, recordTransaction } from './ledgerService.js';
 import { getCraftSkill } from './forgeService.js';
@@ -60,10 +61,13 @@ export function tryAwakening(
   const terms = awakeningTerms(accountId, shrineId, db, now);
   if (terms.refusal) return { outcome: 'refused', reason: terms.refusal, terms };
   const rising = getRising(accountId, db)!;
-  recordTransaction({ from: accountId, to: BURNED_ACCOUNT_ID, amount: AWAKENING.burn, reason: 'awakening_burn', metadata: { season: terms.season, shrine: terms.shrine }, timestamp: now }, db);
   const awakened = roll() < terms.chance;
-  db.prepare('INSERT INTO awakenings (account_id, season, shrine_id, tried_at, awakened) VALUES (?, ?, ?, ?, ?)').run(accountId, terms.season, terms.shrine, now, awakened ? 1 : 0);
+  // The burn, the spent try and the awakening stand or fall together.
+  withSavepoint(db, () => {
+    db.prepare('INSERT INTO awakenings (account_id, season, shrine_id, tried_at, awakened) VALUES (?, ?, ?, ?, ?)').run(accountId, terms.season, terms.shrine, now, awakened ? 1 : 0);
+    recordTransaction({ from: accountId, to: BURNED_ACCOUNT_ID, amount: AWAKENING.burn, reason: 'awakening_burn', metadata: { season: terms.season, shrine: terms.shrine }, timestamp: now }, db);
+    if (awakened) db.prepare('UPDATE risings SET vakna_at = ? WHERE account_id = ?').run(now, accountId);
+  });
   if (!awakened) return { outcome: 'hush', burned: AWAKENING.burn };
-  db.prepare('UPDATE risings SET vakna_at = ? WHERE account_id = ?').run(now, accountId);
   return { outcome: 'awakened', element: rising.element ?? 'IGNIS', burned: AWAKENING.burn };
 }

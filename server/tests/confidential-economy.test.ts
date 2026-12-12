@@ -96,6 +96,18 @@ test('Gate: a fine the purse cannot cover moves nothing', () => {
   assert.equal(getAccountBalance('p5', db), 0);
 });
 
+test('Gate: a passage that fails part way leaves the declaration and the purse as they were', () => {
+  const db = freshDb();
+  recordTransaction({ from: TREASURY_ACCOUNT_ID, to: 'p6', amount: 1000, reason: 'grant' as never, timestamp: NOW }, db);
+  addItems({ accountId: 'p6', from: 'world', stacks: [{ itemId: 'ember_glass', quantity: 5 }], reason: 'grant', now: NOW }, db);
+  declareAtGate('p6', 200, db, NOW);
+  const coin = getAccountBalance('p6', db);
+  db.exec("CREATE TRIGGER no_passage BEFORE INSERT ON gate_passages BEGIN SELECT RAISE(ABORT, 'gate book jammed'); END");
+  assert.throws(() => passGate('p6', 'east_gate', true, db, NOW), /jammed/);
+  assert.equal(declarationOf('p6', db)?.value, 200);
+  assert.equal(getAccountBalance('p6', db), coin);
+});
+
 test('Road: the band comes from a fresh scan, else from what the traveller carries', () => {
   const db = freshDb();
   assert.equal(roadBandOf('p6', db, NOW), 'empty');
