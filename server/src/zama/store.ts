@@ -46,6 +46,12 @@ export function migrateZama(db: DatabaseSync): void {
       amount INTEGER NOT NULL,
       at INTEGER NOT NULL
     );
+    -- Market offers already settled (market.ts): a deal's shelf change is mirrored once per offer.
+    CREATE TABLE IF NOT EXISTS market_settled (
+      offer_id TEXT PRIMARY KEY,
+      account_id TEXT NOT NULL,
+      at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS chain_fee_credit (
       account_id TEXT PRIMARY KEY,
       balance INTEGER NOT NULL,

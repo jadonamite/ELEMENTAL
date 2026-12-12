@@ -76,7 +76,10 @@ export class MarketDesk extends Desk {
     const data = encodeFunctionData({ abi: marketAbi, functionName: 'confirmAnswer', args: [ev.offerId, Number(value), proof] });
     await this.send(accountId, `keeper:${merchantId}`, 'market.answer', { to: this.contract, data }, `market.answer:${ev.offerId}`);
     const side = ev.buying ? 'buy' : 'sell';
-    if (answer === 'deal') this.mirrorDeal(merchantId, itemKey, side, Number(ev.count), now);
+    // The same mined offer may be settled again (a retry, or a replayed request): its deal moves the shelf once.
+    const first = this.db.prepare('INSERT OR IGNORE INTO market_settled (offer_id, account_id, at) VALUES (?, ?, ?)')
+      .run(String(ev.offerId), accountId, now).changes > 0;
+    if (answer === 'deal' && first) this.mirrorDeal(merchantId, itemKey, side, Number(ev.count), now);
     return { answer, words: haggleWords(answer, side) };
   }
 
