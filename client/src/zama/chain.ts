@@ -2,7 +2,7 @@
 // Amounts are decrypted here, in the player's own browser; the game server only ever relays
 // actions the player's wallet signed, and sees handles, never amounts.
 import { getAddress, isAddressEqual, type Address, type Hex } from 'viem';
-import { chestIdOf, createHoldings, itemId, keeperId, lootAbi, walletSigner, type ActionName, type Deployment, type RelayRequest } from '@elemental/holdings';
+import { chestOfPile, createHoldings, itemId, keeperId, lootAbi, walletSigner, type ActionName, type Deployment, type RelayRequest } from '@elemental/holdings';
 import { armourCatalogue, chainLootTables } from '@elements/shared';
 import balance from '../../../shared/balance.json';
 import { basicsFrom, fheFor, type ChainFacts } from './sdk.js';
@@ -155,7 +155,7 @@ export class ChainSession {
     this.view.settling = 'Opening the chest';
     this.emit();
     try {
-      const chestId = chestIdOf(pileId);
+      const chestId = chestOfPile(pileId);
       const until = Date.now() + CLAIM_WAIT_MS;
       while (!(await this.ownsChest(chestId))) {
         if (Date.now() > until) throw new Error('The chest is still on its way to you; try again shortly');
@@ -236,7 +236,7 @@ export class ChainSession {
   private async sealedChests(): Promise<SealedChest[]> {
     if (!this.deployment.loot) return [];
     const { chests } = await call<{ chests: SealedChest[] }>('/api/zama/chests');
-    const owned = await Promise.all(chests.map((c) => this.ownsChest(chestIdOf(c.pileId))));
+    const owned = await Promise.all(chests.map((c) => this.ownsChest(chestOfPile(c.pileId))));
     return chests.filter((_, i) => owned[i]).map(({ pileId, chest }) => ({ pileId, chest }));
   }
 

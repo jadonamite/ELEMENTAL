@@ -4,7 +4,7 @@
 // so a claim never lands before its chest.
 import type { DatabaseSync } from 'node:sqlite';
 import { encodeFunctionData, zeroAddress, type Address } from 'viem';
-import { chestIdOf, itemId, lootAbi, lootTableId } from '@elemental/holdings';
+import { cacheChestIdOf, chestIdOf, itemId, lootAbi, lootTableId } from '@elemental/holdings';
 import type { ChainQueue, JobView } from './queue.js';
 import type { ZamaSettings } from './settings.js';
 import { relayerIndex, type WalletBook } from './wallets.js';
@@ -60,7 +60,13 @@ export class LootDesk {
       SELECT p.id, p.chest, p.claimed_at FROM loot_piles p
       WHERE p.claimed_by = ? AND p.chest IS NOT NULL ORDER BY p.claimed_at DESC LIMIT 100
     `).all(accountId) as Array<{ id: string; chest: string; claimed_at: number }>;
-    return rows.map((r) => ({ pileId: r.id, chestId: chestIdOf(r.id).toString(), chest: r.chest, at: r.claimed_at }));
+    // A cache dug up on Maps.sol rolls its chest straight to the digger: listed as `cache:<id>`.
+    const caches = this.db.prepare(`SELECT id, claimed_at FROM caches WHERE claimed_by = ? AND chain = 2 ORDER BY claimed_at DESC LIMIT 20`)
+      .all(accountId) as Array<{ id: number; claimed_at: number }>;
+    return [
+      ...caches.map((c) => ({ pileId: `cache:${c.id}`, chestId: cacheChestIdOf(c.id).toString(), chest: 'cache.IGNIS', at: c.claimed_at })),
+      ...rows.map((r) => ({ pileId: r.id, chestId: chestIdOf(r.id).toString(), chest: r.chest, at: r.claimed_at })),
+    ].sort((a, b) => b.at - a.at);
   }
 
   private laneFor(pileId: string) {

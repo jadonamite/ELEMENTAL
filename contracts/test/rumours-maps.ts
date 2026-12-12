@@ -4,6 +4,7 @@ import { FhevmType } from "@fhevm/hardhat-plugin";
 import { expectRejected } from "./helpers/revert";
 import { authFor } from "./helpers/auth";
 import { FOREVER, GAME, holdingsWorld, opened } from "./helpers/world";
+import { cacheChestIdOf } from "../holdings/dist/index.js";
 
 const TABLE = ethers.keccak256(ethers.toUtf8Bytes("rumours.sindr"));
 const CHEST = ethers.keccak256(ethers.toUtf8Bytes("cache.sindr"));
@@ -129,6 +130,7 @@ describe("Lane F: rumours and treasure maps (mock)", function () {
       expect(await settle(3n)).to.equal(true);
       const after = await maps.cacheOf(1n);
       expect(after.claimed).to.equal(true);
+      expect(await maps.chestIdOf(1n)).to.equal(cacheChestIdOf(1n), "the game lists the chest under the id the contract rolls");
       const [owner] = await loot.chestOf(await maps.chestIdOf(1n));
       expect(owner).to.equal(other.address, "the first proven find wins");
       await expectRejected(maps.connect(server).dig(1n, player.address, Number(x), Number(z)), "a claimed cache");

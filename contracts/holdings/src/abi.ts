@@ -1,6 +1,6 @@
 // The slice of each contract's interface this package calls. Encrypted values (euint64,
 // externalEuint64) are bytes32 handles on the wire.
-import { keccak256, parseAbi, toBytes } from "viem";
+import { encodeAbiParameters, keccak256, parseAbi, toBytes } from "viem";
 
 const AUTH = "struct Auth { uint256 nonce; uint64 deadline; bytes signature; }";
 
@@ -75,6 +75,12 @@ export const lootTableId = (key: string) => keccak256(toBytes(key));
 
 /** A chest's id: the hash of the game's pile id, so a pile and its chest share a name from the start. */
 export const chestIdOf = (pileId: string): bigint => BigInt(keccak256(toBytes(pileId)));
+/** The chest a cache dug up on Maps.sol becomes (Maps.chestIdOf). */
+export const cacheChestIdOf = (cacheId: number | bigint): bigint =>
+  BigInt(keccak256(encodeAbiParameters([{ type: "string" }, { type: "uint256" }], ["elemental.cache", BigInt(cacheId)])));
+/** A chest as the game lists it: a pile on the ground, or `cache:<id>` for a cache dug on chain. */
+export const chestOfPile = (pileId: string): bigint =>
+  pileId.startsWith("cache:") ? cacheChestIdOf(BigInt(pileId.slice(6))) : chestIdOf(pileId);
 
 export const notesAbi = parseAbi([
   AUTH,

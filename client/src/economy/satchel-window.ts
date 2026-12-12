@@ -34,6 +34,7 @@ export interface SatchelWindowEvents {
 export function chestName(chest: string): string {
   if (chest === 'seized') return 'A fallen traveller\'s bundle';
   const [source, kind, nation] = chest.split('.');
+  if (source === 'cache') return `A buried cache, ${kind}`;
   if (source === 'monster') return kind === 'chromara' ? 'A Chromara beast\'s hoard' : `A beast's hoard, ${kind}`;
   const who = kind === 'other' ? 'foe' : kind;
   return `A ${who}'s chest, ${nation}`;

@@ -130,3 +130,18 @@ test('a board map is sealed when someone with a wallet takes it', async () => {
     assert.equal(mapsOf('walleted', db)[0]!.spot, null);
   } finally { useMapChain(null); db.close(); }
 });
+
+test('a cache dug up on chain is listed among the digger\'s chests, under the chest id Maps.sol rolls', async () => {
+  const { cacheChestIdOf, chestOfPile } = await import('@elemental/holdings');
+  const { LootDesk } = await import('../src/zama/loot.js');
+  const db = new DatabaseSync(':memory:');
+  migrateDatabase(db);
+  db.prepare("INSERT INTO caches (id, square, spot_x, spot_z, buried_at, claimed_by, claimed_at, chain) VALUES (4, 'sq', -1, -1, 1, 'digger', 50, 2)").run();
+  db.prepare("INSERT INTO caches (id, square, spot_x, spot_z, buried_at, claimed_by, claimed_at, chain) VALUES (5, 'sq', 3, 3, 1, 'digger', 60, 0)").run();
+  const desk = new LootDesk({ deployment: {} } as any, db, {} as any, {} as any);
+  const chests = desk.chestsOf('digger');
+  assert.deepEqual(chests.map((c) => c.pileId), ['cache:4'], 'a ledger cache dropped its loot as a pile instead');
+  assert.equal(chests[0]!.chestId, cacheChestIdOf(4).toString());
+  assert.equal(chestOfPile('cache:4'), cacheChestIdOf(4));
+  db.close();
+});
