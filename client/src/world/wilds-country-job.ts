@@ -1,5 +1,9 @@
 import { COUNTRY_CELL, COUNTRY_FAR_CELL, countryCell, countryStands, hamlets, waystonesIn,
-  type CountryCell, type CountryStand, type Hamlet, type Waystone } from '../../../shared/src/world/atlas/country.js';
+  type CountryCell, type CountryPlant, type CountryStand, type Hamlet, type Waystone } from '../../../shared/src/world/atlas/country.js';
+import { worldGround, zoneOwned } from '../../../shared/src/world/atlas/ground.js';
+import { IGNIS_OFFSET } from '../../../shared/src/world/atlas/world.js';
+import { IGNIS } from '../../../shared/src/world/ignis/coordinates.js';
+import { nationalForestCell, type ForestSpot } from './national-forest.js';
 
 /** A near cell of the open country: its growth and boulders, the waystones in it and the hamlets whose green is in it. */
 export interface CountryNearJob { kind: 'country'; ix: number; iz: number }
@@ -12,13 +16,56 @@ export type CountryResult = CountryNearResult | CountryFarResult;
 
 /** Works one job out; run in the open world's worker so the walker never waits on it. */
 export function countryResult(job: CountryJob): CountryResult {
-  if (job.kind === 'country-far') return { kind: 'country-far', mx: job.mx, mz: job.mz, stands: countryStands(job.mx, job.mz) };
+  if (job.kind === 'country-far') {
+    const x0 = job.mx * COUNTRY_FAR_CELL, z0 = job.mz * COUNTRY_FAR_CELL;
+    // IGNIS's woods from afar: one stand for every few of its trees, a little larger for the ones it stands for.
+    const woods = ignisWoods(x0, z0, x0 + COUNTRY_FAR_CELL, z0 + COUNTRY_FAR_CELL)
+      .filter((_, i) => i % 5 === 0).map(p => ({ kind: p.kind, x: p.x, y: p.y, z: p.z, scale: p.scale * 1.3 }));
+    return { kind: 'country-far', mx: job.mx, mz: job.mz, stands: [...countryStands(job.mx, job.mz), ...woods] };
+  }
   const x0 = job.ix * COUNTRY_CELL, z0 = job.iz * COUNTRY_CELL, x1 = x0 + COUNTRY_CELL, z1 = z0 + COUNTRY_CELL;
+  const cell = countryCell(job.ix, job.iz);
+  cell.plants.push(...ignisWoods(x0, z0, x1, z1));
   return {
-    kind: 'country', ix: job.ix, iz: job.iz, ...countryCell(job.ix, job.iz),
+    kind: 'country', ix: job.ix, iz: job.iz, ...cell,
     waystones: waystonesIn(x0, z0, x1, z1),
     hamlets: hamlets().filter(h => h.x >= x0 && h.x < x1 && h.z >= z0 && h.z < z1),
   };
+}
+
+const forest = new Map<string, readonly ForestSpot[]>();
+/** One IGNIS forest cell, kept a while: four open-world cells share each. */
+function forestOf(ix: number, iz: number): readonly ForestSpot[] {
+  const key = `${ix}:${iz}`;
+  let spots = forest.get(key);
+  if (!spots) {
+    spots = nationalForestCell(ix, iz);
+    forest.set(key, spots);
+    if (forest.size > 96) forest.delete(forest.keys().next().value!);
+  }
+  return spots;
+}
+
+/**
+ * IGNIS's own woods inside its ground, seen from the open world: the very trees its own scene plants
+ * (national-forest.ts), so the land looks the same from the road outside as from within.
+ */
+export function ignisWoods(x0: number, z0: number, x1: number, z1: number): CountryPlant[] {
+  const lx0 = x0 - IGNIS_OFFSET.x, lz0 = z0 - IGNIS_OFFSET.z, lx1 = x1 - IGNIS_OFFSET.x, lz1 = z1 - IGNIS_OFFSET.z;
+  if (lx1 <= 0 || lz1 <= 0 || lx0 >= IGNIS.width || lz0 >= IGNIS.depth) return [];
+  const out: CountryPlant[] = [];
+  const s = IGNIS.cellSize;
+  for (let ix = Math.floor(lx0 / s); ix * s < lx1; ix++) for (let iz = Math.floor(lz0 / s); iz * s < lz1; iz++) {
+    for (const spot of forestOf(ix, iz)) {
+      if (spot.x < lx0 || spot.x >= lx1 || spot.z < lz0 || spot.z >= lz1 || spot.kind === 'stump') continue;
+      const x = spot.x + IGNIS_OFFSET.x, z = spot.z + IGNIS_OFFSET.z;
+      // Outside IGNIS's own ground the open country grows its own.
+      if (!zoneOwned(x, z)) continue;
+      const kind = spot.kind === 'sapling' ? 'pine' : spot.kind;
+      out.push({ kind, x, y: worldGround(x, z).y - 0.05, z, yaw: spot.yaw, scale: spot.kind === 'sapling' ? spot.scale * 0.5 : spot.scale });
+    }
+  }
+  return out;
 }
 
 export { COUNTRY_CELL, COUNTRY_FAR_CELL };

@@ -80,6 +80,8 @@ export interface PuppetTemplate {
   scale: number;
   /** Height of the health bar above the feet, metres. */
   barHeight: number;
+  /** Repaints each cloned material, for a body worn in another look (a nation's hound). */
+  look?: (material: MeshStandardMaterial) => void;
 }
 
 /** Clips each server state plays, by enemy kind. */
@@ -120,6 +122,7 @@ export class NetEnemy {
       const material = source.clone();
       material.onBeforeCompile = source.onBeforeCompile;
       material.customProgramCacheKey = source.customProgramCacheKey;
+      template.look?.(material);
       mesh.material = material;
       this.materials.push(material);
     });

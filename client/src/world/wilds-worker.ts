@@ -1,8 +1,14 @@
 import { cellResult, farResult, type WildsCellJob, type WildsFarJob } from './wilds-ground.js';
 import { countryResult, type CountryJob } from './wilds-country-job.js';
+import { homeProxy, homeProxyTransfer, type HomeProxyJob } from './wilds-home-job.js';
 
-self.onmessage = (event: MessageEvent<WildsCellJob | WildsFarJob | CountryJob>) => {
+self.onmessage = (event: MessageEvent<WildsCellJob | WildsFarJob | CountryJob | HomeProxyJob>) => {
   const job = event.data;
+  if (job.kind === 'home') {
+    const r = homeProxy(job);
+    self.postMessage(r, { transfer: homeProxyTransfer(r) });
+    return;
+  }
   if (job.kind === 'country' || job.kind === 'country-far') {
     self.postMessage(countryResult(job));
     return;

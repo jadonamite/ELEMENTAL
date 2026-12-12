@@ -156,6 +156,8 @@ export function waystones(): readonly Waystone[] {
 export interface HamletHouse { x: number; z: number; y: number; yaw: number; w: number; d: number; floors: 1 | 2; /** Raised on piles over wet ground. */ stilts: boolean; seed: number }
 export interface Hamlet {
   id: string;
+  /** What its people call it. */
+  name: string;
   land: Exclude<CountryLand, 'WILD'>;
   /** The green at its heart, beside the road; over wet ground, a boardwalk half a metre above the water. */
   x: number; z: number; y: number;
@@ -165,6 +167,21 @@ export interface Hamlet {
   houses: HamletHouse[];
   /** AURA's hamlets keep a wind tower; the others a well. */
   tower: boolean;
+}
+
+/** Hamlet names in each land's own manner (none speaks the banished names): the land's things, then the kind of place. */
+const HAMLET_NAMES: Record<Exclude<CountryLand, 'WILD'>, readonly [readonly string[], readonly string[]]> = {
+  AQUES: [['Heron', 'Silt', 'Eel', 'Sedge', 'Willow', 'Otter', 'Pike', 'Lily', 'Carp', 'Brine', 'Ferry', 'Wade', 'Mire', 'Rush'], ['ford', 'wick', 'staithe', 'mere', 'hythe', 'fen', 'marsh', 'brook']],
+  TERRA: [['Ochre', 'Flint', 'Dust', 'Rust', 'Clay', 'Shale', 'Burr', 'Thorn', 'Gravel', 'Red'], ['cut', 'scar', 'stead', 'gully', 'cleft', 'butte', 'wall']],
+  AURA: [['Cloud', 'Lark', 'Frost', 'Eyrie', 'Hawk', 'Snow', 'Thistle', 'Swift', 'Rime', 'Pale'], ['fell', 'crag', 'ridge', 'loft', 'shield', 'scaur', 'top']],
+  IGNIS: [['Ember', 'Cinder', 'Soot', 'Char', 'Brand', 'Slag'], ['holt', 'cross', 'stead', 'thorpe']],
+};
+
+/** The n-th hamlet of a land's name, never the same as another's. */
+export function hamletName(land: Exclude<CountryLand, 'WILD'>, n: number): string {
+  const [first, last] = HAMLET_NAMES[land];
+  const a = first[n % first.length]!, b = last[(n * 3 + Math.floor(n / first.length)) % last.length]!;
+  return a + b;
 }
 
 const HAMLET_EVERY = 1700;
@@ -193,6 +210,7 @@ export function hamlets(): readonly Hamlet[] {
   if (hamletList) return hamletList;
   const out: Hamlet[] = [];
   const foes = wildEncounters();
+  const named: Record<string, number> = {};
   for (const g of gradedRoads()) {
     let next = HAMLET_EVERY * 0.6, n = 0;
     for (let i = 1; i < g.samples.length - 1; i++) {
@@ -235,7 +253,7 @@ export function hamlets(): readonly Hamlet[] {
       }
       if (houses.length < 3) continue;
       next = s.s + HAMLET_EVERY;
-      out.push({ id: `hamlet:${g.road.id}:${n++}`, land, x: hx, z: hz, y: centre.water !== null && centre.water > centre.y - 0.1 ? centre.water + 0.5 : centre.y, yaw, facing, radius: 34, houses, tower: land === 'AURA' });
+      out.push({ id: `hamlet:${g.road.id}:${n++}`, name: hamletName(land, named[land] = (named[land] ?? -1) + 1), land, x: hx, z: hz, y: centre.water !== null && centre.water > centre.y - 0.1 ? centre.water + 0.5 : centre.y, yaw, facing, radius: 34, houses, tower: land === 'AURA' });
     }
   }
   return hamletList = out;

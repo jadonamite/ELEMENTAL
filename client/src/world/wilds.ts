@@ -8,6 +8,7 @@ import { createWalledTown } from './walled-town.js';
 import { createBridges } from './wilds-bridges.js';
 import { createCityStream } from './wilds-city.js';
 import { createCountryStream } from './wilds-country.js';
+import { createHomeProxies } from './wilds-homes.js';
 import { WildsTerrain } from './wilds-terrain.js';
 import type { Zone } from './zone.js';
 
@@ -56,12 +57,16 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
       // The country between: woods, brush and boulders of each land, waystones and hamlets along the roads.
       const country = createCountryStream(scene, world, material, low);
       country.update(spawn.x, spawn.z);
+      // The home towns and their lands, raised as the walker comes within sight of them.
+      const homes = createHomeProxies(scene, material, low);
+      homes.update(spawn.x, spawn.z);
       return {
         update(dt, focus) {
           terrain.update(focus.x, focus.z);
           bridges.update(focus.x, focus.z);
           city.update(focus.x, focus.z);
           country.update(focus.x, focus.z);
+          homes.update(focus.x, focus.z);
           sea.position.set(Math.round(focus.x / 64) * 64, 0, Math.round(focus.z / 64) * 64);
         },
         groundStep: (controller) => terrain.ready(controller.position.x, controller.position.z),
@@ -72,7 +77,7 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
           return 'dirt_verge';
         },
         posts: () => [...city.posts(), ...country.posts()],
-        dispose() { terrain.dispose(); bridges.dispose(); city.dispose(); country.dispose(); },
+        dispose() { terrain.dispose(); bridges.dispose(); city.dispose(); country.dispose(); homes.dispose(); },
       };
     },
   });

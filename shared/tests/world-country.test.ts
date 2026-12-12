@@ -4,6 +4,9 @@ import { COUNTRY_CELL, countryCell, countryStands, hamlets, offRoad, waystones }
 import { openRoadAt, walkSceneAt, worldGround, zoneOwned } from '../src/world/atlas/ground.js';
 import { wildEncounters } from '../src/world/atlas/wild-encounters.js';
 import { CHROMARA_CITY } from '../src/world/atlas/world.js';
+import { HAMLET_PLACES } from '../src/world/atlas/hamlet-places.js';
+import { worldPlace } from '../src/world/atlas/places.js';
+import { speaksBanished } from '../src/story/banished.js';
 
 const cellOf = (x: number, z: number): [number, number] => [Math.floor(x / COUNTRY_CELL), Math.floor(z / COUNTRY_CELL)];
 
@@ -74,4 +77,14 @@ test('each land grows its own country, and nothing grows on the roads, in deep w
   assert.ok(kinds.AQUES!.has('maple') && kinds.AURA!.has('pine') && kinds.IGNIS!.has('snag'), 'each land its own trees');
   assert.equal(countryCell(0, 0).plants.length, 0, 'the city grows none');
   assert.equal(countryStands(0, 0).length, 0);
+});
+
+test('every hamlet has its own name, none of them banished, and the map list matches the country (re-run scripts/hamlet-places.ts if not)', () => {
+  const list = hamlets();
+  assert.deepEqual(HAMLET_PLACES.map(h => ({ ...h })), list.map(h => ({ id: h.id, name: h.name, land: h.land, x: Math.round(h.x), z: Math.round(h.z) })));
+  assert.equal(new Set(list.map(h => h.name)).size, list.length, 'no two hamlets share a name');
+  for (const h of list) {
+    assert.ok(!speaksBanished(h.name), `${h.name} speaks no banished name`);
+    assert.equal(worldPlace(h.id)?.name, h.name, `${h.name} is a place on the map`);
+  }
 });

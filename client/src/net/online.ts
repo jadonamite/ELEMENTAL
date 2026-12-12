@@ -11,6 +11,8 @@ import { parseOutfit, type OutfitId } from '../body.js';
 import type { EnemyTemplate } from '../enemy.js';
 import type { HeroInstance } from '../hero.js';
 import type { HoundTemplate } from '../monsters/hound.js';
+import { applyHoundLook, HOUND_LOOKS } from '../monsters/hound-look.js';
+import { worldLand } from '../../../shared/src/world/atlas/world.js';
 import { NetEnemy, RemotePlayer, type PuppetTemplate } from './puppets.js';
 import { NetSerpent } from './serpent-puppet.js';
 import { NetBoss, NetRival } from './boss-puppet.js';
@@ -128,6 +130,7 @@ export class OnlineSession {
   private readonly point = new Vector3();
   private readonly lastSent = new Vector3();
   private houndTemplate: PuppetTemplate | null = null;
+  private readonly houndLooks = new Map<string, PuppetTemplate>();
   private villainTemplate: PuppetTemplate | null = null;
   private readonly villainTemplates = new Map<string, PuppetTemplate>();
   private pingTimer = 0;
@@ -562,7 +565,7 @@ export class OnlineSession {
           e = new NetSerpent(v, this.game.scene, this.hudRoot, () => this.game.controller.position);
         } else {
           // The rival guild are benders: they wear the bender's body, with their names over them.
-          const template = v.kind === 'hound' ? this.houndTemplate
+          const template = v.kind === 'hound' ? this.houndOf(v.x, v.z)
             : (this.villainTemplates.get(v.kind === 'rival' ? 'bender' : v.kind) ?? this.villainTemplate);
           if (!template) continue;
           e = v.kind === 'rival'
@@ -579,6 +582,17 @@ export class OnlineSession {
         this.enemies.delete(id);
       }
     }
+  }
+
+  /** The hound's body in the look of the land it hunts: out in the open world each nation's beasts glow with its power. */
+  private houndOf(x: number, z: number): PuppetTemplate | null {
+    const base = this.houndTemplate;
+    if (!base) return null;
+    const nation = this.zone === 'wilds' ? houndNation(x, z) : 'IGNIS';
+    if (nation === 'IGNIS') return base;
+    let t = this.houndLooks.get(nation);
+    if (!t) { const look = HOUND_LOOKS[nation]; t = { ...base, look: (m) => applyHoundLook(m, look) }; this.houndLooks.set(nation, t); }
+    return t;
   }
 
   private dropPlayer(id: string): void {
@@ -690,4 +704,10 @@ export class OnlineSession {
     this.enemies.clear();
     this.link.close();
   }
+}
+
+/** Which nation's hound hunts at a point of the open world: the land's own; the capital and the wild isles keep the ember look. */
+export function houndNation(x: number, z: number): 'IGNIS' | 'AQUES' | 'TERRA' | 'AURA' {
+  const n = worldLand(x, z).nation;
+  return n === 'AQUES' || n === 'TERRA' || n === 'AURA' ? n : 'IGNIS';
 }

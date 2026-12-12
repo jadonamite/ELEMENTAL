@@ -15,6 +15,7 @@ import {
   CHROMARA_CITY, ignisToWorld, lineLength, WILD_ISLES, zoneToWorld, ZONE_ORIGINS,
   type Pt, type WorldNation, type WorldZone,
 } from './world.js';
+import { HAMLET_PLACES } from './hamlet-places.js';
 
 /**
  * Every place in the world at its world position (world.ts), and every road between them: the roads each zone
@@ -168,8 +169,13 @@ function islePlaces(): WorldPlace[] {
   return WILD_ISLES.map(i => ({ id: `isle:${i.id}`, name: i.name, kind: 'isle' as const, nation: 'WILD' as const, x: i.x, z: i.z, radius: Math.min(i.rx, i.rz) * 0.7, tier: 3 as const }));
 }
 
+/** The hamlets by the roads out in each nation's country (atlas/country.ts), from their baked list. */
+function hamletPlaces(): WorldPlace[] {
+  return HAMLET_PLACES.map(h => ({ id: h.id, name: h.name, kind: 'settlement' as const, nation: h.land, x: h.x, z: h.z, radius: 34, tier: 3 as const }));
+}
+
 export const WORLD_PLACES: readonly WorldPlace[] = [
-  ...chromaraPlaces(), ...ignisPlaces(), ...HOME_ZONE_LIST.flatMap(homePlaces), ...digPlaces(), ...islePlaces(),
+  ...chromaraPlaces(), ...ignisPlaces(), ...HOME_ZONE_LIST.flatMap(homePlaces), ...digPlaces(), ...islePlaces(), ...hamletPlaces(),
 ];
 
 export const worldPlace = (id: string): WorldPlace | undefined => WORLD_PLACES.find(p => p.id === id);

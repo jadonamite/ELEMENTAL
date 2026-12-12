@@ -30,6 +30,8 @@ export function zonePointToWorld(zone: string | undefined, x: number, z: number)
 export function placeMinZoom(place: WorldPlace): number {
   const home = place.nation !== 'IGNIS' && place.nation !== 'CHROMARA' && place.nation !== 'WILD';
   if (place.tier === 1) return 1;
+  // The hamlets out by the roads come in once the map is close enough to follow a road by.
+  if (place.id.startsWith('hamlet:')) return 3;
   if (place.kind === 'fort' || place.kind === 'harbour' || place.kind === 'quarter' || place.kind === 'peak') return home ? 3 : 2;
   if (place.kind === 'ward') return 2;
   if (place.tier === 2) return home ? 6 : 2.5;
