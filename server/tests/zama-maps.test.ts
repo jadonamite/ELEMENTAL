@@ -19,7 +19,7 @@ const fixed = (n: number) => () => n;
 function log(name: 'Dug' | 'DigSettled', args: Record<string, unknown>) {
   const topics = encodeEventTopics({ abi: mapsAbi, eventName: name, args: args as any });
   const data = name === 'Dug'
-    ? encodeAbiParameters([{ type: 'uint16' }, { type: 'uint16' }, { type: 'bytes32' }], [args.x as number, args.z as number, args.found as Hex])
+    ? encodeAbiParameters([{ type: 'bytes32' }], [args.found as Hex])
     : encodeAbiParameters([{ type: 'bool' }, { type: 'bool' }], [args.found as boolean, args.claimed as boolean]);
   return { address: MAPS_AT, topics, data, blockHash: H(1), blockNumber: 1n, logIndex: 0, transactionHash: H(2), transactionIndex: 0, removed: false };
 }
@@ -32,20 +32,27 @@ test('the map desk buries from the cache table, draws for the wallet, and settle
   const calls = () => sent.map((d) => decodeFunctionData({ abi: mapsAbi, data: d }));
   const receipts = new Map<Hex, any>();
   const client = {
-    readContract: async () => [true, false, 0, 0, 128, 2, H(5), H(6)],
+    readContract: async ({ functionName }: any) => {
+      if (functionName === 'unsettledBefore') return [8n];
+      if (functionName === 'digOf') return [3n, WALLET, H(8), false];
+      if (functionName === 'claimOf') return 9n;
+      return [true, false, 0, 0, 128, 2, H(5), H(6)];
+    },
     waitForTransactionReceipt: async ({ hash }: { hash: Hex }) => receipts.get(hash) ?? { status: 'success', logs: [] },
   };
   const queue = new ChainQueue({ db, client: client as any, log: () => {}, send: async (_s, call) => {
     sent.push(call.data);
     const hash = H(100 + sent.length);
     const c = decodeFunctionData({ abi: mapsAbi, data: call.data });
-    if (c.functionName === 'dig') receipts.set(hash, { status: 'success', logs: [log('Dug', { digId: 9n, cacheId: c.args[0], digger: WALLET, x: c.args[2], z: c.args[3], found: H(7) })] });
+    if (c.functionName === 'dig') receipts.set(hash, { status: 'success', logs: [log('Dug', { digId: 9n, cacheId: 3n, digger: WALLET, found: H(7) })] });
     if (c.functionName === 'confirmDig') receipts.set(hash, { status: 'success', logs: [log('DigSettled', { digId: 9n, cacheId: 3n, digger: WALLET, found: true, claimed: true })] });
     return hash;
   } });
   const settings = { relayers: [privateKeyToAccount(generatePrivateKey())], deployment: { chainId: 11155111, maps: MAPS_AT, chroma: MAPS_AT, items: MAPS_AT, notes: MAPS_AT, carried: MAPS_AT } } as any;
   const wallets = { of: (a: string) => a === 'holder' ? { accountId: a, address: WALLET, relayer: 0 } as any : null, byAddress: () => null };
-  const desk = new MapDesk({ settings, queue, client: client as any, fhe: () => ({ publicDecrypt: async () => ({ value: 1n, proof: '0xab' as Hex }) }) }, wallets);
+  const encrypted: bigint[] = [];
+  const encrypt = async (_s: unknown, _c: unknown, v: bigint) => { encrypted.push(v); return { handle: H(77), inputProof: '0xee' as Hex }; };
+  const desk = new MapDesk({ settings, queue, client: client as any, encrypt, fhe: () => ({ publicDecrypt: async (h: Hex) => ({ value: h === H(8) ? 0n : 1n, proof: '0xab' as Hex }) }) }, wallets);
   assert.equal(desk.canHold('holder'), true);
   assert.equal(desk.canHold('nobody'), false);
   const square = { id: 'sq', name: 'Sq', near: 'n', cornerX: -64, cornerZ: 32, size: 128 } as any;
@@ -54,9 +61,13 @@ test('the map desk buries from the cache table, draws for the wallet, and settle
   await desk.drawMap(4, 3, 'holder');
   assert.deepEqual(calls()[1]!.args, [4n, 3n, WALLET]);
   await assert.rejects(desk.drawMap(5, 3, 'nobody'), /wallet/);
-  assert.deepEqual(await desk.dig(3, 'holder', 10, 20, 'k'), { found: true, claimed: true });
-  assert.deepEqual(calls().slice(2).map((c) => c.functionName), ['dig', 'confirmDig']);
+  assert.deepEqual(await desk.dig(3, 'holder', 10, 20, 'k', 4), { found: true, claimed: true });
+  // The spot goes encrypted; on a find the earlier dig still waiting is settled too, so the claim is judged.
+  assert.deepEqual(encrypted, [10n * 65536n + 20n]);
+  assert.deepEqual(calls().slice(2).map((c) => c.functionName), ['dig', 'confirmDig', 'confirmDig']);
+  assert.deepEqual(calls()[2]!.args, [4n, WALLET, H(77), '0xee']);
   assert.deepEqual(calls()[3]!.args, [9n, true, '0xab']);
+  assert.deepEqual(calls()[4]!.args, [8n, false, '0xab']);
   const sealed = await desk.sealedFor(3);
   assert.deepEqual(sealed, { contract: MAPS_AT, claimed: false, x: H(5), z: H(6) });
   db.close();

@@ -26,7 +26,8 @@ export interface MapChain {
   canHold(accountId: string): boolean;
   bury(cacheId: number, square: DigSquare): Promise<void>;
   drawMap(mapId: number, cacheId: number, accountId: string): Promise<void>;
-  dig(cacheId: number, accountId: string, x: number, z: number, key: string): Promise<{ found: boolean; claimed: boolean }>;
+  /** A dig for the cache by the holder of map `mapId` to it. */
+  dig(cacheId: number, accountId: string, x: number, z: number, key: string, mapId: number): Promise<{ found: boolean; claimed: boolean }>;
   /** The wallet a sealed map is handed to, when this player has one. */
   walletOf?(accountId: string): string | null;
   /** True when Maps.sol has map `mapId` in this player's wallet. */
@@ -285,22 +286,21 @@ export async function digOnChain(accountId: string, square: DigSquare, cacheIds:
   for (const cacheId of cacheIds) {
     // The chain decides who holds a sealed map: one the digger's wallet handed elsewhere is no longer theirs to dig
     // with, and the ledger moves it to match.
+    // Maps.sol digs only for a map's holder.
+    const map = db.prepare('SELECT id FROM treasure_maps WHERE cache_id = ? AND holder = ?').get(cacheId, accountId) as { id: number } | undefined;
+    if (!map) continue;
     if (c.holderOf) {
-      const map = db.prepare('SELECT id FROM treasure_maps WHERE cache_id = ? AND holder = ?').get(cacheId, accountId) as { id: number } | undefined;
-      if (map) {
-        const holder = await c.holderOf(map.id);
-        if (holder !== accountId) {
-          db.prepare('UPDATE treasure_maps SET holder = ? WHERE id = ? AND holder = ?').run(holder, map.id, accountId);
-          continue;
-        }
+      const holder = await c.holderOf(map.id);
+      if (holder !== accountId) {
+        db.prepare('UPDATE treasure_maps SET holder = ? WHERE id = ? AND holder = ?').run(holder, map.id, accountId);
+        continue;
       }
     }
-    const verdict = await track(c.dig(cacheId, accountId, here.x, here.z, `${cacheId}:${accountId}:${now}`));
+    const verdict = await track(c.dig(cacheId, accountId, here.x, here.z, `${cacheId}:${accountId}:${now}`, map.id));
     if (!verdict.found) continue;
     if (verdict.claimed) {
       db.prepare('UPDATE caches SET claimed_by = ?, claimed_at = ? WHERE id = ? AND claimed_by IS NULL').run(accountId, now, cacheId);
-      const map = db.prepare('SELECT id FROM treasure_maps WHERE cache_id = ? AND holder = ?').get(cacheId, accountId) as { id: number } | undefined;
-      return { found: true, cacheId, mapId: map?.id ?? 0, square };
+      return { found: true, cacheId, mapId: map.id, square };
     }
     // Someone proved a find first: the cache is gone.
     db.prepare("UPDATE caches SET claimed_by = COALESCE(claimed_by, 'chain'), claimed_at = COALESCE(claimed_at, ?) WHERE id = ?").run(now, cacheId);

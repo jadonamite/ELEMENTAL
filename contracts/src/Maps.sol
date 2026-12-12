@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.27;
 
-import {FHE, ebool, euint16} from "@fhevm/solidity/lib/FHE.sol";
+import {FHE, ebool, euint16, euint64, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
 import {ZamaEthereumConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
@@ -14,9 +14,11 @@ import {ILoot} from "./interfaces/ILoot.sol";
 /// is public, and every holder it passes through can read the spot.
 ///
 /// Digging: the game attests where the digger stands (from its own simulation, never the client's
-/// word), and the contract compares that spot with the buried one under encryption; only "found:
-/// yes or no" is opened. The first proven find claims the cache: a sealed loot chest is rolled for the
-/// digger from the cache's table, and the buried spot is opened for everyone.
+/// word), encrypted, so a watcher of the chain learns neither where anyone dug nor where the cache
+/// isn't. Only the digger of a map to the cache may dig for it. The contract compares that spot with
+/// the buried one under encryption; only "found: yes or no" is opened. The earliest dig that found it
+/// claims the cache, whatever order the proofs land in: a sealed loot chest is rolled for that digger
+/// from the cache's table, and the buried spot is opened for everyone.
 ///
 /// Spots are offsets inside the square, in whole metres, from its public corner.
 contract Maps is ZamaEthereumConfig, PlayerAuth, AccessControl {
@@ -41,6 +43,7 @@ contract Maps is ZamaEthereumConfig, PlayerAuth, AccessControl {
         address digger;
         ebool found;
         bool settled;
+        bool foundOpen;
     }
 
     ILoot public immutable loot;
@@ -49,11 +52,16 @@ contract Maps is ZamaEthereumConfig, PlayerAuth, AccessControl {
     mapping(uint256 mapId => address holder) public holderOf;
     mapping(uint256 digId => Dig) private _digs;
     uint256 public digCount;
+    /// Each cache's digs in order, and how far along them the claim has been judged.
+    mapping(uint256 cacheId => uint256[] digIds) private _cacheDigs;
+    mapping(uint256 cacheId => uint256 next) private _judged;
+    mapping(uint256 cacheId => uint256 digId) public claimOf;
 
     event CacheBuried(uint256 indexed cacheId, int32 cornerX, int32 cornerZ, uint16 size, uint16 reach, bytes32 lootTable);
     event MapDrawn(uint256 indexed mapId, uint256 indexed cacheId, address indexed holder);
     event MapHanded(uint256 indexed mapId, address indexed from, address indexed to);
-    event Dug(uint256 indexed digId, uint256 indexed cacheId, address indexed digger, uint16 x, uint16 z, ebool found);
+    event Dug(uint256 indexed digId, uint256 indexed cacheId, address indexed digger, ebool found);
+    event Claimed(uint256 indexed cacheId, uint256 indexed digId, address indexed digger);
     event DigSettled(uint256 indexed digId, uint256 indexed cacheId, address indexed digger, bool found, bool claimed);
 
     error CacheExists(uint256 cacheId);
@@ -63,7 +71,6 @@ contract Maps is ZamaEthereumConfig, PlayerAuth, AccessControl {
     error MapExists(uint256 mapId);
     error NotMapHolder(uint256 mapId, address player);
     error InvalidReceiver(address to);
-    error OutsideSquare(uint16 x, uint16 z);
     error NoDig(uint256 digId);
     error DigSettledAlready(uint256 digId);
 
@@ -124,20 +131,33 @@ contract Maps is ZamaEthereumConfig, PlayerAuth, AccessControl {
         emit MapHanded(mapId, player, to);
     }
 
-    /// The game attests that `digger` dug at (x, z) inside the cache's square.
-    function dig(uint256 cacheId, address digger, uint16 x, uint16 z) external onlyRole(GameRoles.GAME) returns (uint256 digId) {
+    /// The game attests that `digger`, holding map `mapId`, dug at a spot inside its cache's square,
+    /// sent encrypted as x * 65536 + z (offsets from the corner) so the chain never shows it. A spot
+    /// outside the square counts as its nearest edge.
+    function dig(uint256 mapId, address digger, externalEuint64 spot, bytes calldata inputProof)
+        external
+        onlyRole(GameRoles.GAME)
+        returns (uint256 digId)
+    {
+        if (holderOf[mapId] != digger || digger == address(0)) revert NotMapHolder(mapId, digger);
+        uint256 cacheId = cacheOfMap[mapId];
         Cache storage c = _open(cacheId);
-        if (x >= c.size || z >= c.size) revert OutsideSquare(x, z);
+        euint64 packed = FHE.fromExternal(spot, inputProof);
+        euint16 edge = FHE.asEuint16(c.size - 1);
+        euint16 x = FHE.min(FHE.asEuint16(FHE.shr(packed, 16)), edge);
+        euint16 z = FHE.min(FHE.asEuint16(packed), edge);
         ebool found = FHE.and(_near(c.x, x, c.reach), _near(c.z, z, c.reach));
         FHE.allowThis(found);
         FHE.allow(found, digger);
         FHE.makePubliclyDecryptable(found);
         digId = ++digCount;
-        _digs[digId] = Dig({cacheId: cacheId, digger: digger, found: found, settled: false});
-        emit Dug(digId, cacheId, digger, x, z, found);
+        _digs[digId] = Dig({cacheId: cacheId, digger: digger, found: found, settled: false, foundOpen: false});
+        _cacheDigs[cacheId].push(digId);
+        emit Dug(digId, cacheId, digger, found);
     }
 
-    /// Anyone posts the dig's proof. The first proven find claims the cache.
+    /// Anyone posts a dig's proof. Once every earlier dig for the cache is settled too, the earliest
+    /// that found it claims it; `claimed` says whether this post made this dig the claim.
     function confirmDig(uint256 digId, bool found, bytes calldata decryptionProof) external {
         Dig storage d = _digs[digId];
         if (d.digger == address(0)) revert NoDig(digId);
@@ -146,15 +166,19 @@ contract Maps is ZamaEthereumConfig, PlayerAuth, AccessControl {
         handles[0] = FHE.toBytes32(d.found);
         FHE.checkSignatures(handles, abi.encode(found), decryptionProof);
         d.settled = true;
-        Cache storage c = _caches[d.cacheId];
-        bool claims = found && !c.claimed;
-        if (claims) {
-            c.claimed = true;
-            FHE.makePubliclyDecryptable(c.x);
-            FHE.makePubliclyDecryptable(c.z);
-            loot.roll(chestIdOf(d.cacheId), c.lootTable, d.digger);
-        }
-        emit DigSettled(digId, d.cacheId, d.digger, found, claims);
+        d.foundOpen = found;
+        _judge(d.cacheId);
+        emit DigSettled(digId, d.cacheId, d.digger, found, claimOf[d.cacheId] == digId);
+    }
+
+    /// The digs for a cache still to be settled before its claim can be judged, earliest first.
+    function unsettledBefore(uint256 cacheId, uint256 digId) external view returns (uint256[] memory ids) {
+        uint256[] storage all = _cacheDigs[cacheId];
+        uint256 n = 0;
+        for (uint256 i = _judged[cacheId]; i < all.length && all[i] < digId; i++) if (!_digs[all[i]].settled) n++;
+        ids = new uint256[](n);
+        n = 0;
+        for (uint256 i = _judged[cacheId]; i < all.length && all[i] < digId; i++) if (!_digs[all[i]].settled) ids[n++] = all[i];
     }
 
     function digOf(uint256 digId) external view returns (uint256 cacheId, address digger, ebool found, bool settled) {
@@ -167,11 +191,31 @@ contract Maps is ZamaEthereumConfig, PlayerAuth, AccessControl {
         return uint256(keccak256(abi.encode("elemental.cache", cacheId)));
     }
 
-    /// |spot - at| <= reach, without underflow: spot <= at + reach and spot + reach >= at.
-    function _near(euint16 spot, uint16 at, uint16 reach) private returns (ebool) {
-        uint32 top = uint32(at) + reach;
-        uint16 upper = top > type(uint16).max ? type(uint16).max : uint16(top);
-        return FHE.and(FHE.le(spot, upper), FHE.ge(FHE.add(spot, reach), at));
+    /// Walks the cache's settled digs in order; the first that found it claims it.
+    function _judge(uint256 cacheId) private {
+        Cache storage c = _caches[cacheId];
+        uint256[] storage all = _cacheDigs[cacheId];
+        uint256 i = _judged[cacheId];
+        while (i < all.length && !c.claimed) {
+            Dig storage d = _digs[all[i]];
+            if (!d.settled) break;
+            if (d.foundOpen) {
+                c.claimed = true;
+                claimOf[cacheId] = all[i];
+                FHE.makePubliclyDecryptable(c.x);
+                FHE.makePubliclyDecryptable(c.z);
+                loot.roll(chestIdOf(cacheId), c.lootTable, d.digger);
+                emit Claimed(cacheId, all[i], d.digger);
+            }
+            i++;
+        }
+        _judged[cacheId] = i;
+    }
+
+    /// |spot - at| <= reach. Both are below the square's side (at most 32768) and reach is below it too,
+    /// so neither sum wraps.
+    function _near(euint16 spot, euint16 at, uint16 reach) private returns (ebool) {
+        return FHE.and(FHE.le(spot, FHE.add(at, reach)), FHE.ge(FHE.add(spot, reach), at));
     }
 
     function _letRead(Cache storage c, address who) private {

@@ -1,6 +1,6 @@
 // What every feature desk does with the chain: send a call from one relayer lane and wait for it to
 // be mined, and open a publicly decryptable handle with Zama's proof.
-import { parseEventLogs, type Address, type Hex, type Log, type PublicClient, type TransactionReceipt } from 'viem';
+import { parseEventLogs, type Account, type Address, type Hex, type Log, type PublicClient, type TransactionReceipt } from 'viem';
 import type { Fhe } from '@elemental/holdings';
 import type { ChainQueue } from './queue.js';
 import type { ZamaSettings } from './settings.js';
@@ -12,6 +12,8 @@ export interface DeskDeps {
   client: Pick<PublicClient, 'waitForTransactionReceipt' | 'readContract'>;
   /** Public decryption with proof; any key can do it. */
   fhe: () => Pick<Fhe, 'publicDecrypt' | 'publicDecryptMany'>;
+  /** Encrypts a value a relayer will send to `contract`, bound to that relayer, for a desk that hides its inputs. */
+  encrypt?: (sender: Account, contract: Address, value: bigint) => Promise<{ handle: Hex; inputProof: Hex }>;
 }
 
 export class ChainRefused extends Error {}

@@ -1,7 +1,7 @@
 // The game server's side of the chain: bound wallets, the relayer pool, the send queue, treasury
 // payments and the indexer. `zama()` is null when chain settings are absent.
 import type { DatabaseSync } from 'node:sqlite';
-import { encodeFunctionData, getAddress, type Hex } from 'viem';
+import { encodeFunctionData, getAddress, type Account, type Address, type Hex } from 'viem';
 import { checkRelayRequest, chromaAbi, type RelayRequest } from '@elemental/holdings';
 import { ARRIVAL_GRANT, TREASURY_ACCOUNT_ID } from '@elements/shared';
 import { getDatabase } from '../db.js';
@@ -59,7 +59,7 @@ export class ZamaService {
       ? new DrawingDesk({ settings, db, queue: this.queue, wallets: this.wallets, client, fhe: () => fheFor(settings, settings.treasury) })
       : null;
     this.loot = settings.deployment.loot ? new LootDesk(settings, db, this.queue, this.wallets) : null;
-    const desk = { settings, queue: this.queue, client, fhe: () => fheFor(settings, settings.treasury) };
+    const desk = { settings, queue: this.queue, client, fhe: () => fheFor(settings, settings.treasury), encrypt: (sender: Account, contract: Address, value: bigint) => encryptAs(settings, sender, contract, value) };
     this.market = settings.deployment.market ? new MarketDesk(desk, db, this.wallets) : null;
     this.gate = settings.deployment.gate || settings.deployment.roads ? new GateDesk(desk, db, this.wallets) : null;
     this.rumours = settings.deployment.rumours ? new RumourDesk(desk) : null;

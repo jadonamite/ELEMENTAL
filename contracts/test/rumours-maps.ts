@@ -115,7 +115,7 @@ describe("Lane F: rumours and treasure maps (mock)", function () {
       await (await maps.grantRole(GAME, server.address)).wait();
     });
 
-    it("the spot is rolled on chain; a map lets its holder read it; the first proven dig claims the chest", async function () {
+    it("the spot is rolled on chain; a map lets its holder read it; the earliest dig that found it claims the chest", async function () {
       const b = await (await maps.connect(server).bury(1n, -500, 200, 64, 2, CHEST)).wait();
       console.log(`      bury: gas ${b.gasUsed} HCU ${fhevm.computeTransactionHCU(b).globalHCU}`);
       await expectRejected(maps.connect(server).bury(2n, 0, 0, 60, 2, CHEST), "square not a power of two");
@@ -136,21 +136,37 @@ describe("Lane F: rumours and treasure maps (mock)", function () {
         await (await maps.confirmDig(digId, open.value, open.proof)).wait();
         return open.value as boolean;
       };
-      const far = (v: bigint) => Number((v + 32n) % 64n);
-      await (await maps.connect(server).dig(1n, player.address, far(x), far(z))).wait();
+      const far = (v: bigint) => (v + 32n) % 64n;
+      const spot = async (sx: bigint, sz: bigint) => {
+        const e = await fhevm.createEncryptedInput(P, server.address).add64(sx * 65536n + sz).encrypt();
+        return [e.handles[0], e.inputProof] as const;
+      };
+      await (await maps.connect(server).drawMap(8n, 1n, player.address)).wait();
+      await expectRejected(maps.connect(server).dig(8n, other.address, ...(await spot(x, z))), "dig without holding the map");
+      const d1 = await (await maps.connect(server).dig(8n, player.address, ...(await spot(far(x), far(z))))).wait();
+      const dug = d1.logs.map((l: any) => { try { return maps.interface.parseLog(l); } catch { return null; } }).find((e: any) => e?.name === "Dug");
+      expect(dug.fragment.inputs.map((i: any) => i.name)).to.deep.equal(["digId", "cacheId", "digger", "found"], "the spot is not in the event");
       expect(await settle(1n)).to.equal(false);
-      await expectRejected(maps.connect(server).dig(1n, player.address, 64, 0), "outside the square");
+      // A spot past the square counts as its edge rather than being refused.
+      await (await maps.connect(server).dig(8n, player.address, ...(await spot(65535n, 65535n)))).wait();
+      expect(await settle(2n)).to.equal(x === 63n && z === 63n);
+      if (x === 63n && z === 63n) return;
 
-      await (await maps.connect(server).dig(1n, other.address, Number(x) + (x > 0n ? -1 : 1), Number(z))).wait();
-      await (await maps.connect(server).dig(1n, player.address, Number(x), Number(z))).wait();
-      expect(await settle(2n)).to.equal(true);
+      // The holder digs on the spot; a watcher with the other map digs near it after. The watcher's proof lands
+      // first, but the earliest find claims.
+      await (await maps.connect(server).dig(8n, player.address, ...(await spot(x, z)))).wait();
+      await (await maps.connect(server).dig(7n, other.address, ...(await spot(x > 0n ? x - 1n : x + 1n, z)))).wait();
+      expect(await settle(4n)).to.equal(true);
+      expect((await maps.cacheOf(1n)).claimed).to.equal(false, "not judged while an earlier dig waits for its proof");
+      expect(await maps.unsettledBefore(1n, 4n)).to.deep.equal([3n]);
       expect(await settle(3n)).to.equal(true);
       const after = await maps.cacheOf(1n);
       expect(after.claimed).to.equal(true);
+      expect(await maps.claimOf(1n)).to.equal(3n);
       expect(await maps.chestIdOf(1n)).to.equal(cacheChestIdOf(1n), "the game lists the chest under the id the contract rolls");
       const [owner] = await loot.chestOf(await maps.chestIdOf(1n));
-      expect(owner).to.equal(other.address, "the first proven find wins");
-      await expectRejected(maps.connect(server).dig(1n, player.address, Number(x), Number(z)), "a claimed cache");
+      expect(owner).to.equal(player.address, "the earliest find wins, not the first proof");
+      await expectRejected(maps.connect(server).dig(8n, player.address, ...(await spot(x, z))), "a claimed cache");
     });
   });
 });

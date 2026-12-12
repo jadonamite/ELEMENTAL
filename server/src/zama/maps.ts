@@ -68,16 +68,39 @@ export class MapDesk extends Desk {
   }
 
   /**
-   * Attests a dig at (x, z) inside the cache's square, opens the contract's "found" and posts the
-   * proof. `key` keeps one dig from being sent twice.
+   * Attests a dig at (x, z) inside the cache's square by the holder of map `mapId`, encrypted so the chain
+   * never shows the spot; opens the contract's "found" and posts the proof. The earliest dig that found
+   * the cache claims it, so on a find this also settles any earlier dig still waiting for its proof (anyone
+   * may post one), then reads who claimed. `key` keeps one dig from being sent twice.
    */
-  async dig(cacheId: number, accountId: string, x: number, z: number, key: string): Promise<DigVerdict> {
-    const call = encodeFunctionData({ abi: mapsAbi, functionName: 'dig', args: [BigInt(cacheId), this.boundWallet(accountId), x, z] });
+  async dig(cacheId: number, accountId: string, x: number, z: number, key: string, mapId: number): Promise<DigVerdict> {
+    if (!this.d.encrypt) throw new ChainRefused('No encryption for digs');
+    const sender = this.lane(accountId);
+    const spot = await this.d.encrypt(sender, this.address, BigInt(x) * 65536n + BigInt(z));
+    const call = encodeFunctionData({ abi: mapsAbi, functionName: 'dig', args: [BigInt(mapId), this.boundWallet(accountId), spot.handle, spot.inputProof] });
     const dug = this.event(mapsAbi, 'Dug', await this.send(accountId, accountId, 'maps.dig', { to: this.address, data: call }, `maps.dig:${key}`), this.address);
-    const { value, proof } = await this.open(dug.found as Hex);
-    const data = encodeFunctionData({ abi: mapsAbi, functionName: 'confirmDig', args: [dug.digId as bigint, value === 1n, proof] });
-    const settled = this.event(mapsAbi, 'DigSettled', await this.send(accountId, accountId, 'maps.settle', { to: this.address, data }, `maps.settle:${key}`), this.address);
-    return { found: Boolean(settled.found), claimed: Boolean(settled.claimed) };
+    const digId = dug.digId as bigint;
+    const found = await this.settle(accountId, digId, dug.found as Hex, `maps.settle:${key}`);
+    if (!found) return { found: false, claimed: false };
+    const earlier = await this.d.client.readContract({ address: this.address, abi: mapsAbi, functionName: 'unsettledBefore', args: [BigInt(cacheId), digId] }) as readonly bigint[];
+    for (const id of earlier) {
+      const d = await this.d.client.readContract({ address: this.address, abi: mapsAbi, functionName: 'digOf', args: [id] }) as readonly unknown[];
+      // Another may post the same proof first; then this one is refused, which is fine.
+      await this.settle(accountId, id, d[2] as Hex, `maps.settle:dig:${id}`).catch(() => false);
+    }
+    const claim = await this.d.client.readContract({ address: this.address, abi: mapsAbi, functionName: 'claimOf', args: [BigInt(cacheId)] }) as bigint;
+    return { found: true, claimed: claim === digId };
+  }
+
+  private async settle(accountId: string, digId: bigint, handle: Hex, onceKey: string): Promise<boolean> {
+    const { value, proof } = await this.open(handle);
+    const data = encodeFunctionData({ abi: mapsAbi, functionName: 'confirmDig', args: [digId, value === 1n, proof] });
+    await this.send(accountId, accountId, 'maps.settle', { to: this.address, data }, onceKey).catch(async (e) => {
+      // Someone else posted this dig's proof first: what it found is the same either way.
+      const d = await this.d.client.readContract({ address: this.address, abi: mapsAbi, functionName: 'digOf', args: [digId] }) as readonly unknown[];
+      if (!d[3]) throw e;
+    });
+    return value === 1n;
   }
 
   /** The sealed spot a holder decrypts in their browser. */
