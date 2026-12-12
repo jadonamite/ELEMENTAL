@@ -8,6 +8,7 @@ import balance from '../../../shared/balance.json';
 import { basicsFrom, fheFor, type ChainFacts } from './sdk.js';
 import { call } from '../economy/api.js';
 import { startWalletHost } from './wallet-host.js';
+import { NEVER_EXPIRES, operatorKeeper } from './operators.js';
 
 interface ServerChainConfig extends ChainFacts {
   wallet?: string | null;
@@ -49,13 +50,13 @@ export interface ChainHoldingsView {
 
 type Holdings = ReturnType<typeof createHoldings>;
 
-const NEVER_EXPIRES = 2n ** 47n;
 
 export class ChainSession {
   readonly view: ChainHoldingsView = { purse: null, banked: null, items: null, chests: [], settling: null, lastTx: null };
   private readonly listeners = new Set<(view: ChainHoldingsView) => void>();
   private refreshing: Promise<void> | null = null;
   private refreshAgain = false;
+  private readonly operator: ReturnType<typeof operatorKeeper>;
 
   private constructor(
     private readonly holdings: Holdings,
@@ -63,7 +64,9 @@ export class ChainSession {
     private readonly client: { readContract(args: any): Promise<unknown> },
     readonly address: Address,
     private readonly treasury: Address | null = null,
-  ) {}
+  ) {
+    this.operator = operatorKeeper(holdings);
+  }
 
   /**
    * Starts the player's chain session, or answers null when the server has no chain open.
@@ -89,7 +92,15 @@ export class ChainSession {
     await holdings.grantPermit();
     const session = new ChainSession(holdings, basics.deployment, basics.publicClient as any, wallet.address, config.treasury ? getAddress(config.treasury) : null);
     void session.refresh();
+    // The watch charges duty and fines at the gate (and the road scan follows it), so the gate must be
+    // allowed to draw from the purse before the first ride out, declared or not. Retried before a declaration.
+    void session.gateReady().catch(() => {});
     return session;
+  }
+
+  /** Makes Gate an operator of this player's coin, once; a no-op where the gate is not on chain. */
+  gateReady(): Promise<void> {
+    return this.deployment.gate ? this.operator('chroma', this.deployment.gate) : Promise.resolve();
   }
 
   /** Signs and relays an action that carries no amount, such as opening the Drawing. */
@@ -226,6 +237,7 @@ export class ChainSession {
     this.view.settling = 'Handing in your papers';
     this.emit();
     try {
+      await this.gateReady();
       const { hash } = await this.holdings.declare(BigInt(value));
       this.view.lastTx = hash;
       return hash;
