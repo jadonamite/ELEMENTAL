@@ -14,7 +14,16 @@ import { ChainQueue } from '../src/zama/queue.js';
 import { WalletBook } from '../src/zama/wallets.js';
 
 const LOOT = '0xa8a83172581E041E6D09f2AE4a0A97d611c37857';
-const settle = () => new Promise((r) => setTimeout(r, 20));
+let sentTotal = 0;
+/** Waits until no new chain call has gone out for a few ticks (the queue runs in the background). */
+const settle = async () => {
+  let last = -1, still = 0;
+  for (let i = 0; i < 200 && still < 3; i++) {
+    await new Promise((r) => setTimeout(r, 10));
+    still = sentTotal === last ? still + 1 : 0;
+    last = sentTotal;
+  }
+};
 
 function setup() {
   const db = new DatabaseSync(':memory:');
@@ -25,7 +34,7 @@ function setup() {
   const client = { waitForTransactionReceipt: async () => ({ status: 'success' }) as any };
   const queue = new ChainQueue({
     db, client, log: () => {},
-    send: async (s, call) => { sent.push({ from: s.address, data: call.data }); return `0x${String(sent.length).padStart(64, '0')}` as Hex; },
+    send: async (s, call) => { sentTotal++; sent.push({ from: s.address, data: call.data }); return `0x${String(sent.length).padStart(64, '0')}` as Hex; },
   });
   const relayers = [privateKeyToAccount(generatePrivateKey()), privateKeyToAccount(generatePrivateKey())] as any;
   const settings = { relayers, deployment: { chainId: 11155111, loot: LOOT } } as any;

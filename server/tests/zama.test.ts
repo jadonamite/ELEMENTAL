@@ -11,6 +11,11 @@ import { ChainQueue } from '../src/zama/queue.js';
 import { ChainAccountError } from '../src/zama/store.js';
 import { WalletBook } from '../src/zama/wallets.js';
 
+/** Waits for `ok` to hold, for up to two seconds: the queue settles jobs in the background. */
+async function until(ok: () => boolean): Promise<void> {
+  for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
+}
+
 const WALLET_A = '0x1111111111111111111111111111111111111111';
 const WALLET_B = '0x2222222222222222222222222222222222222222';
 const relayer = privateKeyToAccount(`0x${'11'.repeat(32)}`);
@@ -76,7 +81,7 @@ test('a key sends its next job only after the last one is mined, and each record
   chain.release();
   assert.ok((await b).hash);
   assert.deepEqual(chain.sent, ['0x01', '0x02']);
-  await new Promise((r) => setTimeout(r, 10));
+  await until(() => settled.length === 2);
   assert.deepEqual(settled.sort(), ['one:done', 'two:done']);
   assert.equal(queue.jobsFor('alice').length, 2);
 });
@@ -120,7 +125,7 @@ test('after a restart, queued jobs are sent and sent jobs are watched', async ()
   const queue = new ChainQueue({ db, client: chain.client, send: chain.send, log: () => {} });
   queue.resume([relayer]);
   chain.release();
-  await new Promise((r) => setTimeout(r, 20));
+  await until(() => queue.jobsFor('alice').every((j) => j.status === 'done'));
   assert.deepEqual(chain.sent, ['0x01']);
   assert.deepEqual(queue.jobsFor('alice').map((j) => j.status).sort(), ['done', 'done']);
 });
