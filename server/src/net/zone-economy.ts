@@ -38,7 +38,7 @@ import { reportCrimeNear } from '../economy/agents/events/worldEvents.js';
 import { dropForDeath, dropForKill, flagFromRoom, isGuest, isOutsider, killerFor, lockedPurse, releaseForKill, tradeableChroma } from './money.js';
 import type { ServerPlayer, ZoneWorld } from './world.js';
 import { buyRumour } from '../story/rumourService.js';
-import { dig as digForCache, digOnChain, mapFromChest, mapsOf, takePinnedMap } from '../story/treasureService.js';
+import { buyMap, dig as digForCache, digOnChain, mapFromChest, mapsOf, takePinnedMap } from '../story/treasureService.js';
 import { armour } from './balance.js';
 import { chainLootTables, digLine, rollLootTable, TREASURE } from '@elements/shared';
 import { createLootPile } from '../economy/lootService.js';
@@ -341,6 +341,19 @@ export class ZoneEconomy {
       const map = takePinnedMap(p.accountId, this.db);
       return [{ to: id, type: 'map_reply', body: { ok: true, id: map.id, name: map.name } }, ...this.maps(id)];
     } catch (err) { return fail(err instanceof Error ? err.message : 'The board could not be read'); }
+  }
+
+  /** Buys a surveyor's map at the map seller's stall, standing at it. */
+  buyMap(id: string): EconEvent[] {
+    const p = this.world.players.get(id);
+    const fail = (error: string): EconEvent[] => [{ to: id, type: 'map_bought', body: { ok: false, error } }];
+    if (!p || isGuest(p.accountId)) return fail('Sign in to keep a map');
+    const stall = placesFor(this.world.zone).stalls.find((s) => s.id === TREASURE.mapSeller);
+    if (!stall || !atPlace(stall, p.x, p.z)) return fail('Stand at Dari\'s stall');
+    try {
+      const map = buyMap(p.accountId, this.clock(), this.db);
+      return [{ to: id, type: 'map_bought', body: { ok: true, id: map.id, name: map.name, price: TREASURE.mapPrice } }, ...this.maps(id), ...this.purse(id)];
+    } catch (err) { return fail(err instanceof Error ? err.message : 'Dari could not draw you a map'); }
   }
 
   /** Reads a sealed rumour early, paying its price, standing at the notice board. */

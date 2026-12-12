@@ -27,6 +27,7 @@ export type LedgerReason =
   | 'training_tithe'
   | 'awakening_burn'
   | 'rumour_bought'
+  | 'map_bought'
   | 'repair_fee'
   | 'upkeep_fee'
   | 'shop_purchase'

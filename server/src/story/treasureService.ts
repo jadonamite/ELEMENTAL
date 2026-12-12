@@ -6,6 +6,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { randomInt } from 'node:crypto';
 import { DIG_SQUARES, TREASURE, digFinds, digSquare, offsetIn, squareAt, type DigSquare } from '@elements/shared';
 import { getDatabase } from '../db.js';
+import { recordTransaction, getAccountBalance } from '../economy/ledgerService.js';
+import { getMerchant, saveMerchant } from '../economy/merchantService.js';
 
 export type Roll = (below: number) => number;
 const secureRoll: Roll = (below) => randomInt(below);
@@ -68,12 +70,12 @@ const heldMaps = (accountId: string, db: DatabaseSync): number =>
  * all the maps they may.
  */
 export function buryCache(
-  opts: { source: 'chest' | 'board'; holder?: string; rumourId?: number; now?: number },
+  opts: { source: 'chest' | 'board' | 'keeper'; holder?: string; rumourId?: number; now?: number },
   db: DatabaseSync = getDatabase(),
   roll: Roll = secureRoll,
 ): { cacheId: number; mapId: number; square: DigSquare } | null {
   const now = opts.now ?? Date.now();
-  if (opts.source === 'chest') {
+  if (opts.source !== 'board') {
     if (!opts.holder || openCaches(db) >= TREASURE.openCaches || heldMaps(opts.holder, db) >= TREASURE.mapsHeld) return null;
   }
   const square = DIG_SQUARES[roll(DIG_SQUARES.length)]!;
@@ -82,11 +84,36 @@ export function buryCache(
     .run(square.id, spot.x, spot.z, now, opts.rumourId ?? null);
   const cacheId = Number(cache.lastInsertRowid);
   const map = db.prepare('INSERT INTO treasure_maps (cache_id, holder, drawn_at, source) VALUES (?, ?, ?, ?)')
-    .run(cacheId, opts.source === 'chest' ? opts.holder! : null, now, opts.source);
+    .run(cacheId, opts.source === 'board' ? null : opts.holder!, now, opts.source);
   const mapId = Number(map.lastInsertRowid);
   // A board map is rolled here and sealed when someone with a wallet takes it.
-  if (opts.source === 'chest' && chain?.canHold(opts.holder!)) sealOnChain(cacheId, mapId, opts.holder!, square, spot, db);
+  if (opts.source !== 'board' && chain?.canHold(opts.holder!)) sealOnChain(cacheId, mapId, opts.holder!, square, spot, db);
   return { cacheId, mapId, square };
+}
+
+/** When this player may next buy a surveyor's map, or 0 if they may now. */
+export function nextMapSale(accountId: string, now: number, db: DatabaseSync = getDatabase()): number {
+  const last = db.prepare("SELECT MAX(drawn_at) AS at FROM treasure_maps WHERE holder = ? AND source = 'keeper'").get(accountId) as { at: number | null };
+  return last.at !== null && now - last.at < TREASURE.mapsSoldEveryMs ? last.at + TREASURE.mapsSoldEveryMs : 0;
+}
+
+/**
+ * Buys a surveyor's map at the map seller's stall: the keeper's purse takes the price, and a cache is
+ * buried for the buyer. One a day, and only while the world has room for another cache.
+ */
+export function buyMap(accountId: string, now: number = Date.now(), db: DatabaseSync = getDatabase(), roll: Roll = secureRoll): MapView {
+  const keeper = getMerchant(TREASURE.mapSeller, db);
+  if (!keeper || keeper.status !== 'open') throw new Error('The stall is shut');
+  if (nextMapSale(accountId, now, db)) throw new Error('Dari has drawn you a map today already. Come back tomorrow');
+  if (heldMaps(accountId, db) >= TREASURE.mapsHeld) throw new Error(`You carry ${TREASURE.mapsHeld} maps already. Dig one up first`);
+  if (openCaches(db) >= TREASURE.openCaches) throw new Error('Dari has no new ground to draw. Every cache Dari knows of is spoken for');
+  if (getAccountBalance(accountId, db) < TREASURE.mapPrice) throw new Error(`A surveyor's map costs ${TREASURE.mapPrice} CHROMA`);
+  // Paid first, so a map is only ever drawn (and perhaps sealed on chain) once the coin has moved.
+  recordTransaction({ id: `map:${accountId}:${now}`, from: accountId, to: keeper.id, amount: TREASURE.mapPrice, reason: 'map_bought', refId: TREASURE.mapSeller, timestamp: now }, db);
+  keeper.balance += TREASURE.mapPrice;
+  saveMerchant(keeper, db);
+  const out = buryCache({ source: 'keeper', holder: accountId, now }, db, roll)!;
+  return mapsOf(accountId, db).find((m) => m.id === out.mapId)!;
 }
 
 /** A foe's chest was taken: now and then a map was folded inside it. */

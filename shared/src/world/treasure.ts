@@ -43,6 +43,12 @@ export const TREASURE = {
   digCooldownMs: 2500,
   /** Unclaimed caches the world holds at once, so maps stay rare. */
   openCaches: 12,
+  /** The keeper who sells a surveyor's map: Dari's packs and road supplies in Sindr. */
+  mapSeller: 'sindr_packs',
+  /** What a surveyor's map costs at the stall. */
+  mapPrice: 60,
+  /** A player may buy one surveyor's map a day. */
+  mapsSoldEveryMs: 24 * 60 * 60 * 1000,
 } as const;
 
 export const digSquare = (id: string): DigSquare | undefined => DIG_SQUARES.find((s) => s.id === id);

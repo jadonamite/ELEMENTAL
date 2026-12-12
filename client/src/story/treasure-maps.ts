@@ -1,4 +1,4 @@
-import { DIG_SQUARES, SETTLEMENTS, digSquare, groundAt, rumourKind, rumourTarget, rumourWhen, rumourWords, squareAt, type DigSquare } from '../../../shared/src/index.js';
+import { DIG_SQUARES, SETTLEMENTS, TREASURE, digSquare, groundAt, rumourKind, rumourTarget, rumourWhen, rumourWords, squareAt, type DigSquare } from '../../../shared/src/index.js';
 import type { BoardRumours, SealedRumour } from '../economy/api.js';
 import type { NoticeBoardRumours } from '../economy/notice-board-window.js';
 import { Vector3 } from 'three';
@@ -120,6 +120,7 @@ export class TreasureMaps {
       if (m.found) this.o.dug?.();
     });
     room.on('rumour_reply', (m) => this.rumourAnswers.shift()?.(m));
+    room.on('map_bought', (m) => this.mapAnswers.shift()?.(m));
     room.send('maps', {});
   }
 
@@ -149,6 +150,27 @@ export class TreasureMaps {
     } finally {
       this.reading.delete(cacheId);
     }
+  }
+
+  private mapAnswers: Array<(m: { ok: boolean; error?: string; name?: string }) => void> = [];
+
+  /** Buys a surveyor's map at the map seller's stall; the room checks the player stands at it. */
+  buyMap(): Promise<string> {
+    if (!this.room) return Promise.reject(new Error('Maps need the world online'));
+    return new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('The keeper did not answer')), 8000);
+      this.mapAnswers.push((m) => {
+        clearTimeout(t);
+        if (m.ok) resolve(`The keeper inks you a map: ${m.name}. Press M to read it.`);
+        else reject(new Error(m.error ?? 'The keeper could not draw you a map'));
+      });
+      this.room!.send('buy_map', {});
+    });
+  }
+
+  /** The map seller's row at her stall. */
+  surveyor(): { stall: string; price: number; buy(): Promise<string> } {
+    return { stall: TREASURE.mapSeller, price: TREASURE.mapPrice, buy: () => this.buyMap() };
   }
 
   /** Takes the map pinned to the notice board (the board's own button). */

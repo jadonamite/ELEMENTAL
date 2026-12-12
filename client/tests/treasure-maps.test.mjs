@@ -96,3 +96,22 @@ test('a map and a rumour on chain are read from the wallet, never sent by the se
   on.dig_result({ ok: true, found: true, onChain: true, line: 'The cache is yours.' });
   t.dispose();
 });
+
+test('Dari draws a map to order at her stall, through the room', async () => {
+  fakePage();
+  const { TreasureMaps } = await import('../src/story/treasure-maps.ts');
+  const t = new TreasureMaps({ notice: () => {}, here: () => null }, []);
+  await assert.rejects(t.buyMap(), /online/);
+  const sent = [], on = {};
+  t.goOnline({ send: (type, m) => sent.push([type, m]), on: (type, fn) => { on[type] = fn; } });
+  const s = t.surveyor();
+  assert.equal(s.stall, 'sindr_packs');
+  const bought = s.buy();
+  assert.deepEqual(sent.at(-1), ['buy_map', {}]);
+  on.map_bought({ ok: true, name: 'The Cinder Flats' });
+  assert.match(await bought, /The Cinder Flats\. Press M/);
+  const refused = s.buy();
+  on.map_bought({ ok: false, error: 'Come back tomorrow' });
+  await assert.rejects(refused, /tomorrow/);
+  t.dispose();
+});

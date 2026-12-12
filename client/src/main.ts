@@ -1029,7 +1029,7 @@ async function main(): Promise<void> {
     stallOpened: (m, quotes) => void lifeSystem?.stallSays(m.id, m.nation, 'talk', stallFacts(m, quotes, balance.speech.stall.priceMoved)),
     stallBought: (m) => void lifeSystem?.stallSays(m.id, m.nation, 'sale_made'),
     stallSold: (m) => void lifeSystem?.stallSays(m.id, m.nation, 'bought_from_player'),
-    ...(treasureMaps ? { board: treasureMaps.board(fetchRumours) } : {}),
+    ...(treasureMaps ? { board: treasureMaps.board(fetchRumours), ...(playingOnline ? { surveyor: treasureMaps.surveyor() } : {}) } : {}),
     lootClaimed: (pileId) => { if (activeDropTarget?.pileId === pileId) showDrop(null); },
     deathDropped: (pile) => markDrop(pile, (fallPosition ?? controller.position).y),
     dropReleased: (pile) => {

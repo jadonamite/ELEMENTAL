@@ -511,7 +511,7 @@ export const SINDR_TOWNSFOLK: Townsperson[] = [
   {
     id: 'citizen_dari',
     name: 'Dari Basket-Maker',
-    character: 'A basket-maker who sells packs and road supplies, talking while she weaves.',
+    character: 'A basket-maker who sells packs and road supplies and draws a surveyor\'s map to order, talking while she weaves.',
     keeps: 'sindr_packs',
     role: 'trader',
     dialogueRole: 'trader_sindr',

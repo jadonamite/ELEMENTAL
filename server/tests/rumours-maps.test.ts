@@ -112,3 +112,26 @@ test("a foe's chest holds a map now and then, and the world keeps maps rare", ()
   for (let i = 0; i < TREASURE.openCaches; i++) buryCache({ source: 'board', now: T0 }, db);
   assert.equal(mapFromChest('b', T0, db, () => 0), null, 'the ground holds its share already');
 });
+
+test('Dari sells one surveyor\'s map a day at the stall: the keeper\'s purse takes the price and a cache is buried for the buyer', async () => {
+  const { buyMap, nextMapSale } = await import('../src/story/treasureService.js');
+  const { getMerchant } = await import('../src/economy/merchantService.js');
+  const db = fresh();
+  ensureSindrMerchants(db);
+  grantPlayerStartingPurse('buyer', db);
+  const { recordTransaction } = await import('../src/economy/ledgerService.js');
+  recordTransaction({ from: TREASURY_ACCOUNT_ID, to: 'buyer', amount: 200, reason: 'loot_pickup', refId: 'test' }, db);
+  const coin = getAccountBalance('buyer', db);
+  const purse = getMerchant(TREASURE.mapSeller, db)!.balance;
+  const map = buyMap('buyer', T0, db, rolls(0, 5, 6));
+  assert.equal(map.square, DIG_SQUARES[0]!.id);
+  assert.deepEqual(map.spot, { x: 5, z: 6 });
+  assert.equal(getAccountBalance('buyer', db), coin - TREASURE.mapPrice);
+  assert.equal(getMerchant(TREASURE.mapSeller, db)!.balance, purse + TREASURE.mapPrice);
+  assert.throws(() => buyMap('buyer', T0 + 60_000, db), /today already/);
+  assert.equal(nextMapSale('buyer', T0 + 60_000, db), T0 + TREASURE.mapsSoldEveryMs);
+  assert.equal(buyMap('buyer', T0 + TREASURE.mapsSoldEveryMs, db).square.length > 0, true, 'a day later Dari draws another');
+  assert.throws(() => buyMap('broke', T0, db), /costs/);
+  assert.equal(mapsOf('broke', db).length, 0, 'nothing is drawn for a short purse');
+  db.close();
+});

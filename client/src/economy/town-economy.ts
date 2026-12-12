@@ -24,7 +24,7 @@ import { httpDoor, RoomDoor, type MoneyDoor, type RoomChannel, type TradeState }
 import { describeLoot, itemName } from './items.js';
 import { NoticeBoardWindow, type NoticeBoardRumours } from './notice-board-window.js';
 import { SatchelWindow } from './satchel-window.js';
-import { ShopWindow } from './shop-window.js';
+import { ShopWindow, type ShopWindowEvents } from './shop-window.js';
 import { TradeWindow } from './trade-window.js';
 import { isOutlawHolder, onGround, placesFor, PLACE_REACH, TRADE_REACH, SINDR_MERCHANTS } from '../../../shared/src/index.js';
 import { stallsShut } from '../../../shared/src/net/clock.js';
@@ -74,6 +74,8 @@ export interface TownEconomyEvents {
   dropReleased?(pile: LootPile): void;
   /** The notice board's rumours and pinned maps, when the world is online. */
   board?: NoticeBoardRumours;
+  /** The map seller's surveyor's maps, when the world is online. */
+  surveyor?: ShopWindowEvents['surveyor'];
 }
 
 export class TownEconomy {
@@ -149,6 +151,7 @@ export class TownEconomy {
       opened: (merchant, quotes) => this.events.stallOpened?.(merchant, quotes),
       bought: (merchant) => this.events.stallBought?.(merchant),
       sold: (merchant) => this.events.stallSold?.(merchant),
+      ...(events.surveyor ? { surveyor: events.surveyor } : {}),
     });
     this.countingHouse = new CountingHouseWindow({
       coin: () => this.purseCoin,

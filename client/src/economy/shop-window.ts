@@ -53,6 +53,8 @@ export interface ShopWindowEvents {
   bought?(merchant: Merchant): void;
   /** The stall bought from the player. */
   sold?(merchant: Merchant): void;
+  /** The map seller's surveyor's map, when the world is online: its stall, price, and the purchase. */
+  surveyor?: { stall: string; price: number; buy(): Promise<string> };
 }
 
 function escape(text: string): string {
@@ -187,7 +189,7 @@ export class ShopWindow {
     const body = `
       ${mindLine}
       ${statusLine ? `<p class="shop-status">${escape(statusLine)}</p>` : ''}
-      <section aria-label="For sale"><h3 class="shop-heading">For sale</h3>${buyRows}</section>
+      <section aria-label="For sale"><h3 class="shop-heading">For sale</h3>${buyRows}${this.surveyorRow(id, closed)}</section>
       <section aria-label="Sell to this stall"><h3 class="shop-heading">Sell what you carry</h3>${sellRows}</section>
       ${this.ownerBlock(merchant, ownership, forSale)}
       ${note ? `<p class="shop-note" role="status">${escape(note)}</p>` : ''}
@@ -201,6 +203,7 @@ export class ShopWindow {
         if (action === 'buy' || action === 'sell') void this.act(action, b.dataset.item!);
         else if (action === 'offer_buy' || action === 'offer_sell') void this.offer(action === 'offer_buy' ? 'buy' : 'sell', b.dataset.item!, b);
         else if (action === 'buy_shop') void this.buy(id);
+        else if (action === 'buy_map') void this.buyMap();
         else if (action === 'withdraw') void this.withdraw(id);
         else if (action === 'set_prices') void this.setPrices(id);
       }),
@@ -278,6 +281,41 @@ export class ShopWindow {
       note = `Took ${r.amount.toLocaleString()} CHROMA from the till.`;
     } catch (err) {
       note = err instanceof EconomyError ? err.message : 'The till would not open.';
+    } finally {
+      this.busy = false;
+    }
+    await this.render(note);
+  }
+
+  /** A surveyor's map, drawn to order at the map seller's stall. */
+  private surveyorRow(id: string, closed: boolean): string {
+    const s = this.events.surveyor;
+    if (!s || s.stall !== id) return '';
+    const short = this.events.coin() < s.price;
+    return `
+      <div class="shop-row">
+        <div class="shop-item">
+          <span class="shop-item-name">A surveyor's map</span>
+          <span class="shop-item-detail">Drawn to order, one a day: a square of IGNIS ground with a cache marked on it</span>
+        </div>
+        <div class="shop-price" tabindex="0">
+          <span class="shop-price-value">${s.price}</span><span class="shop-price-unit">CHROMA</span>
+          <div class="shop-why" role="tooltip"><p>Dari's own work: the price does not move with the market.</p></div>
+        </div>
+        <button type="button" class="shop-act" data-action="buy_map" ${closed || short ? 'disabled' : ''}>Buy a map</button>
+      </div>`;
+  }
+
+  private async buyMap(): Promise<void> {
+    const s = this.events.surveyor;
+    if (!s || this.busy) return;
+    this.busy = true;
+    let note: string;
+    try {
+      note = await s.buy();
+      await this.events.changed();
+    } catch (err) {
+      note = err instanceof Error ? err.message : 'The keeper could not draw you a map.';
     } finally {
       this.busy = false;
     }
