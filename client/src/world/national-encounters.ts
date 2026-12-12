@@ -14,6 +14,8 @@ import {
   type RoadEncounter,
 } from '@elements/shared';
 import { CombatSpace } from '../attacks/space.js';
+import { wildEncounterNotice, wildEncounters, wildEncounterSpawns, type WildEncounter } from '../../../shared/src/world/atlas/wild-encounters.js';
+import { worldGround } from '../../../shared/src/world/atlas/ground.js';
 import type { VillainKind } from '../enemy.js';
 import type { Fight } from '../fight.js';
 import { HOUND_LOOKS, loadHoundTemplate, type HoundTemplate } from '../monsters/hound.js';
@@ -30,6 +32,9 @@ export interface EncounterLand {
   /** For a land with water: its surface and where a serpent can swim. */
   water: { y: number; swim: (x: number, z: number) => boolean } | null;
   houndName: string;
+  /** Lands whose beasts differ spot by spot (the open world): each spot's element, and its water. */
+  lookOf?(spot: RoadEncounter): HoundTemplate['look'];
+  waterOf?(spot: RoadEncounter): EncounterLand['water'];
 }
 
 export const IGNIS_ENCOUNTERS = (): EncounterLand => ({
@@ -89,9 +94,10 @@ export class NationalEncounterManager {
     }
     if (candidate.spot.kind === 'serpent') {
       const spawn = candidate.spawns[0];
-      if (!spawn || !this.land.water) return;
-      this.fight.spawnRiverSerpent({ x: spawn.x - ORIGIN.x, y: this.land.water.y, z: spawn.z - ORIGIN.z }, this.land.water.y,
-        (px, pz) => this.land.water!.swim(px + ORIGIN.x, pz + ORIGIN.z));
+      const water = this.land.waterOf?.(candidate.spot) ?? this.land.water;
+      if (!spawn || !water) return;
+      this.fight.spawnRiverSerpent({ x: spawn.x - ORIGIN.x, y: water.y, z: spawn.z - ORIGIN.z }, water.y,
+        (px, pz) => water.swim(px + ORIGIN.x, pz + ORIGIN.z));
       this.notice(candidate.notice);
       return;
     }
@@ -109,7 +115,8 @@ export class NationalEncounterManager {
     if (spawns.length < 2) return;
 
     if (candidate.spot.kind === 'hounds') {
-      this.fight.spawnHounds(this.template!, spawns[0]!);
+      const look = this.land.lookOf?.(candidate.spot);
+      this.fight.spawnHounds(look ? { ...this.template!, look } : this.template!, spawns[0]!);
     } else {
       const kind: VillainKind = candidate.spot.kind as 'robber' | 'deserter';
       for (const point of spawns) this.fight.spawnVillain(point, kind);
@@ -144,4 +151,20 @@ export class NationalEncounterManager {
     if (this.template) this.releaseTemplate(this.template);
     this.template = null;
   }
+}
+
+/** The open world, in world metres: each road's and isle's own beasts, robbers and deserters (see wild-encounters). */
+export function wildsEncounters(): EncounterLand {
+  return {
+    decider: new RoadEncounterDecider(wildEncounters(), (s) => wildEncounterSpawns(s as WildEncounter), (s) => wildEncounterNotice(s as WildEncounter)),
+    origin: { x: 0, y: 0, z: 0 },
+    look: undefined,
+    water: null,
+    houndName: 'Hounds',
+    lookOf: (spot) => HOUND_LOOKS[(spot as WildEncounter).look],
+    waterOf: (spot) => {
+      const lair = (spot as WildEncounter).lair;
+      return lair ? { y: lair.y, swim: (x, z) => { const g = worldGround(x, z); return g.water !== null && g.water - g.y >= SERPENT_DEPTH; } } : null;
+    },
+  };
 }

@@ -43,6 +43,7 @@ import { ResolutionGovernor } from '../env/resolution.js';
 import { createPlants } from './trees.js';
 import { FieldPlots } from './field-plots.js';
 import { GRADE_SHADER, propKit, type Zone } from './zone.js';
+import type { Post } from './builder.js';
 
 /** How a walled town's light reads through the day: sky and ground colours for the hemisphere, the fog's tints. */
 export interface TownLook {
@@ -53,8 +54,16 @@ export interface TownLook {
 
 /** What a town adds to the walled scene once it is built: moving pieces, and its own handles on the Zone. */
 export interface TownExtras {
-  update?(dt: number): void;
+  /** Each frame, with the point the shadows follow (the hero, once followed). */
+  update?(dt: number, focus: Vector3): void;
   hollowGate?: Zone['hollowGate'];
+  /** Holds the hero until the ground under them is solid; true when it is. */
+  groundStep?(controller: { position: Vector3; place(x: number, y: number, z: number): void }): boolean;
+  /** What the ground is made of where the town's own treads do not say. */
+  surfaceAt?(x: number, y: number, z: number): Surface | null;
+  /** Posts raised during play (houses streamed in), besides the town's own. */
+  posts?(): readonly Post[];
+  dispose?(): void;
 }
 
 export interface WalledTownOptions {
@@ -70,8 +79,11 @@ export interface WalledTownOptions {
   land?(ctx: { surface(name: Surface): Material; water: Material }): { group: Object3D; field: Field; dispose(): void };
   /** The town has a field of plots in its land, whose buildings the room's `land_plots` draws (see `FieldZone`). */
   plots?: boolean;
+  /** How far the camera sees, and how thick the haze is; the defaults suit a town or a town with its land. */
+  far?: number;
+  fog?: number;
   /** Pieces raised after the town: the portcullis, a turning vane. */
-  extras?(ctx: { scene: Scene; world: RAPIER.World; surface(name: Surface): Material }): TownExtras;
+  extras?(ctx: { scene: Scene; world: RAPIER.World; surface(name: Surface): Material; material(bucket: Bucket): Material; low: boolean }): TownExtras;
 }
 
 /**
@@ -96,12 +108,12 @@ export async function createWalledTown(canvas: HTMLCanvasElement, opts: WalledTo
   win.elements = { ...(win.elements ?? {}), renderer };
 
   const scene = new Scene();
-  const fog = new FogExp2(0xd8cdbd, opts.land ? 0.0009 : 0.0016);
+  const fog = new FogExp2(0xd8cdbd, opts.fog ?? (opts.land ? 0.0009 : 0.0016));
   scene.fog = fog;
-  const camera = new PerspectiveCamera(balance.camera.fov, 1, balance.camera.near, opts.land ? 4200 : 2400);
+  const camera = new PerspectiveCamera(balance.camera.fov, 1, balance.camera.near, opts.far ?? (opts.land ? 4200 : 2400));
 
   const sky = createSky();
-  sky.scale.setScalar(opts.land ? 3600 : 1800);
+  sky.scale.setScalar(opts.far ? opts.far * 0.85 : opts.land ? 3600 : 1800);
   scene.add(sky);
   const pmrem = new PMREMGenerator(renderer);
   const skyScene = new Scene();
@@ -196,7 +208,7 @@ export async function createWalledTown(canvas: HTMLCanvasElement, opts: WalledTo
     return inTurn(() => warm(renderer, into, camera, object, composer.renderTarget1, onProgress));
   };
 
-  const extras = opts.extras?.({ scene, world, surface: (name) => lib.get(name) }) ?? {};
+  const extras = opts.extras?.({ scene, world, surface: (name) => lib.get(name), material, low }) ?? {};
 
   const focus = new Vector3(opts.focus.x, 0, opts.focus.z);
   let followed: Vector3 | null = null;
@@ -206,19 +218,19 @@ export async function createWalledTown(canvas: HTMLCanvasElement, opts: WalledTo
     physics: { world, step: () => world.step(), dispose: () => world.free() },
     ready,
     sharpen: () => lib.sharpen((texture) => renderer.initTexture(texture)),
-    posts: builder.posts,
+    get posts() { return extras.posts ? [...builder.posts, ...extras.posts()] : builder.posts; },
     browse: builder.browse,
     sounds: {
       market: [...builder.browse, ...builder.posts.filter(post => post.kind === 'keeper')].map(spot => new Vector3(spot.x, spot.y, spot.z)),
       forge: builder.posts.filter(post => post.kind === 'smith').map(post => new Vector3(post.x, post.y, post.z)),
     },
-    surfaceAt: (x, y, z) => builder.treads.at(x, y, z) ?? 'worn_flagstones',
+    surfaceAt: (x, y, z) => builder.treads.at(x, y, z) ?? extras.surfaceAt?.(x, y, z) ?? 'worn_flagstones',
     warm: warmUp,
     surface: (name) => lib.get(name),
     ...(extras.hollowGate ? { hollowGate: extras.hollowGate } : {}),
     ...(plots ? { plots } : {}),
     follow(point) { followed = point; },
-    groundStep: () => true,
+    groundStep: (controller) => extras.groundStep?.(controller) ?? true,
     setSize(w, h) { resolution.resize(w, h); },
     render() {
       renderer.info.reset();
@@ -229,8 +241,8 @@ export async function createWalledTown(canvas: HTMLCanvasElement, opts: WalledTo
       clock.update(dt);
       applyHour();
       rebakeEnv();
-      extras.update?.(dt);
       if (followed) focus.copy(followed);
+      extras.update?.(dt, focus);
       const texel = (span * 2) / sun.shadow.mapSize.x;
       const fx = Math.round(focus.x / texel) * texel, fz = Math.round(focus.z / texel) * texel;
       sun.target.position.set(fx, 0, fz);
@@ -242,6 +254,7 @@ export async function createWalledTown(canvas: HTMLCanvasElement, opts: WalledTo
       composer.render();
     },
     dispose() {
+      extras.dispose?.();
       land?.dispose();
       plots?.dispose();
       pool.dispose();

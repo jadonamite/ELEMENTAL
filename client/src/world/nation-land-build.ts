@@ -1,4 +1,5 @@
 import { seeded, type WorldBuilder } from './builder.js';
+import { HOME_EXIT } from '../../../shared/src/world/atlas/ground.js';
 import { landGround, landHeight, settlementY, type LandSettlement, type NationLand, type RoadSample } from '../../../shared/src/world/home/nation-lands.js';
 import type { Surface } from './materials.js';
 import { roof } from './roofs.js';
@@ -540,9 +541,13 @@ function brush(b: WorldBuilder, land: NationLand): void {
   }
 }
 
-/** The walls of air round the land: a body stops where the drawn land goes on. */
+/**
+ * The walls of air round the land, a little way out past where a walker is handed on to the open world (HOME_EXIT),
+ * so they only ever stop a body that the hand-over missed; the drawn land runs on under them.
+ */
 function edges(b: WorldBuilder, land: NationLand): void {
-  const { x0, x1, z0, z1 } = land.bounds, h = 400, t = 4;
+  const out = Math.min(HOME_EXIT + 70, land.view * 0.3);
+  const x0 = land.bounds.x0 - out, x1 = land.bounds.x1 + out, z0 = land.bounds.z0 - out, z1 = land.bounds.z1 + out, h = 400, t = 4;
   b.at(0, 0, 0);
   b.solid((x0 + x1) / 2, 0, z0 - t / 2, x1 - x0 + 2 * t, h, t);
   b.solid((x0 + x1) / 2, 0, z1 + t / 2, x1 - x0 + 2 * t, h, t);

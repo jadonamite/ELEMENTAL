@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   CITY_Y, gradedRoads, MAX_GRADE, openRoadAt, walkSceneAt, worldGround, worldPointToZone, zonePointToWorld,
-  isleCentres, HOME_EXIT, IGNIS_EXIT,
+  isleCentres, HOME_EXIT, IGNIS_EXIT, baseWorldGround,
 } from '../src/world/atlas/ground.js';
 import { cityFree, housesIn, wardAt } from '../src/world/atlas/city-plan.js';
 import { CHROMARA_CITY, ZONE_ORIGINS } from '../src/world/atlas/world.js';
@@ -12,6 +12,8 @@ test('every open road climbs no steeper than its limit', () => {
   for (const g of gradedRoads()) {
     for (let i = 1; i < g.samples.length; i++) {
       const a = g.samples[i - 1]!, b = g.samples[i]!;
+      // Through a zone's own ground the road keeps to the ground the zone draws.
+      if (a.owned && b.owned) continue;
       const grade = Math.abs(b.y - a.y) / Math.max(1e-6, b.s - a.s);
       assert.ok(grade <= MAX_GRADE + 1e-6, `${g.road.id} climbs ${(grade * 100).toFixed(1)}% at ${a.s.toFixed(0)} m`);
     }
@@ -30,9 +32,16 @@ test('a road from the city leaves at the city height and crosses water on a brid
   assert.ok(bridged > 0, 'the east march road crosses the strait');
 });
 
+test("at the edge of a zone the open world draws the zone's own ground", () => {
+  // Out over IGNIS's border and back, along the east march road where Sindr's walker is handed over.
+  const east = gradedRoads().find(g => g.road.id === 'world:east_march')!;
+  for (const s of east.samples.filter(p => p.owned)) assert.ok(Math.abs(worldGround(s.x, s.z).y - baseWorldGround(s.x, s.z).y) < 1e-6);
+  assert.ok(east.samples.some(p => p.owned), "the march road reaches IGNIS's own ground");
+});
+
 test('a walker on a road stands on its graded height', () => {
   const east = gradedRoads().find(g => g.road.id === 'world:east_march')!;
-  for (const s of east.samples.filter(x => !x.bridge).slice(5, 40)) {
+  for (const s of east.samples.filter(x => !x.bridge && !x.owned).slice(5, 40)) {
     const at = openRoadAt(s.x, s.z);
     assert.ok(at && Math.abs(worldGround(s.x, s.z).y - at.y) < 0.5);
   }

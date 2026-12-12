@@ -19,6 +19,10 @@ import { loaders } from './assets/loaders.js';
 import { inTurn } from './world/warmup.js';
 import { createZone, SPAWN } from './world/zone.js';
 import { createChromara } from './world/chromara.js';
+import { createWilds, wildsNation, wildsSpawn, wildsWalkAround } from './world/wilds.js';
+import { WalkWatch, walkArrival, type WalkHost } from './travel/walk.js';
+import { CHROMARA_CITY } from '../../shared/src/world/atlas/world.js';
+import { worldPointToZone, type WalkScene } from '../../shared/src/world/atlas/ground.js';
 import { createHollow, HOLLOW_SPAWN } from './world/hollow.js';
 import { HollowFight } from './world/hollow-fight.js';
 import { HollowRoad, hollowUrl } from './travel/hollow-road.js';
@@ -76,7 +80,7 @@ import { ContextAction } from './ui/context-action.js';
 import { ForgeStation } from './economy/forge-station.js';
 import { StreetChallenges } from './life/street-challenges.js';
 import { nightness } from './world/effects.js';
-import { NationalEncounterManager, homeEncounters } from './world/national-encounters.js';
+import { NationalEncounterManager, homeEncounters, wildsEncounters } from './world/national-encounters.js';
 import { HomeMenu } from './ui/home-menu.js';
 import { SindrLifeSystem } from './life/index.js';
 import { NationIntroFlow, type NationIntroOptions } from './story/nation-intro-flow.js';
@@ -158,12 +162,28 @@ async function main(): Promise<void> {
   const inHome = homeTown !== null;
   const inField = inTown && !inHollow && !inHome && params.get('zone') === fieldOfSindr.zone && (shouldPlayOnline(params) ? residence !== 'chromara' : true);
   const inCity = inTown && !inHollow && !inField && !inHome && (shouldPlayOnline(params) ? residence === 'chromara' : params.get('zone') === 'chromara');
+  // The open world between the built places: the rest of each nation's island, Chromara's wards and canals, the
+  // straits and their bridges, the wild isles. Walked offline for now (?zone=wilds&at=x,y,z,facing in world metres);
+  // a walker reaches it by stepping off the edge of any built place, and steps back into one the same way.
+  const arrival = walkArrival(params);
+  const inWilds = inTown && !shouldPlayOnline(params) && params.get('zone') === 'wilds';
   /** Sindr and its national lands: not the capital, the Hollow, the field or another nation's home town. */
-  const inSindr = inTown && !inCity && !inHollow && !inField && !inHome;
+  const inSindr = inTown && !inCity && !inHollow && !inField && !inHome && !inWilds;
+  /** The scene a walker crossing the world map is in, for handing them on at its edge; offline only for now. */
+  const walkScene: WalkScene | null = shouldPlayOnline(params) || !inTown ? null
+    : inWilds ? 'wilds' : inSindr ? 'sindr' : inCity ? 'chromara' : homeTown ? homeTown.zone : null;
+  const wildsAt = inWilds ? wildsSpawn(arrival?.x ?? 0, arrival?.z ?? CHROMARA_CITY.quarter.z1 + 40, arrival?.facing ?? 0, arrival?.y) : null;
+  const wildsCrowd = wildsAt ? wildsNation(wildsAt.x, wildsAt.z) : undefined;
+  /** In the open world, the place whose law and talk hold where the walker came in: the capital's wards or a nation. */
+  const wildsPlace = !wildsAt ? 'sindr' as const
+    : Math.hypot(wildsAt.x, wildsAt.z) < CHROMARA_CITY.moat ? 'chromara' as const
+      : wildsCrowd === 'AQUES' ? 'varda' as const : wildsCrowd === 'TERRA' ? 'halda' as const : wildsCrowd === 'AURA' ? 'naust' as const : 'sindr' as const;
   /** The coach town the page is in, for the coach and the street life. */
   const coachTown: CoachTown = homeTown?.zone ?? (inCity ? 'chromara' : 'sindr');
-  const townName = inHollow ? 'the Hollow' : inField ? fieldOfSindr.name : homeTown ? homeTown.name : inCity ? 'Chromara' : 'Sindr';
-  const townSpawn = inHollow ? { ...HOLLOW_SPAWN, y: 0.1 } : inField ? { ...ASHFIELD_SPAWN, y: 0.1 } : homeTown ? homeTown.spawn : inCity ? CHROMARA_SPAWN : SPAWN;
+  const townName = inHollow ? 'the Hollow' : inField ? fieldOfSindr.name : homeTown ? homeTown.name : inCity ? 'Chromara' : inWilds ? 'the open road' : 'Sindr';
+  const townSpawn = inHollow ? { ...HOLLOW_SPAWN, y: 0.1 } : inField ? { ...ASHFIELD_SPAWN, y: 0.1 } : homeTown ? homeTown.spawn : inCity ? CHROMARA_SPAWN : wildsAt ?? SPAWN;
+  /** The zone the chat, the economy and the menu speak for here. */
+  const hereZone = inHollow ? 'hollow' : inField ? fieldOfSindr.zone : homeTown ? homeTown.zone : inCity ? 'chromara' : inWilds ? wildsPlace : 'sindr';
   const canvas = document.querySelector<HTMLCanvasElement>('#game');
   if (!canvas) throw new Error('Game canvas is missing.');
   canvas.tabIndex = 0;
@@ -222,7 +242,7 @@ async function main(): Promise<void> {
   loader.setProgress(0.10, inTown ? `Raising ${townName}'s streets` : 'Shaping the arena');
   const zoneStart = performance.now();
   const zone = inTown ? await (inHollow ? createHollow(canvas) : inField ? createAshfield(canvas) : homeTown ? createHomeTown(canvas, homeTown)
-    : inCity ? createChromara(canvas) : createZone(canvas)) : null;
+    : inCity ? createChromara(canvas) : inWilds ? createWilds(canvas, wildsAt!) : createZone(canvas)) : null;
   // A field of plots on hand: the Ashfield's own zone, or a home town's field out on its land.
   const ourField = inField ? fieldOfSindr : homeTown ? LAND_FIELDS[homeTown.nation] ?? null : null;
   const fieldZone = ourField && zone && 'plots' in zone ? zone as FieldZone : null;
@@ -274,6 +294,14 @@ async function main(): Promise<void> {
     controller.place(view[0]!, 0.1, view[1]!);
     controller.facing = view[2] ?? controller.facing;
     shoulderCamera.yaw = controller.facing + Math.PI;
+  }
+  // Walked in from the open world (or out of it): set down at the same world point, once the ground there is solid.
+  if (zone && arrival && walkScene && walkScene !== 'wilds') {
+    const at = worldPointToZone(walkScene, arrival.x, arrival.y, arrival.z);
+    await zone.prepareAt?.(at.x, at.z).catch((error: unknown) => console.warn('Ground at the arrival point is still loading:', error));
+    controller.place(at.x, at.y + 0.6, at.z);
+    controller.facing = arrival.facing;
+    shoulderCamera.yaw = arrival.facing + Math.PI;
   }
   let hero: HeroInstance;
   const windskiffBones = ['thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'upperarm_l', 'upperarm_r', 'spine_01'] as const;
@@ -601,7 +629,9 @@ async function main(): Promise<void> {
   if (zone) { fight.stopWaves(); fightHud.say(''); }
   // Out on the roads: IGNIS's hounds and villains round Sindr, and each home nation's own beasts and villains on its
   // land (river serpents in the delta, hounds in the canyon and on the heights).
-  const nationalEncounters = zone && inSindr && !playingOnline && !params.has('legacyEast')
+  const nationalEncounters = zone && inWilds
+    ? new NationalEncounterManager(fight, physics.world, renderer, true, params.get('ambush'), (msg) => notice(msg), wildsEncounters())
+    : zone && inSindr && !playingOnline && !params.has('legacyEast')
     ? new NationalEncounterManager(fight, physics.world, renderer, true, params.get('ambush'), (msg) => notice(msg))
     : zone && homeTown && !playingOnline
       ? new NationalEncounterManager(fight, physics.world, renderer, true, params.get('ambush'), (msg) => notice(msg), homeEncounters(NATION_LANDS[homeTown.zone]))
@@ -612,7 +642,8 @@ async function main(): Promise<void> {
   if (zone && !inHollow && !inField) {
     loader.setProgress(0.70, 'Waking the crowd');
     lifeSystem = new SindrLifeSystem({
-      town: coachTown,
+      town: inWilds ? 'wilds' : coachTown,
+      ...(inWilds ? { wilds: { ...(wildsCrowd ? { nation: wildsCrowd } : {}), crowd: 40, around: wildsWalkAround } } : {}),
       scene,
       camera,
       controller,
@@ -657,7 +688,7 @@ async function main(): Promise<void> {
   // The town's master keeps a post in the shrine court once the intro is done: where a fighter climbs the tiers.
   let masterPost: MasterPost | null = null;
   // The Lord's coach between Sindr's East Gate and Chromara's coach yard.
-  const coachRide = zone && !inHollow && !inField ? new CoachRide({
+  const coachRide = zone && !inHollow && !inField && !inWilds ? new CoachRide({
     town: coachTown,
     // From Sindr the Lord's coach goes to the capital, and a rider of another nation can ride home by post coach.
     routes: () => coachTown === 'sindr' ? ['chromara', ...(homeTownOf(kitElement) ? [homeTownOf(kitElement)!.zone] : [])] : ['sindr'],
@@ -680,6 +711,16 @@ async function main(): Promise<void> {
     // ?bossRisen holds the road open, for a look at the open gate (scripts/shots.mjs).
     now: params.has('bossRisen') ? () => riseWindow(Date.now()).opensAt + (riseWindow(Date.now()).risen ? 0 : 60_000) : undefined,
   }) : null;
+  // Over the edge of a built place into the open world, or back in: carried on to that scene's page.
+  const walkWatch = zone && walkScene && !playingOnline ? new WalkWatch({
+    scene: walkScene,
+    position: () => controller.position,
+    facing: () => controller.facing,
+    free: () => fight.heroAlive && fight.nearestDistance(controller.position) >= balance.stance.engageRadius,
+    go: (url) => { window.location.assign(url); },
+    href: () => window.location.href,
+    notice: (msg) => notice(msg),
+  } satisfies WalkHost) : null;
   // The field road between Sindr's East Gate and the Ashfield.
   const fieldRoad = zone && (inSindr || inField) ? new FieldRoad({
     end: inField ? 'field' : 'town',
@@ -703,7 +744,7 @@ async function main(): Promise<void> {
   cleanup.push(() => bossFight?.dispose());
   // The town chat. In Chromara a Sentry fines a banished name spoken aloud.
   const chatBox = zone ? new ChatBox({
-    zone: inHollow ? 'hollow' : inField ? fieldOfSindr.zone : homeTown ? homeTown.zone : inCity ? 'chromara' : 'sindr',
+    zone: hereZone,
     done: () => canvas.focus({ preventScroll: true }),
     edict: (result) => {
       notice(result.flagged ? 'You could not pay the Edict fine: a red flag is set against your name.' : `The Sentries fined you ${result.fined ?? 0} CHROMA under the Edict.`);
@@ -1058,8 +1099,8 @@ async function main(): Promise<void> {
   };
   // Loot, the market stalls and death drops, held by the server. Sindr is an IGNIS town.
   let knownFlags: number | null = null;
-  townEconomy = zone ? new TownEconomy(scene, physics.world, inHollow ? 'hollow' : inField ? fieldOfSindr.zone : homeTown ? homeTown.zone : inCity ? 'chromara' : 'sindr',
-    homeTown ? homeTown.nation : inCity || inHollow ? 'CHROMARA' : 'IGNIS', {
+  townEconomy = zone ? new TownEconomy(scene, physics.world, hereZone,
+    homeTown ? homeTown.nation : inCity || inHollow || wildsPlace === 'chromara' && inWilds ? 'CHROMARA' : inWilds && wildsCrowd ? wildsCrowd : 'IGNIS', {
     notice,
     standingChanged: (s) => {
       fightHud.setStanding(s.redFlags, s.hasBounty);
@@ -1115,7 +1156,7 @@ async function main(): Promise<void> {
 
   const homeMenu = new HomeMenu({
     inTown,
-    zone: inHollow ? 'hollow' : inField ? fieldOfSindr.zone : homeTown ? homeTown.zone : inCity ? 'chromara' : 'sindr',
+    zone: hereZone,
     getCharacterState: () => ({ element: kitElement, isDim, tier: fight.tier }),
     onOpenPicker: () => picker?.open(true),
     onOpenCreator: () => picker?.open(true),
@@ -1994,7 +2035,7 @@ async function main(): Promise<void> {
       if (zone) {
         // A death inside a story fight wakes at its checkpoint; anywhere else, at the nearest lit shrine.
         const checkpoint = storyMission?.checkpoint;
-        const spot = checkpoint ? { ...checkpoint, facing: SPAWN.facing } : inHollow ? { ...HOLLOW_SPAWN, y: 0.1 } : inField ? { ...ASHFIELD_SPAWN, y: 0.1 } : inCity ? CHROMARA_SPAWN : shrineState.wakeSpot(fallPosition ?? controller.position);
+        const spot = checkpoint ? { ...checkpoint, facing: SPAWN.facing } : inHollow ? { ...HOLLOW_SPAWN, y: 0.1 } : inField ? { ...ASHFIELD_SPAWN, y: 0.1 } : inCity ? CHROMARA_SPAWN : inWilds ? townSpawn : shrineState.wakeSpot(fallPosition ?? controller.position);
         controller.place(spot.x, spot.y, spot.z);
         controller.facing = spot.facing;
         shoulderCamera.yaw = spot.facing + Math.PI;
@@ -2272,6 +2313,7 @@ async function main(): Promise<void> {
     recordPanel?.update(controller.position);
     forgeStation?.update(controller.position);
     hollowRoad?.update();
+    walkWatch?.update();
     if (bossFight?.update(delta, !playingOnline)) {
       // Offline nobody knocks you out: the road brings you back to the causeway.
       controller.place(HOLLOW.entry.x, 0.1, HOLLOW.entry.z);

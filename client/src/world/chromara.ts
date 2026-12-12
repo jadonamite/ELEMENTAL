@@ -3,6 +3,10 @@ import { BoxGeometry, Color, Group, Mesh } from 'three';
 import { CHROMARA_SPAWN } from '../../../shared/src/world/chromara/chromara.js';
 import { buildChromara, PORTCULLIS } from './chromara-city.js';
 import { createWalledTown } from './walled-town.js';
+import { WorldBuilder } from './builder.js';
+import { createCityStream } from './wilds-city.js';
+import { CITY_Y } from '../../../shared/src/world/atlas/ground.js';
+import { CHROMARA_CITY } from '../../../shared/src/world/atlas/world.js';
 import type { Zone } from './zone.js';
 
 /** Where a rider steps down from the coach in Chromara, and which way they face. */
@@ -21,7 +25,16 @@ export function createChromara(canvas: HTMLCanvasElement): Promise<Zone> {
       dayGround: new Color(0x9a8a72), nightGround: new Color(0x2a2018),
       dayFog: new Color(0xe2d8c8), duskFog: new Color(0xe8c299), nightFog: new Color(0x181a26),
     },
-    extras: ({ scene, world, surface }) => {
+    extras: ({ scene, world, surface, material, low }) => {
+      // The Edict Ward round the Quarter's walls: its paving out to the first canal, and its houses, streamed as the
+      // open world streams them, so the Avenue Gate looks out on the city and a walker can step through it.
+      const ward = new WorldBuilder({ low });
+      ward.cylinder('worn_flagstones', 0, -0.07, 0, CHROMARA_CITY.canals[0]!.r0 - 10, CHROMARA_CITY.canals[0]!.r0 - 10, 0.1, 96);
+      const wardGround = ward.build(material);
+      scene.add(wardGround);
+      world.createCollider(RAPIER.ColliderDesc.cuboid(600, 0.5, 600).setTranslation(0, -0.52, 0));
+      const city = createCityStream(scene, world, material, low, { lift: -CITY_Y, quarter: false });
+      city.update(CHROMARA_SPAWN.x, CHROMARA_SPAWN.z);
       // The road gate's portcullis: down (and solid) unless the Unnamed is up, then it winds up into the arch.
       const iron = surface('blackened_rusted_iron');
       const portcullis = new Group();
@@ -36,10 +49,12 @@ export function createChromara(canvas: HTMLCanvasElement): Promise<Zone> {
       let gateOpen = false, gateLift = 0;
       return {
         hollowGate: { setOpen(open) { gateOpen = open; gateSolid.setEnabled(!open); } },
-        update(dt) {
+        update(dt, focus) {
+          city.update(focus.x, focus.z);
           gateLift += ((gateOpen ? PORTCULLIS.lift : 0) - gateLift) * Math.min(1, dt * 0.8);
           portcullis.position.y = gateLift;
         },
+        dispose() { city.dispose(); wardGround.removeFromParent(); },
       };
     },
   });

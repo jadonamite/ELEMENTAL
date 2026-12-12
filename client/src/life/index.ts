@@ -37,7 +37,7 @@ const CROWD_LOOKS = 30;
  * keepers, its Sentries and a crowd (Mission 2's Sentry and registrar are drawn by the city's mission); and the
  * nations' home towns, with their keepers and a crowd.
  */
-export type LifeTown = 'sindr' | 'chromara' | 'varda' | 'halda' | 'naust';
+export type LifeTown = 'sindr' | 'chromara' | 'varda' | 'halda' | 'naust' | 'wilds';
 type TownLife = { cast: readonly Townsperson[]; crowd: number; streets: readonly StreetArea[];
   walk: { seeds: readonly Vector3[]; bounds: WalkBounds; water?: WaterQuery }; nation?: CrowdNation };
 /** A home town's street life from its own plan: its streets, its walk, its people in their nation's looks. */
@@ -49,7 +49,7 @@ function homeLife(nation: HomeNation): TownLife {
     walk: { seeds: t.walkSeeds.map((p) => new Vector3(p.x, 0, p.z)), bounds: t.bounds },
   };
 }
-const TOWNS: Record<LifeTown, TownLife> = {
+const TOWNS: Record<Exclude<LifeTown, 'wilds'>, TownLife> = {
   sindr: { cast: SINDR_TOWNSFOLK, crowd: CROWD_PEOPLE, streets: SINDR_STREETS, walk: SINDR_WALK },
   chromara: { cast: [], crowd: 90, streets: CHROMARA_STREETS, walk: CHROMARA_WALK },
   // The home towns, each on its own plan, beside the keepers, porters, guards and households of their posts and the
@@ -102,6 +102,8 @@ export interface SindrLifeOptions {
   redFlags?: () => number;
   /** A Sentry sees the player at `at`; the server fines each red flag not yet fined. Null when nothing could be asked. */
   sentrySaw?: (at: Vector3) => Promise<{ action: string; amount: number; flags: number } | null>;
+  /** The open world (town 'wilds'): its people's looks, and the ground they walk round any point. */
+  wilds?: { nation?: CrowdNation; crowd: number; around(x: number, z: number, y: number): Pick<TownLife, 'streets' | 'walk'> };
 }
 
 export class SindrLifeSystem {
@@ -134,6 +136,9 @@ export class SindrLifeSystem {
   /** The Sentry and flag count last asked about, so one sighting asks the server once. */
   private sentryAsked: string | null = null;
   private sentryBusy = false;
+  /** Where the open world's walk map was last read round, and whether a new one is being read. */
+  private readonly centre = new Vector3();
+  private recentring = false;
 
   constructor(private readonly options: SindrLifeOptions) {
     this.scene = options.scene;
@@ -177,7 +182,12 @@ export class SindrLifeSystem {
 
     // The named townsfolk, then a crowd wearing its own looks, copied round the streets.
     // Only sheet people are drawn (drawnInTown); the rest wait for their sheets.
-    const home = TOWNS[options.town ?? 'sindr'];
+    const town0 = options.town ?? 'sindr';
+    const home: TownLife = town0 === 'wilds' && options.wilds
+      ? { cast: [], crowd: options.wilds.crowd, ...(options.wilds.nation ? { nation: options.wilds.nation } : {}),
+        ...options.wilds.around(options.controller.position.x, options.controller.position.z, options.controller.position.y) }
+      : TOWNS[town0 === 'wilds' ? 'chromara' : town0];
+    this.centre.copy(options.controller.position);
     const crowd = drawnCrowd(makeCrowd(home.crowd, CROWD_LOOKS, undefined, options.playerPerson, home.nation));
     const named = ownLooks(home.cast, options.playerPerson).filter(drawnInTown);
     const cast = home.cast.filter(p => p.look || named.some(l => l.id === p.id));
@@ -229,6 +239,15 @@ export class SindrLifeSystem {
   update(delta: number): void {
     const minute = this.clock.minute;
     const heroPos = this.controller.position;
+
+    // In the open world the walk map follows the hero: read afresh round them every few hundred metres.
+    const wilds = this.options.town === 'wilds' ? this.options.wilds : undefined;
+    if (wilds && !this.recentring && Math.hypot(heroPos.x - this.centre.x, heroPos.z - this.centre.z) > 300) {
+      this.recentring = true;
+      this.centre.copy(heroPos);
+      const { streets, walk } = wilds.around(heroPos.x, heroPos.z, heroPos.y);
+      void this.ready.then(() => this.townManager.recentre(streets, walk)).catch(console.error).finally(() => { this.recentring = false; });
+    }
 
     // 1. Update townsfolk routines and locomotion
     this.townManager.update(delta, minute, heroPos, this.getThreats(), this.camera);

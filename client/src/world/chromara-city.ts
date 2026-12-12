@@ -101,8 +101,12 @@ function walls(b: WorldBuilder, rand: () => number): void {
   const span = x1 - x0 + 2 * WALL_T;
   // North, whole.
   wallRun(b, (x0 + x1) / 2, z0 - WALL_T / 2, span, WALL_T);
-  // East, whole.
-  wallRun(b, x1 + WALL_T / 2, (z0 + z1) / 2, WALL_T, z1 - z0);
+  // East, broken at z = 0 by the Avenue Gate, where the east avenue runs on out through the wards to the city's
+  // East Gate and the march road to IGNIS. It stands open: the Edict keeps the Quarter, not a door.
+  const avenue = 10;
+  wallRun(b, x1 + WALL_T / 2, (z0 - avenue) / 2, WALL_T, -z0 - avenue);
+  wallRun(b, x1 + WALL_T / 2, (z1 + avenue) / 2, WALL_T, z1 - avenue);
+  avenueGate(b, x1 + WALL_T / 2, avenue);
   // West, broken by the coach road at z = 0, which the coach gate closes behind it.
   const gap = 6;
   wallRun(b, x0 - WALL_T / 2, (z0 - gap) / 2, WALL_T, -z0 - gap);
@@ -121,9 +125,41 @@ function walls(b: WorldBuilder, rand: () => number): void {
   wallRun(b, (x1 + WALL_T + 6) / 2, z1 + WALL_T / 2, x1 + WALL_T - 6, WALL_T);
   // Watch towers at the corners, either side of the coach gate and along the long walls.
   const out = (v: number, lo: number, hi: number): number => v + (v === lo ? -WALL_T / 2 : v === hi ? WALL_T / 2 : 0);
-  for (const [tx, tz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [x0, -11], [x0, 11], [0, z0], [-56, z0], [56, z0], [x1, 40], [x0, 60]] as const) {
+  for (const [tx, tz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [x0, -11], [x0, 11], [x1, -13], [x1, 13], [0, z0], [-56, z0], [56, z0], [x1, 40], [x0, 60]] as const) {
     tower(b, out(tx, x0, x1), out(tz, z0, z1), rand);
   }
+}
+
+/**
+ * The Avenue Gate: an open arch through the east wall at z = 0, `gap` wide. Its lintel carries the lacquer band and the
+ * Edict's gold rule; iron-shod jambs either side, a lamp on each, and the avenue's paving running on under it.
+ */
+function avenueGate(b: WorldBuilder, x: number, gap: number): void {
+  b.at(x, 0, 0);
+  // Jambs: basalt plinths, ashlar faces turned into the opening.
+  for (const s of [-1, 1]) {
+    b.box('basalt_rock_face', 0, 0.6, s * (gap / 2 + 0.2), WALL_T + 0.8, 1.2, 0.4);
+    b.box('ashlar_stone_blocks', 0, 3.6, s * (gap / 2 + 0.25), WALL_T + 0.4, 7.2, 0.5);
+    b.box('blackened_rusted_iron', 0, 3.2, s * (gap / 2 + 0.02), WALL_T + 0.5, 0.18, 0.06);
+    b.solid(0, 3.6, s * (gap / 2 + 0.25), WALL_T + 0.4, 7.2, 0.5);
+    for (const f of [-1, 1]) {
+      b.box('blackened_rusted_iron', f * (WALL_T / 2 + 0.35), 4.6, s * (gap / 2 + 0.9), 0.12, 0.6, 0.12);
+      b.box('window', f * (WALL_T / 2 + 0.42), 4.15, s * (gap / 2 + 0.9), 0.32, 0.42, 0.32);
+    }
+  }
+  // The lintel and its bands, both faces.
+  b.box('ashlar_stone_blocks', 0, 8.1, 0, WALL_T + 0.6, 1.8, gap + 1.6);
+  b.box('pale_stone', 0, 9.15, 0, WALL_T + 0.9, 0.3, gap + 2.2);
+  for (const f of [-1, 1]) {
+    b.box('red_lacquer', f * (WALL_T / 2 + 0.33), 7.9, 0, 0.06, 0.9, gap - 0.4);
+    b.box('gold_trim', f * (WALL_T / 2 + 0.37), 7.9, 0, 0.03, 0.08, gap - 1.2);
+  }
+  b.solid(0, 8.1, 0, WALL_T + 0.6, 1.8, gap + 1.6);
+  // The avenue's paving under the arch and out onto the wards' street.
+  b.box('basalt_cobblestone', 4, 0.03, 0, WALL_T + 14, 0.06, gap - 0.6);
+  b.box('pale_stone', 4, 0.035, -gap / 2 + 0.3, WALL_T + 14, 0.07, 0.5);
+  b.box('pale_stone', 4, 0.035, gap / 2 - 0.3, WALL_T + 14, 0.07, 0.5);
+  b.at(0, 0, 0);
 }
 
 function coachYard(b: WorldBuilder, rand: () => number): void {

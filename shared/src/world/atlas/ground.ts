@@ -164,6 +164,22 @@ export const outsideRect = (b: { x0: number; x1: number; z0: number; z1: number 
 /** How far out from IGNIS's land border its own ground is used as is, and where the world's takes over. */
 export const IGNIS_OWN = 400, IGNIS_BLEND = 1100;
 
+/** How far inside IGNIS's land border a world point is (negative outside it). */
+export const fromIgnis = (x: number, z: number): number => polygonDistance(LAND_POLYGON, x - IGNIS_OFFSET.x, z - IGNIS_OFFSET.z);
+
+/**
+ * Ground a zone's own scene draws as well as the open world: IGNIS and a band past its border, and each home land
+ * with the near part of its view. Roads through it lie on that ground as it is, so both scenes agree at a handover.
+ */
+export function zoneOwned(x: number, z: number): boolean {
+  if (polygonDistance(LAND_POLYGON, x - IGNIS_OFFSET.x, z - IGNIS_OFFSET.z) > -IGNIS_OWN) return true;
+  for (const { zone, land } of HOME) {
+    const o = ZONE_ORIGINS[zone];
+    if (outsideRect(land.bounds, x - o.x, z - o.z) < land.view * 0.35) return true;
+  }
+  return false;
+}
+
 /** The sea floor shelving out from a coast. */
 const seaBed = (inland: number): number => Math.max(SEA_FLOOR, Math.min(-0.6, inland * 0.035));
 
@@ -230,7 +246,11 @@ function openGround(x: number, z: number, land: ReturnType<typeof worldLand>): W
 // --- Roads between the zones -----------------------------------------------------------------------------------------
 
 /** One sample along a graded road. */
-export interface RoadSample { x: number; z: number; /** Distance along the road. */ s: number; y: number; bridge: boolean }
+export interface RoadSample {
+  x: number; z: number; /** Distance along the road. */ s: number; y: number; bridge: boolean;
+  /** On a zone's own ground, where the road lies on the ground as the zone draws it. */
+  owned?: boolean;
+}
 
 export interface GradedRoad {
   road: WorldRoad;
@@ -260,6 +280,8 @@ export function gradeRoad(road: WorldRoad): GradedRoad {
   const ground = pts.map(p => baseWorldGround(p.x, p.z));
   // Water and the moat carry no ground to follow: the deck spans them, from bank to bank.
   const g: Array<number | null> = ground.map(q => q.water !== null && q.water > q.y + 0.4 ? null : q.y);
+  // Through a zone's own ground the road lies on the ground as the zone draws it.
+  const pinned = pts.map((p, i) => g[i] !== null && zoneOwned(p.x, p.z));
   // A road that starts at the moat starts on the city's bridge, at the city's level.
   if (Math.hypot(pts[0]!.x, pts[0]!.z) < CHROMARA_CITY.moat + 40) g[0] = CITY_Y;
   if (Math.hypot(pts.at(-1)!.x, pts.at(-1)!.z) < CHROMARA_CITY.moat + 40) g[g.length - 1] = CITY_Y;
@@ -287,12 +309,15 @@ export function gradeRoad(road: WorldRoad): GradedRoad {
   });
   // Pinned at both ends to the ground (or the city's bridge) it meets, and never steeper than a cart can climb.
   y[0] = target[0]!; y[n - 1] = target[n - 1]!;
+  for (let i = 0; i < n; i++) if (pinned[i]) y[i] = target[i]!;
   for (let pass = 0; pass < 3; pass++) {
     for (let i = 1; i < n - 1; i++) {
+      if (pinned[i]) continue;
       const g = MAX_GRADE * (pts[i]!.s - pts[i - 1]!.s);
       y[i] = Math.min(y[i - 1]! + g, Math.max(y[i - 1]! - g, y[i]!));
     }
     for (let i = n - 2; i > 0; i--) {
+      if (pinned[i]) continue;
       const g = MAX_GRADE * (pts[i + 1]!.s - pts[i]!.s);
       y[i] = Math.min(y[i + 1]! + g, Math.max(y[i + 1]! - g, y[i]!));
     }
@@ -300,7 +325,7 @@ export function gradeRoad(road: WorldRoad): GradedRoad {
   const samples = pts.map((p, i) => {
     const q = ground[i]!;
     const wet = q.water !== null && q.water > q.y + 0.4;
-    return { x: p.x, z: p.z, s: p.s, y: y[i]!, bridge: wet || y[i]! - q.y > 5 };
+    return { x: p.x, z: p.z, s: p.s, y: y[i]!, bridge: wet || y[i]! - q.y > 5, ...(pinned[i] ? { owned: true } : {}) };
   });
   // A bridge never stops for one sample of dry ground: short gaps are spanned.
   for (let i = 1; i < samples.length - 1; i++) if (!samples[i]!.bridge && samples[i - 1]!.bridge) {
@@ -360,6 +385,7 @@ export function openRoadAt(x: number, z: number): { road: GradedRoad; distance: 
 /** The world's ground as walked: the base ground with the open roads graded into it (bridges leave it as it is). */
 export function worldGround(x: number, z: number): WorldGround {
   const base = baseWorldGround(x, z);
+  if (zoneOwned(x, z)) return base;
   const road = openRoadAt(x, z);
   if (!road || road.bridge) return base;
   const w = smooth(road.road.width / 2, road.road.width / 2 + SHOULDER, road.distance);

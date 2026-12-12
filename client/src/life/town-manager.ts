@@ -192,6 +192,32 @@ export class TownManager {
   }
 
   /**
+   * The open world: reads a new walk map round where the hero has walked to, and brings the wanderers left far behind
+   * to its open ground, out of the hero's sight where it can, so the land round them is never empty.
+   */
+  async recentre(streets: readonly StreetArea[], walk: { seeds: readonly Vector3[]; bounds: WalkBounds; water?: WaterQuery }, behind = 220): Promise<void> {
+    if (!this.space || this.disposed) return;
+    const map = await WalkMap.over(this.space, walk.seeds, walk.bounds, walk.water ?? null);
+    if (this.disposed) return;
+    this.map = map;
+    this.spots.length = 0; this.sights.length = 0; this.refuges.length = 0;
+    for (let i = 0; i < map.size; i++) {
+      const x = map.x[i]!, z = map.z[i]!;
+      if (streets.some(a => x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1)) this.spots.push(new Vector3(x, map.y[i]!, z));
+    }
+    if (!this.spots.length) return;
+    const far = this.spots.filter(p => Math.hypot(p.x - this.hero.x, p.z - this.hero.z) > 60);
+    const from = far.length ? far : this.spots;
+    for (const person of this.townsfolk) {
+      if (!person.data.wander || person.fleeing) continue;
+      if (Math.hypot(person.position.x - this.hero.x, person.position.z - this.hero.z) < behind) continue;
+      const at = from[Math.floor(this.random() * from.length)]!;
+      person.position.copy(at); person.targetPosition.copy(at); person.object.position.copy(at);
+      person.path = []; person.walking = false; person.looking = null; person.shelter = null; person.returnTo = null;
+    }
+  }
+
+  /**
    * Places everyone in `people` whose body is in `bodies` and who is not in the street yet. Called once per
    * batch of bodies; `people` is always the whole list, so each person keeps the walk their place in it gives.
    */

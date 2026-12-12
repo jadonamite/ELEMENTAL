@@ -1,4 +1,7 @@
 import { coachCarriage } from './coach-carriage.js';
+import { fromIgnis, ZONE_Y } from '../../../shared/src/world/atlas/ground.js';
+import { ZONE_ORIGINS } from '../../../shared/src/world/atlas/world.js';
+import { createBridges } from './wilds-bridges.js';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {
   ACESFilmicToneMapping,
@@ -112,6 +115,8 @@ export interface Zone {
   /** Chromara's road gate to the Hollow: its portcullis rises while the Unnamed is up. */
   hollowGate?: { setOpen(open: boolean): void };
   groundStep(controller: { position: Vector3; place(x: number, y: number, z: number): void }): boolean;
+  /** Loads the ground (and its colliders) at a scene point before a walker arriving from the open world is put down there. */
+  prepareAt?(x: number, z: number): Promise<void>;
   setSize(width: number, height: number): void;
   render(): void;
   dispose(): void;
@@ -275,6 +280,10 @@ export async function createZone(canvas: HTMLCanvasElement): Promise<Zone> {
   turning.position.set(10500 - ORIGIN.x, 740 - ORIGIN.y + 0.08, 7000 - ORIGIN.z); turning.name = 'cinderpit-turning-area'; scene.add(turning);
   const nationalForest = await createNationalForest({ renderer, bark: lib.get('charred_timber_beams'), low, fog, world, origin: ORIGIN });
   scene.add(nationalForest.group);
+  // The march road and far way bridges off IGNIS's coasts, out over the straits to the open world.
+  const bridges = createBridges(world, lib.get('worn_flagstones'), lib.get('ashlar_stone_blocks'),
+    { x: ZONE_ORIGINS.sindr.x, y: ZONE_Y.sindr, z: ZONE_ORIGINS.sindr.z }, (x, z) => fromIgnis(x, z) > -2500);
+  scene.add(bridges.group);
   nationalForest.update(stream.near.cells, stream.mid.cells, SPAWN);
   // The forest ring seen from the gate is part of the first view: planted before play, built by one update.
   const forestReady = nationalForest.plantAround(SPAWN).then(() => nationalForest.update(stream.near.cells, stream.mid.cells, SPAWN));
@@ -422,8 +431,10 @@ export async function createZone(canvas: HTMLCanvasElement): Promise<Zone> {
     },
     physics: { world, step: () => world.step(), dispose: () => world.free() },
     follow(point) { followed = point; },
+    prepareAt: (x, z) => { bridges.update(x, z); return stream.prepare(x, z); },
     groundStep(controller) {
       const ready = stream.guard(controller);
+      bridges.update(controller.position.x, controller.position.z);
       settlements.update(stream.near.cells);
       quarry.update(stream.near.cells);
       waterworks.update(stream.near.cells);
