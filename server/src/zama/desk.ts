@@ -11,7 +11,7 @@ export interface DeskDeps {
   queue: ChainQueue;
   client: Pick<PublicClient, 'waitForTransactionReceipt' | 'readContract'>;
   /** Public decryption with proof; any key can do it. */
-  fhe: () => Pick<Fhe, 'publicDecrypt'>;
+  fhe: () => Pick<Fhe, 'publicDecrypt' | 'publicDecryptMany'>;
 }
 
 export class ChainRefused extends Error {}
@@ -36,6 +36,13 @@ export class Desk {
     const fhe = this.d.fhe();
     if (!fhe.publicDecrypt) throw new Error('No public decryption available');
     return fhe.publicDecrypt(handle);
+  }
+
+  /** Opens several public handles under one proof, for a contract that checks them together. */
+  protected async openMany(handles: Hex[]): Promise<{ values: bigint[]; proof: Hex }> {
+    const fhe = this.d.fhe();
+    if (!fhe.publicDecryptMany) throw new Error('No public decryption available');
+    return fhe.publicDecryptMany(handles);
   }
 
   protected event(abi: readonly unknown[], name: string, receipt: TransactionReceipt, at: Address): any {

@@ -16,7 +16,30 @@ import { buryCache } from './treasureService.js';
 interface RumourRow {
   id: number; sealed_at: number; opens_by: number; seal: string;
   kind: number; target: number; at: number; salt: string; opened_at: number | null; applied_at: number | null;
+  /** 1 when Rumours.sol sealed it: kind, target and at stay -1 until the contract opens it. */
+  chain: number;
 }
+
+/**
+ * Rumours.sol, when it is deployed: it seals each event under encryption and opens it with a proof. Without
+ * it the server rolls the event itself and posts a hash of the roll as the seal.
+ */
+export interface RumourChain {
+  seal(id: number): Promise<void>;
+  openRumour(id: number): Promise<{ kind: number; target: number; at: number }>;
+}
+let chain: RumourChain | null = null;
+const inFlight = new Map<string, Promise<void>>();
+export function useRumourChain(c: RumourChain | null): void { chain = c; }
+/** Waits for the chain calls under way (tests, and a clean shutdown). */
+export async function rumourChainSettled(): Promise<void> { while (inFlight.size) await Promise.all([...inFlight.values()]); }
+const track = (key: string, work: () => Promise<void>): void => {
+  if (inFlight.has(key)) return;
+  const p = work().catch((e) => { console.log(`[rumours] ${key}: ${e instanceof Error ? e.message : e}`); }).finally(() => inFlight.delete(key));
+  inFlight.set(key, p);
+};
+/** The seal a board shows for a rumour Rumours.sol holds: where to check it. */
+export const CHAIN_SEAL = 'sealed by Rumours.sol';
 
 export type Roll = (below: number) => number;
 const secureRoll: Roll = (below) => randomInt(below);
@@ -27,13 +50,30 @@ export const rumourSeal = (id: number, kind: number, target: number, at: number,
 
 /** Seals the next event. Nobody reads it until it is paid for or opens. */
 export function sealRumour(now: number, db: DatabaseSync = getDatabase(), roll: Roll = secureRoll): number {
-  const kind = pickRange(RUMOUR_KINDS, roll(RUMOUR_ROLL)).code;
-  const target = pickRange(RUMOUR_TARGETS, roll(RUMOUR_ROLL)).code;
-  const at = now + (RUMOURS.minDelaySeconds + roll(RUMOURS.windowSeconds)) * 1000;
-  const salt = randomBytes(16).toString('hex');
   const id = ((db.prepare('SELECT MAX(id) AS id FROM rumours').get() as { id: number | null }).id ?? 0) + 1;
+  const rollOffChain = (): { kind: number; target: number; at: number; salt: string; seal: string } => {
+    const kind = pickRange(RUMOUR_KINDS, roll(RUMOUR_ROLL)).code;
+    const target = pickRange(RUMOUR_TARGETS, roll(RUMOUR_ROLL)).code;
+    const at = now + (RUMOURS.minDelaySeconds + roll(RUMOURS.windowSeconds)) * 1000;
+    const salt = randomBytes(16).toString('hex');
+    return { kind, target, at, salt, seal: rumourSeal(id, kind, target, at, salt) };
+  };
+  if (chain) {
+    const sealer = chain;
+    db.prepare('INSERT INTO rumours (id, sealed_at, opens_by, seal, kind, target, at, salt, chain) VALUES (?, ?, ?, ?, -1, -1, -1, \'\', 1)')
+      .run(id, now, rumourOpensBy(now), CHAIN_SEAL);
+    // If the chain will not take it, the director rolls it here instead, so the board never runs dry.
+    track(`seal:${id}`, () => sealer.seal(id).catch((e) => {
+      const r = rollOffChain();
+      db.prepare('UPDATE rumours SET kind = ?, target = ?, at = ?, salt = ?, seal = ?, chain = 0 WHERE id = ? AND chain = 1')
+        .run(r.kind, r.target, r.at, r.salt, r.seal, id);
+      throw e;
+    }));
+    return id;
+  }
+  const r = rollOffChain();
   db.prepare('INSERT INTO rumours (id, sealed_at, opens_by, seal, kind, target, at, salt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(id, now, rumourOpensBy(now), rumourSeal(id, kind, target, at, salt), kind, target, at, salt);
+    .run(id, now, rumourOpensBy(now), r.seal, r.kind, r.target, r.at, r.salt);
   return id;
 }
 
@@ -69,8 +109,21 @@ function apply(r: RumourRow, now: number, db: DatabaseSync): void {
  */
 export function tickRumours(now: number = Date.now(), db: DatabaseSync = getDatabase(), roll: Roll = secureRoll): void {
   if (sealedCount(db) < RUMOURS.keepSealed && now - lastSealed(db) >= RUMOURS.everyMs) sealRumour(now, db, roll);
-  for (const r of db.prepare('SELECT * FROM rumours WHERE opened_at IS NULL AND at <= ?').all(now) as unknown as RumourRow[]) {
+  for (const r of db.prepare('SELECT * FROM rumours WHERE opened_at IS NULL AND chain = 0 AND at <= ?').all(now) as unknown as RumourRow[]) {
     db.prepare('UPDATE rumours SET opened_at = ? WHERE id = ?').run(now, r.id);
+  }
+  // One sealed on chain opens at the latest its event can fall: only then does the contract tell what it is.
+  if (chain) {
+    const opener = chain;
+    for (const r of db.prepare('SELECT * FROM rumours WHERE opened_at IS NULL AND chain = 1 AND opens_by <= ?').all(now) as unknown as RumourRow[]) {
+      track(`open:${r.id}`, async () => {
+        const o = await opener.openRumour(r.id);
+        if (!rumourKind(o.kind) || !rumourTarget(o.target)) throw new Error(`rumour ${r.id} opened outside the table`);
+        db.prepare('UPDATE rumours SET kind = ?, target = ?, at = ?, opened_at = ? WHERE id = ? AND opened_at IS NULL').run(o.kind, o.target, o.at, Math.max(now, Date.now()), r.id);
+        const opened = db.prepare('SELECT * FROM rumours WHERE id = ?').get(r.id) as unknown as RumourRow;
+        if (opened.applied_at == null) apply(opened, Math.max(now, Date.now()), db);
+      });
+    }
   }
   for (const r of db.prepare('SELECT * FROM rumours WHERE opened_at IS NOT NULL AND applied_at IS NULL').all() as unknown as RumourRow[]) {
     apply(r, now, db);
@@ -79,8 +132,8 @@ export function tickRumours(now: number = Date.now(), db: DatabaseSync = getData
   db.prepare("UPDATE world_director_events SET active = 0 WHERE id LIKE 'rumour_%' AND active = 1 AND expires_at <= ?").run(now);
 }
 
-export interface SealedView { id: number; seal: string; sealedAt: number; price: number; read: { words: string; at: number; when: string } | null }
-export interface OpenedView { id: number; seal: string; words: string; at: number; when: string; holding: boolean; proof: { kind: number; target: number; at: number; salt: string } }
+export interface SealedView { id: number; seal: string; sealedAt: number; price: number; read: { words: string; at: number; when: string } | null; onChain?: boolean }
+export interface OpenedView { id: number; seal: string; words: string; at: number; when: string; holding: boolean; proof: { kind: number; target: number; at: number; salt: string }; onChain?: boolean }
 export interface BoardRumours { sealed: SealedView[]; opened: OpenedView[]; pinnedMaps: number }
 
 /** What a notice board shows this player: the sealed rumours (with what they paid to read) and the latest opened. */
@@ -90,12 +143,14 @@ export function boardRumours(accountId: string | null, now: number = Date.now(),
     ? (db.prepare('SELECT rumour_id FROM rumour_reads WHERE account_id = ?').all(accountId) as { rumour_id: number }[]).map((r) => r.rumour_id)
     : []);
   const sealed = (db.prepare('SELECT * FROM rumours WHERE opened_at IS NULL ORDER BY id').all() as unknown as RumourRow[]).map((r): SealedView => {
+    // The server cannot read one the contract holds: a buyer's browser decrypts it.
+    if (r.chain) return { id: r.id, seal: r.seal, sealedAt: r.sealed_at, price: RUMOURS.price, read: null, onChain: true };
     const d = decode(r);
     return { id: r.id, seal: r.seal, sealedAt: r.sealed_at, price: RUMOURS.price, read: read.has(r.id) ? { words: rumourWords(d.kind, d.nation), at: r.at, when: rumourWhen(r.at, now) } : null };
   });
   const opened = (db.prepare('SELECT * FROM rumours WHERE opened_at IS NOT NULL ORDER BY id DESC LIMIT ?').all(RUMOURS.boardOpened) as unknown as RumourRow[]).map((r): OpenedView => {
     const d = decode(r);
-    return { id: r.id, seal: r.seal, words: rumourWords(d.kind, d.nation), at: r.at, when: rumourWhen(r.at, now), holding: rumourHolds(r.at, now), proof: { kind: r.kind, target: r.target, at: r.at, salt: r.salt } };
+    return { id: r.id, seal: r.seal, words: rumourWords(d.kind, d.nation), at: r.at, when: rumourWhen(r.at, now), holding: rumourHolds(r.at, now), proof: { kind: r.kind, target: r.target, at: r.at, salt: r.salt }, ...(r.chain ? { onChain: true } : {}) };
   });
   const pinnedMaps = (db.prepare('SELECT COUNT(*) AS n FROM treasure_maps m JOIN caches c ON c.id = m.cache_id WHERE m.holder IS NULL AND c.claimed_by IS NULL').get() as { n: number }).n;
   return { sealed, opened, pinnedMaps };
@@ -107,6 +162,7 @@ export function buyRumour(accountId: string, rumourId: number, now: number = Dat
   const r = db.prepare('SELECT * FROM rumours WHERE id = ?').get(rumourId) as unknown as RumourRow | undefined;
   if (!r) throw new Error('No such rumour');
   if (r.opened_at != null) throw new Error('That rumour is already posted for everyone');
+  if (r.chain) throw new Error('This rumour is sealed on chain: pay for it from your wallet');
   const had = db.prepare('SELECT 1 FROM rumour_reads WHERE rumour_id = ? AND account_id = ?').get(rumourId, accountId);
   if (!had) {
     if (getAccountBalance(accountId, db) < RUMOURS.price) throw new Error(`A rumour costs ${RUMOURS.price} CHROMA, and you carry less`);

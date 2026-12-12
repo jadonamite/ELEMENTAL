@@ -52,6 +52,32 @@ export function registerZamaRoutes(app: Application, requireAccount: RequireAcco
     } catch (e) { refusal(res, e); }
   });
 
+  // Rumours on chain: after a player's relayed `rumours.buy` is mined, the proof that it paid in full is
+  // posted (which grants them the read), and the browser fetches the sealed handles to decrypt itself.
+  app.post('/api/zama/rumours/confirm', async (req, res) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    const desk = zama()?.rumours;
+    if (!desk) { res.status(503).json({ error: 'Rumours are not on chain' }); return; }
+    const purchaseId = String(req.body?.purchaseId ?? '');
+    const paid = String(req.body?.paid ?? '');
+    if (!/^\d{1,30}$/.test(purchaseId) || !/^0x[0-9a-fA-F]{64}$/.test(paid)) { res.status(400).json({ error: 'A purchase id and its paid handle are needed' }); return; }
+    try { res.json({ paid: await desk.confirmPurchase(accountId, BigInt(purchaseId), paid as `0x${string}`) }); } catch (e) { refusal(res, e); }
+  });
+
+  app.get('/api/zama/rumours/:id/sealed', async (req, res) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    const z = zama();
+    const desk = z?.rumours;
+    if (!desk) { res.status(503).json({ error: 'Rumours are not on chain' }); return; }
+    const wallet = z.wallets.of(accountId)?.address;
+    if (!wallet) { res.status(409).json({ error: 'Link your wallet first' }); return; }
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0) { res.status(400).json({ error: 'No such rumour' }); return; }
+    try { res.json(await desk.sealedFor(id, wallet)); } catch (e) { refusal(res, e); }
+  });
+
   // A keeper on chain: readied for an item before the browser signs an offer, then the mined offer
   // is settled (its answer opened with proof, and a deal mirrored on the shelf).
   app.post('/api/zama/market/prepare', async (req, res) => {

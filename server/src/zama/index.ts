@@ -13,6 +13,8 @@ import { Indexer } from './indexer.js';
 import { GateDesk } from './gate.js';
 import { LootDesk } from './loot.js';
 import { MarketDesk } from './market.js';
+import { RumourDesk } from './rumours.js';
+import { useRumourChain } from '../story/rumourService.js';
 import { ChainQueue, type JobView } from './queue.js';
 import { zamaSettings, type ZamaSettings } from './settings.js';
 import { WalletBook, type WalletOwnership } from './wallets.js';
@@ -32,6 +34,8 @@ export class ZamaService {
   readonly market: MarketDesk | null;
   /** Null until the Gate or Roads contract is deployed. */
   readonly gate: GateDesk | null;
+  /** Null until the Rumours contract is deployed. */
+  readonly rumours: RumourDesk | null;
 
   constructor(readonly settings: ZamaSettings, private readonly db: DatabaseSync, owns?: WalletOwnership) {
     const client = chainClient(settings);
@@ -52,6 +56,7 @@ export class ZamaService {
     const desk = { settings, queue: this.queue, client, fhe: () => fheFor(settings, settings.treasury) };
     this.market = settings.deployment.market ? new MarketDesk(desk, db, this.wallets) : null;
     this.gate = settings.deployment.gate || settings.deployment.roads ? new GateDesk(desk, db, this.wallets) : null;
+    this.rumours = settings.deployment.rumours ? new RumourDesk(desk) : null;
   }
 
   start(): void {
@@ -137,5 +142,7 @@ export function startZama(): void {
     return;
   }
   z.start();
+  // The world director seals and opens its rumours on Rumours.sol from here on.
+  if (z.rumours) useRumourChain(z.rumours);
   console.log(`[chain] on: ${z.settings.relayers.length} relayers, treasury ${z.settings.treasury.address}`);
 }

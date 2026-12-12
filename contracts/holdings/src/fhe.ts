@@ -11,6 +11,8 @@ export interface Fhe {
   grantPermit?(contracts: Address[]): Promise<void>;
   /** Decrypts a handle made publicly decryptable, with the proof a contract checks (FHE.checkSignatures). */
   publicDecrypt?(handle: Hex): Promise<{ value: bigint; proof: Hex }>;
+  /** Decrypts several public handles under one proof, as a contract checks them together. */
+  publicDecryptMany?(handles: Hex[]): Promise<{ values: bigint[]; proof: Hex }>;
 }
 
 /** The part of `ZamaSDK` (@zama-fhe/sdk 3.9.x) this package uses. */
@@ -46,6 +48,15 @@ export function zamaFhe(sdk: ZamaSdkLike): Fhe {
       const v = r.clearValues[0]?.value;
       if (v === undefined) throw new Error(`no public value for ${handle}`);
       return { value: BigInt(v as bigint), proof: r.checkSignaturesArgs.decryptionProof };
+    },
+    async publicDecryptMany(handles) {
+      const r = await sdk.relayer.decryptPublicValuesWithSignatures({ encryptedValues: handles });
+      const values = handles.map((h, i) => {
+        const v = r.clearValues[i]?.value;
+        if (v === undefined) throw new Error(`no public value for ${h}`);
+        return BigInt(v as bigint);
+      });
+      return { values, proof: r.checkSignaturesArgs.decryptionProof };
     },
   };
 }

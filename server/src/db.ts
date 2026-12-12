@@ -307,6 +307,9 @@ export function migrateDatabase(database: DatabaseSync): void {
   // A Hush who awakened is a Vakna: still Hush at the forge, and bends their nation's element.
   const vaknaColumns = database.prepare('PRAGMA table_info(risings)').all() as Array<{ name: string }>;
   if (!vaknaColumns.some((c) => c.name === 'vakna_at')) database.exec('ALTER TABLE risings ADD COLUMN vakna_at INTEGER');
+  // Rumours sealed by Rumours.sol: the server learns kind, target and time only when the contract opens them.
+  const rumourColumns = database.prepare('PRAGMA table_info(rumours)').all() as Array<{ name: string }>;
+  if (!rumourColumns.some((c) => c.name === 'chain')) database.exec('ALTER TABLE rumours ADD COLUMN chain INTEGER NOT NULL DEFAULT 0');
   const flagColumns = database.prepare('PRAGMA table_info(red_flags)').all() as Array<{ name: string }>;
   if (!flagColumns.some((c) => c.name === 'fined_at')) database.exec('ALTER TABLE red_flags ADD COLUMN fined_at INTEGER');
   const lootPileCols = database.prepare('PRAGMA table_info(loot_piles)').all() as Array<{ name: string }>;

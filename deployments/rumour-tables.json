@@ -1,0 +1,55 @@
+{
+  "rollRange": 1024,
+  "tables": [
+    {
+      "key": "rumours.world",
+      "price": 25,
+      "minDelay": 21600,
+      "window": 8192,
+      "kinds": [
+        {
+          "code": 0,
+          "from": 0,
+          "to": 384
+        },
+        {
+          "code": 1,
+          "from": 384,
+          "to": 768
+        },
+        {
+          "code": 2,
+          "from": 768,
+          "to": 1024
+        }
+      ],
+      "targets": [
+        {
+          "code": 0,
+          "from": 0,
+          "to": 256
+        },
+        {
+          "code": 1,
+          "from": 256,
+          "to": 448
+        },
+        {
+          "code": 2,
+          "from": 448,
+          "to": 640
+        },
+        {
+          "code": 3,
+          "from": 640,
+          "to": 832
+        },
+        {
+          "code": 4,
+          "from": 832,
+          "to": 1024
+        }
+      ]
+    }
+  ]
+}
