@@ -21,7 +21,7 @@ import { createZone, SPAWN } from './world/zone.js';
 import { createChromara } from './world/chromara.js';
 import { createHollow, HOLLOW_SPAWN } from './world/hollow.js';
 import { HollowFight } from './world/hollow-fight.js';
-import { HollowRoad } from './travel/hollow-road.js';
+import { HollowRoad, hollowUrl } from './travel/hollow-road.js';
 import { createAshfield, ASHFIELD_SPAWN, type FieldZone } from './world/ashfield.js';
 import { FieldRoad, townArrival } from './travel/field-road.js';
 import { freePlotViews, samplePlots } from './world/plot-buildings.js';
@@ -1765,7 +1765,13 @@ async function main(): Promise<void> {
         return list;
       });
       if (fps) Object.assign((window as unknown as { elements: object }).elements, { online: session });
-    }).catch((error: unknown) => status(`World connection failed. Reload to retry: ${(error as Error).message}`));
+    }).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      // The Hollow turned this page away (the boss has sunk, or the pass down from the road gate ran out):
+      // back up to Chromara's road gate, rather than a page that would be refused again on every reload.
+      if (inHollow && /road gate/.test(message)) { status(message); window.location.replace(hollowUrl('chromara', window.location.href, false)); return; }
+      status(`World connection failed. Reload to retry: ${message}`);
+    });
   }
   // --- End online ---
 
