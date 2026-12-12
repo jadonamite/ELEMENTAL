@@ -389,7 +389,7 @@ export interface DailyChronicle {
 }
 
 /** A sealed rumour on the board; `read` is filled in once this player has paid for it. */
-export interface SealedRumour { id: number; seal: string; sealedAt: number; price: number; read: { words: string; at: number; when: string } | null }
+export interface SealedRumour { id: number; seal: string; sealedAt: number; price: number; read: { words: string; at: number; when: string } | null; onChain?: boolean }
 /** An opened rumour, with the roll and salt that hash to the seal posted before it happened. */
 export interface OpenedRumour { id: number; seal: string; words: string; at: number; when: string; holding: boolean; proof: { kind: number; target: number; at: number; salt: string } }
 export interface BoardRumours { sealed: SealedRumour[]; opened: OpenedRumour[]; pinnedMaps: number }

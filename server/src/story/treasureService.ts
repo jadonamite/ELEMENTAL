@@ -10,7 +10,52 @@ import { getDatabase } from '../db.js';
 export type Roll = (below: number) => number;
 const secureRoll: Roll = (below) => randomInt(below);
 
-interface CacheRow { id: number; square: string; spot_x: number; spot_z: number; buried_at: number; rumour_id: number | null; claimed_by: string | null; claimed_at: number | null }
+interface CacheRow { id: number; square: string; spot_x: number; spot_z: number; buried_at: number; rumour_id: number | null; claimed_by: string | null; claimed_at: number | null; chain: number }
+
+/** Where a cache's spot lives: in the ledger, or sealed on Maps.sol (being buried, then ready to dig). */
+export const LEDGER = 0;
+export const BURYING = 1;
+export const SEALED = 2;
+
+/** What the treasure service needs from Maps.sol. */
+export interface MapChain {
+  canHold(accountId: string): boolean;
+  bury(cacheId: number, square: DigSquare): Promise<void>;
+  drawMap(mapId: number, cacheId: number, accountId: string): Promise<void>;
+  dig(cacheId: number, accountId: string, x: number, z: number, key: string): Promise<{ found: boolean; claimed: boolean }>;
+}
+
+let chain: MapChain | null = null;
+const inFlight = new Set<Promise<unknown>>();
+const track = <T>(p: Promise<T>): Promise<T> => {
+  inFlight.add(p);
+  void p.finally(() => inFlight.delete(p)).catch(() => {});
+  return p;
+};
+
+/** From here on, caches for players with a wallet are buried and dug on Maps.sol. */
+export function useMapChain(c: MapChain | null): void { chain = c; }
+
+/** Waits for every burial still going out to the chain (tests and shutdown). */
+export async function mapChainSettled(): Promise<void> {
+  while (inFlight.size) await Promise.allSettled([...inFlight]);
+}
+
+/**
+ * Seals a cache's spot on chain for `holder`: the server forgets its own roll. If the chain refuses,
+ * the cache goes back to the ledger with `fallback` as its spot, so the map still works.
+ */
+function sealOnChain(cacheId: number, mapId: number, holder: string, square: DigSquare, fallback: { x: number; z: number }, db: DatabaseSync): void {
+  const c = chain!;
+  db.prepare('UPDATE caches SET spot_x = -1, spot_z = -1, chain = ? WHERE id = ?').run(BURYING, cacheId);
+  void track((async () => {
+    await c.bury(cacheId, square);
+    await c.drawMap(mapId, cacheId, holder);
+    db.prepare('UPDATE caches SET chain = ? WHERE id = ? AND chain = ?').run(SEALED, cacheId, BURYING);
+  })().catch(() => {
+    db.prepare('UPDATE caches SET spot_x = ?, spot_z = ?, chain = ? WHERE id = ? AND chain = ?').run(fallback.x, fallback.z, LEDGER, cacheId, BURYING);
+  }));
+}
 
 const openCaches = (db: DatabaseSync): number =>
   (db.prepare('SELECT COUNT(*) AS n FROM caches WHERE claimed_by IS NULL').get() as { n: number }).n;
@@ -38,7 +83,10 @@ export function buryCache(
   const cacheId = Number(cache.lastInsertRowid);
   const map = db.prepare('INSERT INTO treasure_maps (cache_id, holder, drawn_at, source) VALUES (?, ?, ?, ?)')
     .run(cacheId, opts.source === 'chest' ? opts.holder! : null, now, opts.source);
-  return { cacheId, mapId: Number(map.lastInsertRowid), square };
+  const mapId = Number(map.lastInsertRowid);
+  // A board map is rolled here and sealed when someone with a wallet takes it.
+  if (opts.source === 'chest' && chain?.canHold(opts.holder!)) sealOnChain(cacheId, mapId, opts.holder!, square, spot, db);
+  return { cacheId, mapId, square };
 }
 
 /** A foe's chest was taken: now and then a map was folded inside it. */
@@ -47,32 +95,52 @@ export function mapFromChest(accountId: string, now: number, db: DatabaseSync = 
   return buryCache({ source: 'chest', holder: accountId, now }, db, roll);
 }
 
-export interface MapView { id: number; square: string; name: string; near: string; cornerX: number; cornerZ: number; size: number; spot: { x: number; z: number }; drawnAt: number }
+/**
+ * `spot` is null for a map on chain: its holder's wallet reads it in the browser from cache `cacheId`
+ * (`pending` while the contract is still burying it).
+ */
+export interface MapView {
+  id: number; cacheId: number; square: string; name: string; near: string; cornerX: number; cornerZ: number; size: number;
+  spot: { x: number; z: number } | null; onChain: boolean; pending: boolean; drawnAt: number;
+}
 
 /** The unfound maps a player carries, with the spot each marks: the map is the right to read it. */
 export function mapsOf(accountId: string, db: DatabaseSync = getDatabase()): MapView[] {
-  const rows = db.prepare(`SELECT m.id, m.drawn_at, c.square, c.spot_x, c.spot_z FROM treasure_maps m JOIN caches c ON c.id = m.cache_id
-    WHERE m.holder = ? AND c.claimed_by IS NULL ORDER BY m.id`).all(accountId) as { id: number; drawn_at: number; square: string; spot_x: number; spot_z: number }[];
+  const rows = db.prepare(`SELECT m.id, m.cache_id, m.drawn_at, c.square, c.spot_x, c.spot_z, c.chain FROM treasure_maps m JOIN caches c ON c.id = m.cache_id
+    WHERE m.holder = ? AND c.claimed_by IS NULL ORDER BY m.id`).all(accountId) as { id: number; cache_id: number; drawn_at: number; square: string; spot_x: number; spot_z: number; chain: number }[];
   return rows.flatMap((r) => {
     const s = digSquare(r.square);
-    return s ? [{ id: r.id, square: s.id, name: s.name, near: s.near, cornerX: s.cornerX, cornerZ: s.cornerZ, size: s.size, spot: { x: r.spot_x, z: r.spot_z }, drawnAt: r.drawn_at }] : [];
+    if (!s) return [];
+    const onChain = r.chain !== LEDGER;
+    return [{
+      id: r.id, cacheId: r.cache_id, square: s.id, name: s.name, near: s.near, cornerX: s.cornerX, cornerZ: s.cornerZ, size: s.size,
+      spot: onChain ? null : { x: r.spot_x, z: r.spot_z }, onChain, pending: r.chain === BURYING, drawnAt: r.drawn_at,
+    }];
   });
+}
+
+/** True when this player carries a map to cache `cacheId` that is still to be found. */
+export function holdsMap(accountId: string, cacheId: number, db: DatabaseSync = getDatabase()): boolean {
+  return !!db.prepare('SELECT 1 FROM treasure_maps m JOIN caches c ON c.id = m.cache_id WHERE m.holder = ? AND m.cache_id = ? AND c.claimed_by IS NULL').get(accountId, cacheId);
 }
 
 /** Takes the oldest map pinned to the notice board, first come. */
 export function takePinnedMap(accountId: string, db: DatabaseSync = getDatabase()): MapView {
   if (heldMaps(accountId, db) >= TREASURE.mapsHeld) throw new Error(`You carry ${TREASURE.mapsHeld} maps already. Dig one up first`);
-  const row = db.prepare(`SELECT m.id FROM treasure_maps m JOIN caches c ON c.id = m.cache_id
-    WHERE m.holder IS NULL AND c.claimed_by IS NULL ORDER BY m.id LIMIT 1`).get() as { id: number } | undefined;
+  const row = db.prepare(`SELECT m.id, c.id AS cache_id, c.square, c.spot_x, c.spot_z, c.chain FROM treasure_maps m JOIN caches c ON c.id = m.cache_id
+    WHERE m.holder IS NULL AND c.claimed_by IS NULL ORDER BY m.id LIMIT 1`).get() as { id: number; cache_id: number; square: string; spot_x: number; spot_z: number; chain: number } | undefined;
   if (!row) throw new Error('Nothing is pinned to the board');
   const took = db.prepare('UPDATE treasure_maps SET holder = ? WHERE id = ? AND holder IS NULL').run(accountId, row.id);
   if (took.changes !== 1) throw new Error('Someone took it first');
+  const square = digSquare(row.square);
+  if (square && row.chain === LEDGER && chain?.canHold(accountId)) sealOnChain(row.cache_id, row.id, accountId, square, { x: row.spot_x, z: row.spot_z }, db);
   return mapsOf(accountId, db).find((m) => m.id === row.id)!;
 }
 
+/** `sealed` lists the digger's caches on chain in this square: only Maps.sol can judge those digs. */
 export type DigResult =
   | { found: true; cacheId: number; mapId: number; square: DigSquare; at: { x: number; z: number } }
-  | { found: false; square: DigSquare | null };
+  | { found: false; square: DigSquare | null; sealed?: number[]; here?: { x: number; z: number } };
 
 /**
  * A dig where the room has the player standing (nation-global). Only a map the digger holds counts:
@@ -84,9 +152,33 @@ export function dig(accountId: string, at: { x: number; z: number }, now: number
   const here = offsetIn(square, at.x, at.z);
   const rows = db.prepare(`SELECT c.*, m.id AS map_id FROM treasure_maps m JOIN caches c ON c.id = m.cache_id
     WHERE m.holder = ? AND c.claimed_by IS NULL AND c.square = ?`).all(accountId, square.id) as unknown as (CacheRow & { map_id: number })[];
-  const hit = rows.find((c) => digFinds({ x: c.spot_x, z: c.spot_z }, here));
-  if (!hit) return { found: false, square: rows.length ? square : null };
+  const hit = rows.find((c) => c.chain === LEDGER && digFinds({ x: c.spot_x, z: c.spot_z }, here));
+  const sealed = rows.filter((c) => c.chain === SEALED).map((c) => c.id);
+  if (!hit) return { found: false, square: rows.length ? square : null, ...(sealed.length && chain ? { sealed, here } : {}) };
   const claim = db.prepare('UPDATE caches SET claimed_by = ?, claimed_at = ? WHERE id = ? AND claimed_by IS NULL').run(accountId, now, hit.id);
   if (claim.changes !== 1) return { found: false, square };
   return { found: true, cacheId: hit.id, mapId: hit.map_id, square, at: { x: square.cornerX + hit.spot_x + 0.5, z: square.cornerZ + hit.spot_z + 0.5 } };
+}
+
+export type ChainDig = { found: true; cacheId: number; mapId: number; square: DigSquare } | { found: false; square: DigSquare };
+
+/**
+ * Asks Maps.sol about a dig at `here` for each sealed cache the digger holds in the square. The first
+ * proven find claims the cache (its chest goes to the digger's wallet on chain); the ledger follows.
+ */
+export async function digOnChain(accountId: string, square: DigSquare, cacheIds: number[], here: { x: number; z: number }, now: number = Date.now(), db: DatabaseSync = getDatabase()): Promise<ChainDig> {
+  const c = chain;
+  if (!c) return { found: false, square };
+  for (const cacheId of cacheIds) {
+    const verdict = await track(c.dig(cacheId, accountId, here.x, here.z, `${cacheId}:${accountId}:${now}`));
+    if (!verdict.found) continue;
+    if (verdict.claimed) {
+      db.prepare('UPDATE caches SET claimed_by = ?, claimed_at = ? WHERE id = ? AND claimed_by IS NULL').run(accountId, now, cacheId);
+      const map = db.prepare('SELECT id FROM treasure_maps WHERE cache_id = ? AND holder = ?').get(cacheId, accountId) as { id: number } | undefined;
+      return { found: true, cacheId, mapId: map?.id ?? 0, square };
+    }
+    // Someone proved a find first: the cache is gone.
+    db.prepare("UPDATE caches SET claimed_by = COALESCE(claimed_by, 'chain'), claimed_at = COALESCE(claimed_at, ?) WHERE id = ?").run(now, cacheId);
+  }
+  return { found: false, square };
 }

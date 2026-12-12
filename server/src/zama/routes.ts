@@ -6,6 +6,7 @@ import { ChainRefused } from './desk.js';
 import { DrawingRefused } from './drawing.js';
 import { isAccountAllowed } from '../rate-limit.js';
 import { zama } from './index.js';
+import { holdsMap } from '../story/treasureService.js';
 
 type RequireAccount = (req: Request, res: Response) => Promise<string | null>;
 
@@ -76,6 +77,17 @@ export function registerZamaRoutes(app: Application, requireAccount: RequireAcco
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id <= 0) { res.status(400).json({ error: 'No such rumour' }); return; }
     try { res.json(await desk.sealedFor(id, wallet)); } catch (e) { refusal(res, e); }
+  });
+
+  // A map on chain: the sealed spot its holder's wallet decrypts in the browser.
+  app.get('/api/zama/maps/:cacheId/sealed', async (req, res) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    const desk = zama()?.maps;
+    if (!desk) { res.status(503).json({ error: 'Maps are not on chain' }); return; }
+    const cacheId = Number(req.params.cacheId);
+    if (!Number.isSafeInteger(cacheId) || cacheId <= 0 || !holdsMap(accountId, cacheId)) { res.status(404).json({ error: 'You hold no map to that cache' }); return; }
+    try { res.json(await desk.sealedFor(cacheId)); } catch (e) { refusal(res, e); }
   });
 
   // A keeper on chain: readied for an item before the browser signs an offer, then the mined offer

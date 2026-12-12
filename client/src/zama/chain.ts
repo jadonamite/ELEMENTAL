@@ -254,6 +254,48 @@ export class ChainSession {
     return `https://sepolia.etherscan.io/tx/${hash}`;
   }
 
+  /**
+   * Pays for a rumour that Rumours.sol holds and reads it here, in the browser: the purse pays the
+   * table's price, the server posts the "paid in full" proof, and then this wallet may decrypt what,
+   * where and when. The server never learns it early.
+   */
+  async buyRumour(id: number): Promise<{ kind: number; target: number; at: number }> {
+    const rumours = this.deployment.rumours;
+    if (!rumours) throw new Error('Rumours are not on chain');
+    if (this.view.settling) throw new Error('Wait for the last one to settle');
+    this.view.settling = 'Paying the board';
+    this.emit();
+    try {
+      // Rumours draws the price from the purse, so it must be the purse's operator first (once).
+      if (!(await this.holdings.isOperator('chroma', rumours))) await this.holdings.allowOperator('chroma', rumours, NEVER_EXPIRES);
+      const bought = await this.holdings.buyRumour(BigInt(id));
+      this.view.lastTx = bought.hash;
+      const { paid } = await call<{ paid: boolean }>('/api/zama/rumours/confirm', { method: 'POST', body: JSON.stringify({ purchaseId: bought.purchaseId.toString(), paid: bought.paid }) });
+      if (!paid) throw new Error('Your purse was short: the board kept the rumour sealed');
+      void this.refresh();
+      return await this.readRumour(id);
+    } finally {
+      this.view.settling = null;
+      this.emit();
+    }
+  }
+
+  /** Decrypts a rumour this wallet has paid for (its time in milliseconds). */
+  async readRumour(id: number): Promise<{ kind: number; target: number; at: number }> {
+    const s = await call<{ contract: Address; canRead: boolean; kind: Hex; target: Hex; at: Hex }>(`/api/zama/rumours/${id}/sealed`);
+    if (!s.canRead) throw new Error('This wallet has not paid for that rumour');
+    const [kind, target, at] = await Promise.all([s.kind, s.target, s.at].map((h) => this.holdings.readSealed(h, s.contract)));
+    return { kind: Number(kind), target: Number(target), at: Number(at) * 1000 };
+  }
+
+  /** Decrypts where a cache lies inside its square, for a map this wallet holds on Maps.sol. */
+  async readMapSpot(cacheId: number): Promise<{ x: number; z: number }> {
+    const s = await call<{ contract: Address; claimed: boolean; x: Hex; z: Hex }>(`/api/zama/maps/${cacheId}/sealed`);
+    if (s.claimed) throw new Error('Someone dug that cache up already');
+    const [x, z] = await Promise.all([this.holdings.readSealed(s.x, s.contract), this.holdings.readSealed(s.z, s.contract)]);
+    return { x: Number(x), z: Number(z) };
+  }
+
   private async settle(label: string, run: () => Promise<{ hash: Hex; moved: bigint }>): Promise<bigint> {
     if (this.view.settling) throw new Error('Wait for the last one to settle');
     this.view.settling = label;

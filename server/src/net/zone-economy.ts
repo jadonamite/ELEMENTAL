@@ -38,7 +38,7 @@ import { reportCrimeNear } from '../economy/agents/events/worldEvents.js';
 import { dropForDeath, dropForKill, flagFromRoom, isGuest, isOutsider, killerFor, lockedPurse, releaseForKill, tradeableChroma } from './money.js';
 import type { ServerPlayer, ZoneWorld } from './world.js';
 import { buyRumour } from '../story/rumourService.js';
-import { dig as digForCache, mapFromChest, mapsOf, takePinnedMap } from '../story/treasureService.js';
+import { dig as digForCache, digOnChain, mapFromChest, mapsOf, takePinnedMap } from '../story/treasureService.js';
 import { armour } from './balance.js';
 import { chainLootTables, digLine, rollLootTable, TREASURE } from '@elements/shared';
 import { createLootPile } from '../economy/lootService.js';
@@ -372,6 +372,18 @@ export class ZoneEconomy {
     this.dugAt.set(p.accountId, now);
     const at = persistentPosition(this.world.zone, p);
     const out = digForCache(p.accountId, at, now, this.db);
+    if (!out.found && out.sealed && out.square && out.here) {
+      // The spot is sealed on Maps.sol: the contract judges the dig and its verdict comes later.
+      const { square, sealed, here } = out;
+      const accountId = p.accountId;
+      void digOnChain(accountId, square, sealed, here, now, this.db).then((v) => {
+        this.pending.push({ to: id, type: 'dig_result', body: { ok: true, found: v.found, onChain: true, line: v.found ? `${digLine(true, square)} Its goods are sealed in your wallet.` : digLine(false, square) } });
+        if (v.found) this.pending.push(...this.maps(id));
+      }).catch((e: unknown) => {
+        this.pending.push({ to: id, type: 'dig_result', body: { ok: false, onChain: true, error: e instanceof Error ? e.message : 'The ground would not answer' } });
+      });
+      return [{ to: id, type: 'dig_result', body: { ok: true, pending: true, onChain: true, line: 'You dig. The map\'s seal has to judge it.' } }];
+    }
     if (!out.found) return [{ to: id, type: 'dig_result', body: { ok: true, found: false, line: digLine(false, out.square) } }];
     const table = cacheTable();
     const rolled = rollLootTable(table, this.rng);

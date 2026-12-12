@@ -1,13 +1,31 @@
-import { DIG_SQUARES, SETTLEMENTS, digSquare, groundAt, squareAt, type DigSquare } from '../../../shared/src/index.js';
+import { DIG_SQUARES, SETTLEMENTS, digSquare, groundAt, rumourKind, rumourTarget, rumourWhen, rumourWords, squareAt, type DigSquare } from '../../../shared/src/index.js';
 import type { BoardRumours, SealedRumour } from '../economy/api.js';
 import type { NoticeBoardRumours } from '../economy/notice-board-window.js';
 import { Vector3 } from 'three';
 import type { ContextOffer } from '../ui/context-action.js';
 
-/** A map the player carries, as the room sends it: the square and the spot it marks. */
+/**
+ * A map the player carries, as the room sends it: the square and the spot it marks. A map on chain
+ * comes with no spot: the player's wallet reads it from cache `cacheId` here in the browser.
+ */
 export interface HeldMap {
-  id: number; square: string; name: string; near: string;
-  cornerX: number; cornerZ: number; size: number; spot: { x: number; z: number }; drawnAt: number;
+  id: number; cacheId?: number; square: string; name: string; near: string;
+  cornerX: number; cornerZ: number; size: number; spot: { x: number; z: number } | null; drawnAt: number;
+  onChain?: boolean; pending?: boolean;
+}
+
+/** What the treasure maps need from the player's chain session, when the world is on chain. */
+export interface MapsChain {
+  buyRumour(id: number): Promise<{ kind: number; target: number; at: number }>;
+  readMapSpot(cacheId: number): Promise<{ x: number; z: number }>;
+}
+
+/** A rumour's words from its decrypted roll, as the board shows a ledger rumour that was paid for. */
+export function chainRumourRead(roll: { kind: number; target: number; at: number }, now: number): { words: string; at: number; when: string } {
+  const kind = rumourKind(roll.kind)?.id;
+  const target = rumourTarget(roll.target)?.id;
+  if (!kind || !target) throw new Error('The rumour read back as nothing the board knows');
+  return { words: rumourWords(kind, target), at: roll.at, when: rumourWhen(roll.at, now) };
 }
 
 interface Room { send(type: string, message: unknown): void; on(type: string, fn: (m: any) => void): void }
@@ -28,14 +46,14 @@ export function bearing(from: { x: number; z: number }, to: { x: number; z: numb
  * The map as drawn: the ground of its square shaded by height, `cells` a side, each cell 0 (low) to 1
  * (high), with the mark's cell. A pure function, so the drawing can be checked without a page.
  */
-export function sketch(map: Pick<HeldMap, 'cornerX' | 'cornerZ' | 'size' | 'spot'>, cells = 32): { shade: number[]; mark: { i: number; j: number } } {
+export function sketch(map: Pick<HeldMap, 'cornerX' | 'cornerZ' | 'size' | 'spot'>, cells = 32): { shade: number[]; mark: { i: number; j: number } | null } {
   const step = map.size / cells;
   const h: number[] = [];
   for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) h.push(groundAt(map.cornerX + (i + 0.5) * step, map.cornerZ + (j + 0.5) * step).height);
   const lo = Math.min(...h), hi = Math.max(...h);
   return {
     shade: h.map((v) => (hi - lo < 0.5 ? 0.5 : (v - lo) / (hi - lo))),
-    mark: { i: Math.min(cells - 1, Math.floor(map.spot.x / step)), j: Math.min(cells - 1, Math.floor(map.spot.z / step)) },
+    mark: map.spot ? { i: Math.min(cells - 1, Math.floor(map.spot.x / step)), j: Math.min(cells - 1, Math.floor(map.spot.z / step)) } : null,
   };
 }
 
@@ -54,6 +72,8 @@ export interface TreasureMapsOptions {
   here(): { x: number; z: number } | null;
   /** A chest the dig turned up is lying at the hero's feet. */
   dug?(): void;
+  /** The player's chain session, started only when a rumour or map is on chain. */
+  chain?(): Promise<MapsChain | null>;
 }
 
 /**
@@ -82,9 +102,9 @@ export class TreasureMaps {
 
   goOnline(room: Room): void {
     this.room = room;
-    room.on('maps', (m) => { this.maps = m.maps ?? []; if (this.isOpen) this.render(); });
+    room.on('maps', (m) => { this.take(m.maps ?? []); });
     room.on('map_found', (m) => {
-      this.maps = m.maps ?? this.maps;
+      this.take(m.maps ?? this.maps);
       this.o.notice(`A treasure map was folded inside the chest: ${m.name}. Press M to read it.`);
     });
     room.on('map_reply', (m) => {
@@ -95,10 +115,40 @@ export class TreasureMaps {
       this.digging = false;
       if (!m.ok) { this.o.notice(m.error ?? 'You cannot dig here'); return; }
       this.o.notice(m.line);
+      // A dig on chain is answered twice: now, and when the contract's verdict is proven.
+      if (m.pending) { this.digging = true; return; }
       if (m.found) this.o.dug?.();
     });
     room.on('rumour_reply', (m) => this.rumourAnswers.shift()?.(m));
     room.send('maps', {});
+  }
+
+  /** Spots read from the wallet, by cache, so a map on chain is read once. */
+  private readonly spots = new Map<number, { x: number; z: number }>();
+  private reading = new Set<number>();
+
+  /** The room's list of maps: those on chain get their spot from the wallet, in the background. */
+  private take(maps: HeldMap[]): void {
+    this.maps = maps.map((m) => (m.spot || m.cacheId === undefined ? m : { ...m, spot: this.spots.get(m.cacheId) ?? null }));
+    if (this.isOpen) this.render();
+    for (const m of this.maps) if (!m.spot && m.onChain && !m.pending && m.cacheId !== undefined) void this.readSpot(m.cacheId);
+  }
+
+  private async readSpot(cacheId: number): Promise<void> {
+    if (this.reading.has(cacheId)) return;
+    this.reading.add(cacheId);
+    try {
+      const chain = await this.o.chain?.();
+      if (!chain) return;
+      const spot = await chain.readMapSpot(cacheId);
+      this.spots.set(cacheId, spot);
+      this.maps = this.maps.map((m) => (m.cacheId === cacheId ? { ...m, spot } : m));
+      if (this.isOpen) this.render();
+    } catch (e) {
+      this.o.notice(e instanceof Error ? `The map's seal would not open: ${e.message}` : 'The map\'s seal would not open');
+    } finally {
+      this.reading.delete(cacheId);
+    }
   }
 
   /** Takes the map pinned to the notice board (the board's own button). */
@@ -116,9 +166,35 @@ export class TreasureMaps {
     });
   }
 
+  /** Rumours that Rumours.sol holds, as the board last listed them: paid for from the wallet. */
+  private chainRumours = new Set<number>();
+  /** Rumours this wallet paid for, read back here, by id. */
+  private readonly chainReads = new Map<number, { kind: number; target: number; at: number }>();
+
+  /** Pays for a rumour on chain from the wallet and reads it in the browser. */
+  private async buyOnChain(id: number): Promise<SealedRumour> {
+    const chain = await this.o.chain?.();
+    if (!chain) throw new Error('Link your wallet to pay for a rumour on chain');
+    const roll = await chain.buyRumour(id);
+    this.chainReads.set(id, roll);
+    return { id, seal: '', sealedAt: 0, price: 0, read: chainRumourRead(roll, Date.now()) };
+  }
+
   /** The notice board's rumour section: read over HTTP, bought and taken through the room. */
   board(read: () => Promise<BoardRumours | null>): NoticeBoardRumours {
-    return { read: () => (this.room ? read() : Promise.resolve(null)), buy: (id) => this.buyRumour(id), takeMap: () => this.takePinned() };
+    return {
+      read: async () => {
+        if (!this.room) return null;
+        const board = await read();
+        if (!board) return board;
+        this.chainRumours = new Set(board.sealed.filter((r) => r.onChain).map((r) => r.id));
+        // A rumour this wallet paid for shows its words, as a ledger rumour does.
+        const now = Date.now();
+        return { ...board, sealed: board.sealed.map((r) => { const roll = this.chainReads.get(r.id); return roll && !r.read ? { ...r, read: chainRumourRead(roll, now) } : r; }) };
+      },
+      buy: (id) => (this.chainRumours.has(id) ? this.buyOnChain(id) : this.buyRumour(id)),
+      takeMap: () => this.takePinned(),
+    };
   }
 
   /** The map whose square the hero stands in, if they hold one. */
@@ -210,10 +286,19 @@ export class TreasureMaps {
       ctx.strokeStyle = 'rgba(70, 40, 20, 0.55)';
       ctx.lineWidth = 2;
       ctx.strokeRect(1, 1, px - 2, px - 2);
-      const x = (mark.i + 0.5) * c, y = (mark.j + 0.5) * c;
-      ctx.strokeStyle = '#8f1d14';
-      ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(x - 9, y - 9); ctx.lineTo(x + 9, y + 9); ctx.moveTo(x + 9, y - 9); ctx.lineTo(x - 9, y + 9); ctx.stroke();
+      if (mark) {
+        const x = (mark.i + 0.5) * c, y = (mark.j + 0.5) * c;
+        ctx.strokeStyle = '#8f1d14';
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(x - 9, y - 9); ctx.lineTo(x + 9, y + 9); ctx.moveTo(x + 9, y - 9); ctx.lineTo(x - 9, y + 9); ctx.stroke();
+      } else {
+        // Sealed: a wax disc over the square until the wallet has read the mark.
+        ctx.fillStyle = 'rgba(143, 29, 20, 0.85)';
+        ctx.beginPath(); ctx.arc(px / 2, px / 2, 22, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(90, 15, 10, 0.9)';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(px / 2, px / 2, 15, 0, Math.PI * 2); ctx.stroke();
+      }
       // North at the top, as every map in IGNIS is drawn.
       ctx.fillStyle = 'rgba(70, 40, 20, 0.8)';
       ctx.font = 'bold 13px serif';
@@ -235,7 +320,9 @@ export class TreasureMaps {
       : near ? `Out past ${near.name}, ${bearing({ x: near.x + near.dx, z: near.z + near.dz }, centre)} of it.` : '';
     const how = document.createElement('span');
     how.className = 'treasure-map-how';
-    how.textContent = 'Stand on the mark and press E to dig.';
+    how.textContent = m.spot ? 'Stand on the mark and press E to dig.'
+      : m.pending ? 'The map is still being sealed to your wallet.'
+      : 'The mark is sealed to your wallet. It opens here once your wallet reads it.';
     cap.append(name, where, how);
     card.append(canvas, cap);
     return card;

@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import { decodeFunctionData, encodeAbiParameters, encodeEventTopics, type Hex } from 'viem';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { mapsAbi } from '@elemental/holdings';
+import { TREASURE, offsetIn } from '@elements/shared';
+import { migrateDatabase, setDatabase } from '../src/db.js';
+import { ChainQueue } from '../src/zama/queue.js';
+import { CACHE_TABLE, MapDesk } from '../src/zama/maps.js';
+import { buryCache, dig, digOnChain, holdsMap, mapChainSettled, mapsOf, takePinnedMap, useMapChain, type MapChain } from '../src/story/treasureService.js';
+
+const MAPS_AT = '0x95Fc929c373ea4ba96Deb6E2EDb2fab1456A511B';
+const WALLET = '0x00000000000000000000000000000000000000A1';
+const H = (n: number) => `0x${n.toString(16).padStart(64, '0')}` as Hex;
+const T0 = 1_700_000_000_000;
+const fixed = (n: number) => () => n;
+
+function log(name: 'Dug' | 'DigSettled', args: Record<string, unknown>) {
+  const topics = encodeEventTopics({ abi: mapsAbi, eventName: name, args: args as any });
+  const data = name === 'Dug'
+    ? encodeAbiParameters([{ type: 'uint16' }, { type: 'uint16' }, { type: 'bytes32' }], [args.x as number, args.z as number, args.found as Hex])
+    : encodeAbiParameters([{ type: 'bool' }, { type: 'bool' }], [args.found as boolean, args.claimed as boolean]);
+  return { address: MAPS_AT, topics, data, blockHash: H(1), blockNumber: 1n, logIndex: 0, transactionHash: H(2), transactionIndex: 0, removed: false };
+}
+
+test('the map desk buries from the cache table, draws for the wallet, and settles a dig with its proof', async () => {
+  const db = new DatabaseSync(':memory:');
+  migrateDatabase(db);
+  setDatabase(db);
+  const sent: Hex[] = [];
+  const calls = () => sent.map((d) => decodeFunctionData({ abi: mapsAbi, data: d }));
+  const receipts = new Map<Hex, any>();
+  const client = {
+    readContract: async () => [true, false, 0, 0, 128, 2, H(5), H(6)],
+    waitForTransactionReceipt: async ({ hash }: { hash: Hex }) => receipts.get(hash) ?? { status: 'success', logs: [] },
+  };
+  const queue = new ChainQueue({ db, client: client as any, log: () => {}, send: async (_s, call) => {
+    sent.push(call.data);
+    const hash = H(100 + sent.length);
+    const c = decodeFunctionData({ abi: mapsAbi, data: call.data });
+    if (c.functionName === 'dig') receipts.set(hash, { status: 'success', logs: [log('Dug', { digId: 9n, cacheId: c.args[0], digger: WALLET, x: c.args[2], z: c.args[3], found: H(7) })] });
+    if (c.functionName === 'confirmDig') receipts.set(hash, { status: 'success', logs: [log('DigSettled', { digId: 9n, cacheId: 3n, digger: WALLET, found: true, claimed: true })] });
+    return hash;
+  } });
+  const settings = { relayers: [privateKeyToAccount(generatePrivateKey())], deployment: { chainId: 11155111, maps: MAPS_AT, chroma: MAPS_AT, items: MAPS_AT, notes: MAPS_AT, carried: MAPS_AT } } as any;
+  const wallets = { of: (a: string) => a === 'holder' ? { accountId: a, address: WALLET, relayer: 0 } as any : null };
+  const desk = new MapDesk({ settings, queue, client: client as any, fhe: () => ({ publicDecrypt: async () => ({ value: 1n, proof: '0xab' as Hex }) }) }, wallets);
+  assert.equal(desk.canHold('holder'), true);
+  assert.equal(desk.canHold('nobody'), false);
+  const square = { id: 'sq', name: 'Sq', near: 'n', cornerX: -64, cornerZ: 32, size: 128 } as any;
+  await desk.bury(3, square);
+  assert.deepEqual(calls()[0]!.args, [3n, -64, 32, 128, TREASURE.reach, CACHE_TABLE]);
+  await desk.drawMap(4, 3, 'holder');
+  assert.deepEqual(calls()[1]!.args, [4n, 3n, WALLET]);
+  await assert.rejects(desk.drawMap(5, 3, 'nobody'), /wallet/);
+  assert.deepEqual(await desk.dig(3, 'holder', 10, 20, 'k'), { found: true, claimed: true });
+  assert.deepEqual(calls().slice(2).map((c) => c.functionName), ['dig', 'confirmDig']);
+  assert.deepEqual(calls()[3]!.args, [9n, true, '0xab']);
+  const sealed = await desk.sealedFor(3);
+  assert.deepEqual(sealed, { contract: MAPS_AT, claimed: false, x: H(5), z: H(6) });
+  db.close();
+});
+
+function chainSetup(opts: { buryFails?: boolean; finds?: boolean } = {}) {
+  const db = new DatabaseSync(':memory:');
+  migrateDatabase(db);
+  setDatabase(db);
+  const log: string[] = [];
+  const fake: MapChain = {
+    canHold: (a) => a === 'walleted',
+    bury: async (id) => { log.push(`bury ${id}`); if (opts.buryFails) throw new Error('refused'); },
+    drawMap: async (mapId, cacheId, a) => { log.push(`draw ${mapId} ${cacheId} ${a}`); },
+    dig: async (cacheId, a, x, z) => { log.push(`dig ${cacheId} ${a} ${x} ${z}`); return { found: !!opts.finds, claimed: !!opts.finds }; },
+  };
+  useMapChain(fake);
+  return { db, log };
+}
+
+test('a chest map for a player with a wallet is sealed on chain: the server forgets the spot', async () => {
+  const { db, log } = chainSetup({ finds: true });
+  try {
+    const out = buryCache({ source: 'chest', holder: 'walleted', now: T0 }, db, fixed(0))!;
+    assert.equal(mapsOf('walleted', db)[0]!.pending, true);
+    await mapChainSettled();
+    assert.deepEqual(log, [`bury ${out.cacheId}`, `draw ${out.mapId} ${out.cacheId} walleted`]);
+    const [map] = mapsOf('walleted', db);
+    assert.equal(map!.onChain, true);
+    assert.equal(map!.pending, false);
+    assert.equal(map!.spot, null);
+    assert.equal(holdsMap('walleted', out.cacheId, db), true);
+    const row = db.prepare('SELECT spot_x, spot_z FROM caches WHERE id = ?').get(out.cacheId) as { spot_x: number; spot_z: number };
+    assert.deepEqual([row.spot_x, row.spot_z], [-1, -1]);
+    // The ledger can't judge it; the dig goes to the contract with the offset inside the square.
+    const at = { x: out.square.cornerX + 5.5, z: out.square.cornerZ + 9.2 };
+    const local = dig('walleted', at, T0 + 1, db);
+    assert.equal(local.found, false);
+    assert.ok(!local.found && local.sealed?.[0] === out.cacheId);
+    const v = await digOnChain('walleted', out.square, local.found ? [] : local.sealed!, offsetIn(out.square, at.x, at.z), T0 + 1, db);
+    assert.equal(v.found, true);
+    assert.ok(log.at(-1)!.startsWith(`dig ${out.cacheId} walleted 5 9`));
+    assert.deepEqual(mapsOf('walleted', db), [], 'the claimed cache leaves the satchel');
+  } finally { useMapChain(null); db.close(); }
+});
+
+test('without a wallet, or when the chain refuses the burial, the map stays on the ledger and still works', async () => {
+  const { db } = chainSetup({ buryFails: true });
+  try {
+    const plain = buryCache({ source: 'chest', holder: 'plain', now: T0 }, db, fixed(3))!;
+    assert.equal(mapsOf('plain', db)[0]!.onChain, false);
+    const failed = buryCache({ source: 'chest', holder: 'walleted', now: T0 }, db, fixed(3))!;
+    await mapChainSettled();
+    const [map] = mapsOf('walleted', db);
+    assert.equal(map!.onChain, false);
+    assert.deepEqual(map!.spot, { x: 3, z: 3 });
+    const at = { x: failed.square.cornerX + 3.5, z: failed.square.cornerZ + 3.5 };
+    assert.equal(dig('walleted', at, T0 + 1, db).found, true);
+    assert.ok(plain.cacheId !== failed.cacheId);
+  } finally { useMapChain(null); db.close(); }
+});
+
+test('a board map is sealed when someone with a wallet takes it', async () => {
+  const { db, log } = chainSetup();
+  try {
+    const out = buryCache({ source: 'board', rumourId: 1, now: T0 }, db, fixed(2))!;
+    assert.deepEqual(log, [], 'nothing goes to the chain until a holder takes it');
+    takePinnedMap('walleted', db);
+    await mapChainSettled();
+    assert.deepEqual(log, [`bury ${out.cacheId}`, `draw ${out.mapId} ${out.cacheId} walleted`]);
+    assert.equal(mapsOf('walleted', db)[0]!.spot, null);
+  } finally { useMapChain(null); db.close(); }
+});

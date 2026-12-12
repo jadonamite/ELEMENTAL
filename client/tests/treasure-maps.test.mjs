@@ -58,3 +58,41 @@ test('inside a marked square the hero is offered a dig, and the room is asked to
   await assert.rejects(refused, /Stand at the notice board/);
   t.dispose();
 });
+
+test('a map and a rumour on chain are read from the wallet, never sent by the server', async () => {
+  fakePage();
+  const { TreasureMaps, sampleMaps, sketch, chainRumourRead } = await import('../src/story/treasure-maps.ts');
+  const [plain] = sampleMaps();
+  assert.equal(sketch({ ...plain, spot: null }, 16).mark, null, 'a sealed map draws no mark');
+  const reads = [], buys = [];
+  const chain = {
+    readMapSpot: async (cacheId) => { reads.push(cacheId); return { x: 12, z: 34 }; },
+    buyRumour: async (id) => { buys.push(id); return { kind: 1, target: 0, at: Date.now() + 3_600_000 }; },
+  };
+  const t = new TreasureMaps({ notice: () => {}, here: () => null, chain: async () => chain }, []);
+  const sent = [], on = {};
+  t.goOnline({ send: (type, m) => sent.push([type, m]), on: (type, fn) => { on[type] = fn; } });
+  on.maps({ maps: [{ ...plain, id: 7, cacheId: 70, spot: null, onChain: true }, { ...plain, id: 8, cacheId: 80, spot: null, onChain: true, pending: true }] });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(reads, [70], 'a map still being sealed is not read yet');
+  assert.deepEqual(t.maps[0].spot, { x: 12, z: 34 });
+  on.maps({ maps: [{ ...plain, id: 7, cacheId: 70, spot: null, onChain: true }] });
+  assert.deepEqual(t.maps[0].spot, { x: 12, z: 34 }, 'a spot read once is kept');
+  assert.deepEqual(reads, [70]);
+  // The board lists a rumour on chain: paying for it goes to the wallet, not the room.
+  const board = t.board(async () => ({ sealed: [{ id: 5, seal: 's', sealedAt: 0, price: 25, read: null, onChain: true }], opened: [], pinnedMaps: 0 }));
+  await board.read();
+  const before = sent.length;
+  const bought = await board.buy(5);
+  assert.equal(sent.length, before, 'nothing went through the room');
+  assert.deepEqual(buys, [5]);
+  assert.match(bought.read.words, /caravan|firestorm|coin/);
+  const again = await board.read();
+  assert.equal(again.sealed[0].read.words, bought.read.words, 'the board shows what this wallet read');
+  assert.throws(() => chainRumourRead({ kind: 99, target: 0, at: 0 }, 0), /nothing the board knows/);
+  // A dig on chain is answered now and again when the verdict is proven.
+  t.dig();
+  on.dig_result({ ok: true, pending: true, onChain: true, line: 'You dig.' });
+  on.dig_result({ ok: true, found: true, onChain: true, line: 'The cache is yours.' });
+  t.dispose();
+});

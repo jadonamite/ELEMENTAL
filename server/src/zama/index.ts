@@ -14,7 +14,9 @@ import { GateDesk } from './gate.js';
 import { LootDesk } from './loot.js';
 import { MarketDesk } from './market.js';
 import { RumourDesk } from './rumours.js';
+import { MapDesk } from './maps.js';
 import { useRumourChain } from '../story/rumourService.js';
+import { useMapChain } from '../story/treasureService.js';
 import { ChainQueue, type JobView } from './queue.js';
 import { zamaSettings, type ZamaSettings } from './settings.js';
 import { WalletBook, type WalletOwnership } from './wallets.js';
@@ -36,6 +38,8 @@ export class ZamaService {
   readonly gate: GateDesk | null;
   /** Null until the Rumours contract is deployed. */
   readonly rumours: RumourDesk | null;
+  /** Maps.sol: caches buried and dug on chain. */
+  readonly maps: MapDesk | null;
 
   constructor(readonly settings: ZamaSettings, private readonly db: DatabaseSync, owns?: WalletOwnership) {
     const client = chainClient(settings);
@@ -57,6 +61,7 @@ export class ZamaService {
     this.market = settings.deployment.market ? new MarketDesk(desk, db, this.wallets) : null;
     this.gate = settings.deployment.gate || settings.deployment.roads ? new GateDesk(desk, db, this.wallets) : null;
     this.rumours = settings.deployment.rumours ? new RumourDesk(desk) : null;
+    this.maps = settings.deployment.maps ? new MapDesk(desk, this.wallets) : null;
   }
 
   start(): void {
@@ -144,5 +149,7 @@ export function startZama(): void {
   z.start();
   // The world director seals and opens its rumours on Rumours.sol from here on.
   if (z.rumours) useRumourChain(z.rumours);
+  // Caches for players with a wallet are buried and dug on Maps.sol.
+  if (z.maps) useMapChain(z.maps);
   console.log(`[chain] on: ${z.settings.relayers.length} relayers, treasury ${z.settings.treasury.address}`);
 }

@@ -28,6 +28,7 @@ import { RecordPanel } from './ui/record-panel.js';
 import { AllbornTrail } from './story/allborn-trail.js';
 import { AwakeningShrine } from './story/awakening-shrine.js';
 import { sampleMaps, TreasureMaps } from './story/treasure-maps.js';
+import { chainSession } from './zama/chain.js';
 import './story/treasure-maps.css';
 import { LandStation } from './economy/land-station.js';
 import { LAND_FIELDS } from '../../shared/src/economy/land.js';
@@ -719,6 +720,8 @@ async function main(): Promise<void> {
     notice: (msg) => notice(msg),
     here: () => (inSindr ? toGlobal(controller.position, LEGACY_SINDR_ORIGIN) : null),
     dug: () => sound.playImpact(false, true),
+    // Rumours and maps on chain are paid for and read from the player's own wallet.
+    chain: () => (playingOnline ? chainSession() : Promise.resolve(null)),
   }, params.get('maps') === 'sample' ? sampleMaps() : []) : null;
   cleanup.push(() => treasureMaps?.dispose());
   input.onMapsToggle = () => treasureMaps?.toggle();
