@@ -302,6 +302,9 @@ function varda(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number): v
   // The north lane's houses, and canal lamps.
   laneRow(b, s, -40, 1, -40, -12, rand);
   laneRow(b, s, 30, -1, -40, -16, rand);
+  // The east quarter by the arch: houses facing the coach road, north and south of it.
+  laneRow(b, s, 52, -1, -40, -12, rand);
+  laneRow(b, s, 52, -1, 14, 37, rand);
   for (let px = -44; px <= 30; px += 12) lampPost(b, px, cz - half - 1.2, 0, Math.PI);
   void x1;
 }
@@ -346,6 +349,9 @@ function halda(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number): v
   }
   laneRow(b, s, -40, 1, -40, -12, rand);
   laneRow(b, s, 30, -1, -40, -16, rand);
+  // The east quarter by the arch: houses facing the coach road, north and south of it.
+  laneRow(b, s, 52, -1, -40, -12, rand);
+  laneRow(b, s, 52, -1, 14, 37, rand);
   void x1;
 }
 
@@ -395,6 +401,9 @@ function naust(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number): v
   b.at(0, 0, 0);
   laneRow(b, s, -40, 1, -40, -12, rand);
   laneRow(b, s, 30, -1, -40, -16, rand);
+  // The south quarter: houses on either side of a lane under the tower at its middle.
+  laneRow(b, s, -40, 1, 17, 40, rand);
+  laneRow(b, s, 30, -1, 16, 40, rand);
   for (let x = -26; x <= 30; x += 14) lanternString(b, [x, 6.4, -FRONT], [x + 3, 6.2, FRONT], 6);
 }
 
