@@ -70,12 +70,15 @@ contract Rumours is ZamaEthereumConfig, PlayerAuth, AccessControl {
     /// A purchase still waiting for its "paid in full" proof, so a second buy can't take the price again.
     mapping(uint256 rumourId => mapping(address player => uint256 purchaseId)) public pendingPurchase;
     uint256 public purchaseCount;
+    /// The latest "is it due yet" asked of a sealed rumour: only yes or no opens, never the time.
+    mapping(uint256 rumourId => ebool due) private _dueChecks;
 
     event TableDefined(bytes32 indexed table, uint64 price, uint64 minDelay, uint32 window);
     event RumourSealed(uint256 indexed rumourId, bytes32 indexed table);
     event RumourBought(uint256 indexed purchaseId, uint256 indexed rumourId, address indexed buyer, ebool paid);
     event RumourGranted(uint256 indexed purchaseId, uint256 indexed rumourId, address indexed buyer, bool paid);
     event RumourOpening(uint256 indexed rumourId);
+    event DueChecked(uint256 indexed rumourId, ebool due);
     event RumourOpened(uint256 indexed rumourId, uint8 kind, uint8 target, uint64 at, bool early);
 
     error UnknownTable(bytes32 table);
@@ -195,6 +198,22 @@ contract Rumours is ZamaEthereumConfig, PlayerAuth, AccessControl {
             canRead[p.rumourId][p.buyer] = true;
         }
         emit RumourGranted(purchaseId, p.rumourId, p.buyer, paid);
+    }
+
+    /// The director asks whether a sealed rumour's time has come. Only the answer opens, so the game can
+    /// open the rumour at its time without anyone learning that time early, the director included.
+    function checkDue(uint256 rumourId) external onlyRole(GameRoles.GAME) returns (ebool due) {
+        Rumour storage r = _sealed(rumourId);
+        if (r.opened || r.opening) revert RumourAlreadyOpen(rumourId);
+        due = FHE.le(r.at, FHE.asEuint64(uint64(block.timestamp)));
+        FHE.allowThis(due);
+        FHE.makePubliclyDecryptable(due);
+        _dueChecks[rumourId] = due;
+        emit DueChecked(rumourId, due);
+    }
+
+    function dueCheckOf(uint256 rumourId) external view returns (ebool) {
+        return _dueChecks[rumourId];
     }
 
     /// The game opens the rumour, normally at its time.

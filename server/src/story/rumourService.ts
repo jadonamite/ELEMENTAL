@@ -29,10 +29,12 @@ interface RumourRow {
 export interface RumourChain {
   seal(id: number): Promise<void>;
   openRumour(id: number): Promise<{ kind: number; target: number; at: number }>;
+  /** Whether its time has come, asked of the contract without opening the time itself. */
+  isDue?(id: number, round: number): Promise<boolean>;
 }
 let chain: RumourChain | null = null;
 const inFlight = new Map<string, Promise<void>>();
-export function useRumourChain(c: RumourChain | null): void { chain = c; openTried.clear(); }
+export function useRumourChain(c: RumourChain | null): void { chain = c; openTried.clear(); dueAsked.clear(); }
 /** Waits for the chain calls under way (tests, and a clean shutdown). */
 export async function rumourChainSettled(): Promise<void> { while (inFlight.size) await Promise.all([...inFlight.values()]); }
 const track = (key: string, work: () => Promise<void>): void => {
@@ -42,6 +44,9 @@ const track = (key: string, work: () => Promise<void>): void => {
 };
 const OPEN_RETRY_MS = 60_000;
 const openTried = new Map<number, number>();
+/** How often the director asks the contract whether a sealed rumour's time has come. */
+export const DUE_POLL_MS = 5 * 60_000;
+const dueAsked = new Map<number, number>();
 
 /** A rumour on chain that would not open long after its time: taken down, freeing its place on the board. */
 export const WITHDRAWN = 2;
@@ -113,6 +118,21 @@ function apply(r: RumourRow, now: number, db: DatabaseSync): void {
   db.prepare('UPDATE rumours SET applied_at = ? WHERE id = ?').run(now, r.id);
 }
 
+/** Asks the contract to open a sealed rumour, and applies it. Safe to call again: opening is asked once. */
+async function openOnChain(opener: RumourChain, r: RumourRow, now: number, db: DatabaseSync): Promise<void> {
+  const o = await opener.openRumour(r.id).catch((e: unknown) => {
+    // Sealing may never have reached the chain (a restart mid-seal): past the grace it comes down.
+    if (now > r.opens_by + CHAIN_OPEN_GRACE_MS) {
+      db.prepare('UPDATE rumours SET chain = ?, opened_at = ?, applied_at = ? WHERE id = ? AND opened_at IS NULL').run(WITHDRAWN, now, now, r.id);
+    }
+    throw e;
+  });
+  if (!rumourKind(o.kind) || !rumourTarget(o.target)) throw new Error(`rumour ${r.id} opened outside the table`);
+  db.prepare('UPDATE rumours SET kind = ?, target = ?, at = ?, opened_at = ? WHERE id = ? AND opened_at IS NULL').run(o.kind, o.target, o.at, Math.max(now, Date.now()), r.id);
+  const opened = db.prepare('SELECT * FROM rumours WHERE id = ?').get(r.id) as unknown as RumourRow;
+  if (opened.applied_at == null) apply(opened, Math.max(now, Date.now()), db);
+}
+
 /**
  * The director's beat: seal a new rumour when the boards run short, open those whose time has come, and
  * apply them. Safe to call as often as one likes.
@@ -123,26 +143,25 @@ export function tickRumours(now: number = Date.now(), db: DatabaseSync = getData
   for (const r of db.prepare('SELECT * FROM rumours WHERE opened_at IS NULL AND chain = 0 AND at <= ?').all(now) as unknown as RumourRow[]) {
     db.prepare('UPDATE rumours SET opened_at = ? WHERE id = ?').run(now, r.id);
   }
-  // One sealed on chain opens at the latest its event can fall: only then does the contract tell what it is.
+  // One sealed on chain opens at its time: from the earliest it can fall, the director asks the contract every
+  // few minutes whether it is due (only yes or no opens), and opens it on yes. At the latest it can fall it
+  // opens whatever the answer, so a contract that never answers can't hold it back.
   if (chain) {
     const opener = chain;
+    const earliest = now - RUMOURS.minDelaySeconds * 1000;
+    for (const r of db.prepare('SELECT * FROM rumours WHERE opened_at IS NULL AND chain = 1 AND sealed_at <= ? AND opens_by > ?').all(earliest, now) as unknown as RumourRow[]) {
+      if (!opener.isDue || now - (dueAsked.get(r.id) ?? -Infinity) < DUE_POLL_MS) continue;
+      dueAsked.set(r.id, now);
+      const ask = opener.isDue.bind(opener);
+      track(`due:${r.id}`, async () => {
+        if (await ask(r.id, Math.floor(now / DUE_POLL_MS))) await openOnChain(opener, r, now, db);
+      });
+    }
     for (const r of db.prepare('SELECT * FROM rumours WHERE opened_at IS NULL AND chain = 1 AND opens_by <= ?').all(now) as unknown as RumourRow[]) {
       // A refused open is tried again a minute later, not on every read of the board.
       if (now - (openTried.get(r.id) ?? -Infinity) < OPEN_RETRY_MS) continue;
       openTried.set(r.id, now);
-      track(`open:${r.id}`, async () => {
-        const o = await opener.openRumour(r.id).catch((e: unknown) => {
-          // Sealing may never have reached the chain (a restart mid-seal): past the grace it comes down.
-          if (now > r.opens_by + CHAIN_OPEN_GRACE_MS) {
-            db.prepare('UPDATE rumours SET chain = ?, opened_at = ?, applied_at = ? WHERE id = ? AND opened_at IS NULL').run(WITHDRAWN, now, now, r.id);
-          }
-          throw e;
-        });
-        if (!rumourKind(o.kind) || !rumourTarget(o.target)) throw new Error(`rumour ${r.id} opened outside the table`);
-        db.prepare('UPDATE rumours SET kind = ?, target = ?, at = ?, opened_at = ? WHERE id = ? AND opened_at IS NULL').run(o.kind, o.target, o.at, Math.max(now, Date.now()), r.id);
-        const opened = db.prepare('SELECT * FROM rumours WHERE id = ?').get(r.id) as unknown as RumourRow;
-        if (opened.applied_at == null) apply(opened, Math.max(now, Date.now()), db);
-      });
+      track(`open:${r.id}`, () => openOnChain(opener, r, now, db));
     }
   }
   for (const r of db.prepare('SELECT * FROM rumours WHERE opened_at IS NOT NULL AND applied_at IS NULL').all() as unknown as RumourRow[]) {

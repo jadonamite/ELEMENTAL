@@ -46,6 +46,18 @@ export class RumourDesk extends Desk {
     return { kind: Number(r[6]), target: Number(r[7]), at: Number(r[8]) * 1000 };
   }
 
+  /**
+   * Asks the contract whether rumour `id`'s time has come. Only yes or no opens, so the event can be
+   * applied at its time without its time being known early. `round` keeps each ask its own.
+   */
+  async isDue(id: number, round: number): Promise<boolean> {
+    const data = encodeFunctionData({ abi: rumoursAbi, functionName: 'checkDue', args: [BigInt(id)] });
+    await this.send('director', 'director', 'rumours.due', { to: this.address, data }, `rumours.due:${id}:${round}`);
+    const handle = await this.d.client.readContract({ address: this.address, abi: rumoursAbi, functionName: 'dueCheckOf', args: [BigInt(id)] }) as Hex;
+    const { value } = await this.open(handle);
+    return value === 1n;
+  }
+
   /** Posts the proof that a player's purchase paid in full, which grants them the right to read it. */
   async confirmPurchase(accountId: string, purchaseId: bigint, paidHandle: Hex): Promise<boolean> {
     const { value, proof } = await this.open(paidHandle);

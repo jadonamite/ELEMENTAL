@@ -168,6 +168,8 @@ export const rumoursAbi = parseAbi([
   "function seal(uint256 rumourId, bytes32 table)",
   "function buy(address player, uint256 rumourId, Auth auth) returns (uint256)",
   "function confirmPurchase(uint256 purchaseId, bool paid, bytes decryptionProof)",
+  "function checkDue(uint256 rumourId) returns (bytes32)",
+  "function dueCheckOf(uint256 rumourId) view returns (bytes32)",
   "function reveal(uint256 rumourId)",
   "function confirmReveal(uint256 rumourId, uint8 kind, uint8 target, uint64 at, bytes decryptionProof)",
   "function canRead(uint256 rumourId, address player) view returns (bool)",

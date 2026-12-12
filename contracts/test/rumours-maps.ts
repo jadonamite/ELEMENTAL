@@ -82,6 +82,19 @@ describe("Lane F: rumours and treasure maps (mock)", function () {
       expect([done.opened, done.openKind, done.openTarget, done[8], done.early]).to.deep.equal([true, kind, target, at, true]);
       await expectRejected(rumours.connect(server).buy(player.address, 1n, await buyAuth(player, 1n)), "buy an open rumour");
     });
+
+    it("the game can ask whether a rumour is due, and only yes or no opens", async function () {
+      await (await rumours.connect(server).seal(2n, TABLE)).wait();
+      await expectRejected(rumours.connect(player).checkDue(2n), "only the game asks");
+      await (await rumours.connect(server).checkDue(2n)).wait();
+      expect((await opened(await rumours.dueCheckOf(2n))).value).to.equal(false);
+      await ethers.provider.send("evm_increaseTime", [600 + 1024]);
+      await ethers.provider.send("evm_mine", []);
+      await (await rumours.connect(server).checkDue(2n)).wait();
+      expect((await opened(await rumours.dueCheckOf(2n))).value).to.equal(true);
+      await (await rumours.connect(server).reveal(2n)).wait();
+      await expectRejected(rumours.connect(server).checkDue(2n), "already opening");
+    });
   });
 
   describe("treasure maps", function () {

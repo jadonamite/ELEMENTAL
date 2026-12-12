@@ -23,6 +23,7 @@ function deskSetup(opened = { kind: 1, target: 2, at: 1_000_000n }) {
     readContract: async ({ functionName }: any) => {
       if (functionName === 'rumourOf') return [RUMOUR_TABLE, 1n, H(1), H(2), H(3), isOpen, isOpen ? opened.kind : 0, isOpen ? opened.target : 0, isOpen ? opened.at : 0n, false];
       if (functionName === 'canRead') return true;
+      if (functionName === 'dueCheckOf') return H(4);
       throw new Error(functionName);
     },
     waitForTransactionReceipt: async () => ({ status: 'success', logs: [] }) as any,
@@ -53,6 +54,9 @@ test('the desk seals from the world table, opens with one proof for all three, a
   assert.deepEqual(calls()[2]!.args, [7n, 1, 2, 1_000_000n, '0xcd']);
   assert.equal(await desk.confirmPurchase('a', 3n, H(9)), true);
   assert.deepEqual(calls()[3]!.args, [3n, true, '0xab']);
+  assert.equal(await desk.isDue(7, 1), true);
+  assert.equal(calls()[4]!.functionName, 'checkDue');
+  assert.deepEqual(calls()[4]!.args, [7n]);
   db.close();
 });
 
@@ -139,4 +143,44 @@ test('a rumour on chain that never opens comes down after a grace, freeing its p
     assert.ok(!board.sealed.some((r) => r.id === 1), 'taken down');
     assert.ok(!board.opened.some((r) => r.id === 1), 'and never posted as if it had happened');
   } finally { useRumourChain(null as any); db.close(); }
+});
+
+test('a rumour on chain opens at its own time: the director asks only whether it is due, from the earliest it can fall', async () => {
+  const { DUE_POLL_MS } = await import('../src/story/rumourService.js');
+  const db = new DatabaseSync(':memory:');
+  migrateDatabase(db);
+  setDatabase(db);
+  const t0 = 100_000_000;
+  const at = t0 + RUMOURS.minDelaySeconds * 1000 + 1_000_000;
+  const asked: number[] = [];
+  useRumourChain({
+    seal: async () => {},
+    openRumour: async () => ({ kind: 1, target: 1, at }),
+    isDue: async (_id, round) => { asked.push(round); return round * DUE_POLL_MS >= at; },
+  });
+  try {
+    tickRumours(t0, db);
+    await rumourChainSettled();
+    tickRumours(t0 + 60_000, db);
+    await rumourChainSettled();
+    assert.equal(asked.length, 0, 'not asked before the earliest it can fall');
+    const earliest = t0 + RUMOURS.minDelaySeconds * 1000;
+    tickRumours(earliest, db);
+    tickRumours(earliest + 1000, db);
+    await rumourChainSettled();
+    assert.equal(asked.length, 1, 'asked once a poll');
+    const openedAt = () => (db.prepare('SELECT opened_at FROM rumours WHERE id = 1').get() as { opened_at: number | null }).opened_at;
+    assert.equal(openedAt(), null);
+    let t = earliest;
+    while (openedAt() == null && t < rumourOpensBy(t0)) {
+      t += DUE_POLL_MS;
+      tickRumours(t, db);
+      await rumourChainSettled();
+    }
+    assert.ok(openedAt() != null);
+    assert.ok(t >= at && t < at + 2 * DUE_POLL_MS, 'opened within a poll of its time');
+    assert.ok(t < rumourOpensBy(t0), 'well before the latest it could fall');
+    tickRumours(t + 1, db);
+    assert.ok(db.prepare("SELECT 1 FROM world_director_events WHERE id = 'rumour_1' AND started_at = ?").get(at));
+  } finally { useRumourChain(null); db.close(); }
 });
