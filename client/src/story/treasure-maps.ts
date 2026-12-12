@@ -18,6 +18,8 @@ export interface HeldMap {
 export interface MapsChain {
   buyRumour(id: number): Promise<{ kind: number; target: number; at: number }>;
   readMapSpot(cacheId: number): Promise<{ x: number; z: number }>;
+  /** Hands a map under wax to another player's wallet. */
+  handMap(mapId: number, to: string): Promise<void>;
 }
 
 /** A rumour's words from its decrypted roll, as the board shows a ledger rumour that was paid for. */
@@ -74,6 +76,8 @@ export interface TreasureMapsOptions {
   dug?(): void;
   /** The player's chain session, started only when a rumour or map is on chain. */
   chain?(): Promise<MapsChain | null>;
+  /** The player standing close enough to take a map from the hero, if any. */
+  nearby?(): { id: string; name: string } | null;
 }
 
 /**
@@ -119,6 +123,10 @@ export class TreasureMaps {
       if (m.pending) { this.digging = true; return; }
       if (m.found) this.o.dug?.();
     });
+    room.on('map_handed', (m) => { void this.handed(m); });
+    room.on('map_given', (m) => {
+      this.o.notice(`${String(m.from ?? 'Someone').slice(0, 8)} hands you a map: ${m.name}. Press M to read it.`);
+    });
     room.on('rumour_reply', (m) => this.rumourAnswers.shift()?.(m));
     room.on('map_bought', (m) => this.mapAnswers.shift()?.(m));
     room.send('maps', {});
@@ -149,6 +157,39 @@ export class TreasureMaps {
       this.o.notice(e instanceof Error ? `The map's seal would not open: ${e.message}` : 'The map\'s seal would not open');
     } finally {
       this.reading.delete(cacheId);
+    }
+  }
+
+  private handing = false;
+
+  /** Hands map `mapId` to the player standing beside the hero. */
+  handOn(mapId: number, to: { id: string; name: string }): void {
+    if (!this.room || this.handing) return;
+    this.handing = true;
+    this.handingTo = to.name;
+    this.room.send('map_hand', { map: mapId, with: to.id });
+    setTimeout(() => { this.handing = false; }, 8000);
+  }
+
+  private handingTo = '';
+
+  /** The room's answer: done, refused, or "your wallet hands it on" for a map under wax. */
+  private async handed(m: { ok: boolean; error?: string; name?: string; map?: number; with?: string; sign?: { mapId: number; to: string } }): Promise<void> {
+    if (!m.ok) { this.handing = false; this.o.notice(m.error ?? 'The map stayed with you'); return; }
+    if (!m.sign) {
+      this.handing = false;
+      this.o.notice(`You hand ${this.handingTo || 'them'} the map: ${m.name}.`);
+      return;
+    }
+    try {
+      const chain = await this.o.chain?.();
+      if (!chain) throw new Error('Your purse is still waking. Try again in a moment');
+      this.o.notice('You break the wax and hand the map over…');
+      await chain.handMap(m.sign.mapId, m.sign.to);
+      this.room?.send('map_hand_sealed', { map: m.map, with: m.with });
+    } catch (e) {
+      this.handing = false;
+      this.o.notice(e instanceof Error ? `The map stayed with you: ${e.message}` : 'The map stayed with you');
     }
   }
 
@@ -346,6 +387,15 @@ export class TreasureMaps {
       : m.pending ? 'The surveyor\'s ink is still drying on this map.'
       : 'The mark is under wax. It shows once the wax gives way.';
     cap.append(name, where, how);
+    const beside = this.o.nearby?.();
+    if (beside && this.room && !m.pending) {
+      const give = document.createElement('button');
+      give.type = 'button';
+      give.className = 'treasure-map-hand';
+      give.textContent = `Hand to ${beside.name}`;
+      give.addEventListener('click', () => { this.handOn(m.id, beside); this.close(); });
+      cap.appendChild(give);
+    }
     card.append(canvas, cap);
     return card;
   }

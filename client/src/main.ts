@@ -96,7 +96,7 @@ import { fetchTravelWhere, getStoredAuthToken, hasGameServer, shouldPlayOnline }
 import type { OnlineSession } from './net/online.js';
 import { ShrineState } from './shrine-state.js';
 import type { WaypointDropTarget } from './story/waypoint-marker.js';
-import { LEGACY_SINDR_ORIGIN, outlawEnemyId, regionFor, shardCount, shrineTravel, SINDR_SPAWN, toGlobal, TRAVEL_CONFIG } from '../../shared/src/index.js';
+import { LEGACY_SINDR_ORIGIN, outlawEnemyId, regionFor, shardCount, shrineTravel, SINDR_SPAWN, toGlobal, TRADE_REACH, TRAVEL_CONFIG } from '../../shared/src/index.js';
 import type { LootPile } from './economy/api.js';
 import type { NetEnemy } from './net/puppets.js';
 import { isTownMode } from './world-mode.js';
@@ -727,12 +727,15 @@ async function main(): Promise<void> {
   }) : null;
   // Treasure maps: read with M; dug with E inside a marked square of the IGNIS land, which Sindr's scene streams.
   // ?maps=sample shows two maps offline, for a screenshot of the window.
+  // The player standing within reach of the hero, once the world is online (a map can be handed to them).
+  let nearestPlayer: (() => { id: string; name: string } | null) | null = null;
   const treasureMaps = zone ? new TreasureMaps({
     notice: (msg) => notice(msg),
     here: () => (inSindr ? toGlobal(controller.position, LEGACY_SINDR_ORIGIN) : null),
     dug: () => sound.playImpact(false, true),
     // Rumours and maps on chain are paid for and read from the player's own wallet.
     chain: () => (playingOnline ? chainSession() : Promise.resolve(null)),
+    nearby: () => nearestPlayer?.() ?? null,
   }, params.get('maps') === 'sample' ? sampleMaps() : []) : null;
   cleanup.push(() => treasureMaps?.dispose());
   input.onMapsToggle = () => treasureMaps?.toggle();
@@ -1745,6 +1748,13 @@ async function main(): Promise<void> {
       bossFight?.goOnline(session);
       chatBox?.goOnline(session.channel, () => session.you);
       forgeStation?.goOnline(session.channel);
+      nearestPlayer = () => {
+        for (const [id, rp] of session.players) {
+          const at = rp.hero?.model?.position;
+          if (at && Math.hypot(at.x - controller.position.x, at.z - controller.position.z) <= TRADE_REACH) return { id, name: id.slice(0, 8) };
+        }
+        return null;
+      };
       townEconomy?.goOnline(session.channel, () => {
         const list: Array<{ id: string; name: string; position: Vector3 }> = [];
         for (const [id, rp] of session.players) {

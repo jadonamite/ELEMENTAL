@@ -26,6 +26,10 @@ export interface MapChain {
   bury(cacheId: number, square: DigSquare): Promise<void>;
   drawMap(mapId: number, cacheId: number, accountId: string): Promise<void>;
   dig(cacheId: number, accountId: string, x: number, z: number, key: string): Promise<{ found: boolean; claimed: boolean }>;
+  /** The wallet a sealed map is handed to, when this player has one. */
+  walletOf?(accountId: string): string | null;
+  /** True when Maps.sol has map `mapId` in this player's wallet. */
+  holderIs?(mapId: number, accountId: string): Promise<boolean>;
 }
 
 let chain: MapChain | null = null;
@@ -170,6 +174,50 @@ export function takePinnedMap(accountId: string, db: DatabaseSync = getDatabase(
   const square = digSquare(row.square);
   if (square && row.chain === LEDGER && chain?.canHold(accountId)) sealOnChain(row.cache_id, row.id, accountId, square, { x: row.spot_x, z: row.spot_z }, db);
   return mapsOf(accountId, db).find((m) => m.id === row.id)!;
+}
+
+interface HeldRow { id: number; cache_id: number; square: string; spot_x: number; spot_z: number; chain: number }
+
+/** The map `mapId` as `accountId` carries it, unfound; the error says why it can't be handed on. */
+function mapToHand(accountId: string, mapId: number, db: DatabaseSync): HeldRow & { name: string } {
+  const row = db.prepare(`SELECT m.id, m.cache_id, c.square, c.spot_x, c.spot_z, c.chain FROM treasure_maps m JOIN caches c ON c.id = m.cache_id
+    WHERE m.id = ? AND m.holder = ? AND c.claimed_by IS NULL`).get(mapId, accountId) as HeldRow | undefined;
+  if (!row) throw new Error('You no longer carry that map');
+  return { ...row, name: digSquare(row.square)?.name ?? 'a map' };
+}
+
+/**
+ * Hands a map to another player, who may then read its mark (BUILD-LIST 7). A ledger map changes hands
+ * here. A map sealed on Maps.sol can only be handed on by its holder's own wallet: `sign` says to whom,
+ * and confirmHandedMap follows the contract once that is done. The giver loses the mark either way.
+ */
+export function handMap(from: string, mapId: number, to: string, db: DatabaseSync = getDatabase()): { name: string; sign?: { mapId: number; to: string } } {
+  if (from === to) throw new Error('That map is yours already');
+  const row = mapToHand(from, mapId, db);
+  if (heldMaps(to, db) >= TREASURE.mapsHeld) throw new Error(`They carry ${TREASURE.mapsHeld} maps already`);
+  if (row.chain === BURYING) throw new Error('The ink is still drying on that map. Hand it on in a moment');
+  if (row.chain === SEALED) {
+    const wallet = chain?.walletOf?.(to) ?? null;
+    if (!wallet) throw new Error('That map is under wax. Only a traveller whose purse is awake can take it');
+    return { name: row.name, sign: { mapId: row.id, to: wallet } };
+  }
+  const moved = db.prepare('UPDATE treasure_maps SET holder = ? WHERE id = ? AND holder = ?').run(to, row.id, from);
+  if (moved.changes !== 1) throw new Error('You no longer carry that map');
+  // As at the board: a ledger map in the hands of a player with a wallet is sealed for them.
+  const square = digSquare(row.square);
+  if (square && chain?.canHold(to)) sealOnChain(row.cache_id, row.id, to, square, { x: row.spot_x, z: row.spot_z }, db);
+  return { name: row.name };
+}
+
+/** After the giver's wallet handed a sealed map on: the ledger follows once Maps.sol shows the new holder. */
+export async function confirmHandedMap(from: string, mapId: number, to: string, db: DatabaseSync = getDatabase()): Promise<{ name: string }> {
+  const row = mapToHand(from, mapId, db);
+  if (row.chain !== SEALED) throw new Error('That map was never under wax');
+  const c = chain;
+  if (!c?.holderIs || !(await c.holderIs(mapId, to))) throw new Error('The map has not changed hands yet');
+  const moved = db.prepare('UPDATE treasure_maps SET holder = ? WHERE id = ? AND holder = ?').run(to, mapId, from);
+  if (moved.changes !== 1) throw new Error('You no longer carry that map');
+  return { name: row.name };
 }
 
 /** `sealed` lists the digger's caches on chain in this square: only Maps.sol can judge those digs. */

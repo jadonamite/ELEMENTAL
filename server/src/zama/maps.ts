@@ -22,7 +22,7 @@ export class MapDesk extends Desk {
     return a;
   }
 
-  private walletOf(accountId: string): Address {
+  private boundWallet(accountId: string): Address {
     const w = this.wallets.of(accountId);
     if (!w) throw new ChainRefused('Link your wallet first');
     return w.address;
@@ -31,6 +31,19 @@ export class MapDesk extends Desk {
   /** True when this player can carry a map on chain: they have a bound wallet. */
   canHold(accountId: string): boolean {
     return this.wallets.of(accountId) !== null;
+  }
+
+  /** The wallet a sealed map is handed to. */
+  walletOf(accountId: string): string | null {
+    return this.wallets.of(accountId)?.address ?? null;
+  }
+
+  /** True when the contract has map `mapId` in this player's wallet. */
+  async holderIs(mapId: number, accountId: string): Promise<boolean> {
+    const w = this.wallets.of(accountId);
+    if (!w) return false;
+    const holder = await this.d.client.readContract({ address: this.address, abi: mapsAbi, functionName: 'holderOf', args: [BigInt(mapId)] }) as Address;
+    return holder.toLowerCase() === w.address.toLowerCase();
   }
 
   /** Buries cache `cacheId` in `square`: the contract rolls the spot. */
@@ -44,7 +57,7 @@ export class MapDesk extends Desk {
 
   /** Draws map `mapId` to the cache for this player's wallet, which may then read the spot. */
   async drawMap(mapId: number, cacheId: number, accountId: string): Promise<void> {
-    const data = encodeFunctionData({ abi: mapsAbi, functionName: 'drawMap', args: [BigInt(mapId), BigInt(cacheId), this.walletOf(accountId)] });
+    const data = encodeFunctionData({ abi: mapsAbi, functionName: 'drawMap', args: [BigInt(mapId), BigInt(cacheId), this.boundWallet(accountId)] });
     await this.send('director', 'director', 'maps.draw', { to: this.address, data }, `maps.draw:${mapId}`);
   }
 
@@ -53,7 +66,7 @@ export class MapDesk extends Desk {
    * proof. `key` keeps one dig from being sent twice.
    */
   async dig(cacheId: number, accountId: string, x: number, z: number, key: string): Promise<DigVerdict> {
-    const call = encodeFunctionData({ abi: mapsAbi, functionName: 'dig', args: [BigInt(cacheId), this.walletOf(accountId), x, z] });
+    const call = encodeFunctionData({ abi: mapsAbi, functionName: 'dig', args: [BigInt(cacheId), this.boundWallet(accountId), x, z] });
     const dug = this.event(mapsAbi, 'Dug', await this.send(accountId, accountId, 'maps.dig', { to: this.address, data: call }, `maps.dig:${key}`), this.address);
     const { value, proof } = await this.open(dug.found as Hex);
     const data = encodeFunctionData({ abi: mapsAbi, functionName: 'confirmDig', args: [dug.digId as bigint, value === 1n, proof] });

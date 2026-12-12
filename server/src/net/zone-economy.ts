@@ -40,7 +40,7 @@ import { reportCrimeNear } from '../economy/agents/events/worldEvents.js';
 import { dropForDeath, dropForKill, flagFromRoom, isGuest, isOutsider, killerFor, lockedPurse, releaseForKill, tradeableChroma } from './money.js';
 import type { ServerPlayer, ZoneWorld } from './world.js';
 import { buyRumour } from '../story/rumourService.js';
-import { buyMap, dig as digForCache, digOnChain, mapFromChest, mapsOf, takePinnedMap } from '../story/treasureService.js';
+import { buyMap, confirmHandedMap, dig as digForCache, digOnChain, handMap, mapFromChest, mapsOf, takePinnedMap } from '../story/treasureService.js';
 import { armour } from './balance.js';
 import { chainLootTables, digLine, rollLootTable, TREASURE } from '@elements/shared';
 import { createLootPile } from '../economy/lootService.js';
@@ -353,6 +353,53 @@ export class ZoneEconomy {
       const map = takePinnedMap(p.accountId, this.db);
       return [{ to: id, type: 'map_reply', body: { ok: true, id: map.id, name: map.name } }, ...this.maps(id)];
     } catch (err) { return fail(err instanceof Error ? err.message : 'The board could not be read'); }
+  }
+
+  /** The two players a map passes between, standing together; a string says why not. */
+  private mapPair(id: string, raw: unknown): { p: { accountId: string }; q: { accountId: string }; map: number; with: string } | string {
+    const m = asRecord(raw);
+    const p = this.world.players.get(id);
+    if (!p || isGuest(p.accountId)) return 'Sign in to hand a map on';
+    if (typeof m.map !== 'number' || !Number.isInteger(m.map) || typeof m.with !== 'string') return 'invalid_input';
+    const q = this.world.players.get(m.with);
+    if (!q || q === p) return 'They are not here';
+    if (isGuest(q.accountId)) return 'They must sign in to keep a map';
+    if (!p.alive || !q.alive) return 'Not now';
+    if (Math.hypot(p.x - q.x, p.z - q.z) > TRADE_REACH) return 'Stand together to hand a map on';
+    return { p, q, map: m.map, with: m.with };
+  }
+
+  /**
+   * Hands a map to the player standing beside you. A ledger map changes hands now; a map under wax is
+   * handed on by the giver's own wallet, then confirmed with `map_hand_sealed`.
+   */
+  handMap(id: string, raw: unknown): EconEvent[] {
+    const fail = (error: string): EconEvent[] => [{ to: id, type: 'map_handed', body: { ok: false, error } }];
+    const pair = this.mapPair(id, raw);
+    if (typeof pair === 'string') return fail(pair);
+    try {
+      const out = handMap(pair.p.accountId, pair.map, pair.q.accountId, this.db);
+      if (out.sign) return [{ to: id, type: 'map_handed', body: { ok: true, map: pair.map, with: pair.with, name: out.name, sign: out.sign } }];
+      return this.handed(id, pair.with, out.name);
+    } catch (err) { return fail(err instanceof Error ? err.message : 'The map stayed with you'); }
+  }
+
+  /** The giver's wallet has handed a sealed map on: the room follows the contract. */
+  handSealedMap(id: string, raw: unknown): EconEvent[] {
+    const fail = (error: string): EconEvent => ({ to: id, type: 'map_handed', body: { ok: false, error } });
+    const pair = this.mapPair(id, raw);
+    if (typeof pair === 'string') return [fail(pair)];
+    void confirmHandedMap(pair.p.accountId, pair.map, pair.q.accountId, this.db)
+      .then((out) => { this.pending.push(...this.handed(id, pair.with, out.name)); })
+      .catch((e: unknown) => { this.pending.push(fail(e instanceof Error ? e.message : 'The map stayed with you')); });
+    return [];
+  }
+
+  private handed(id: string, to: string, name: string): EconEvent[] {
+    return [
+      { to: id, type: 'map_handed', body: { ok: true, name } }, ...this.maps(id),
+      { to, type: 'map_given', body: { name, from: id } }, ...this.maps(to),
+    ];
   }
 
   /** Buys a surveyor's map at the map seller's stall, standing at it. */

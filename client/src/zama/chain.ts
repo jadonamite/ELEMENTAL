@@ -315,6 +315,21 @@ export class ChainSession {
     return { kind: Number(kind), target: Number(target), at: Number(at) * 1000 };
   }
 
+  /** Hands a map this wallet holds on Maps.sol to another player's wallet, who may then read its spot. */
+  async handMap(mapId: number, to: string): Promise<void> {
+    if (!this.deployment.maps) throw new Error('Maps are not on chain');
+    if (this.view.settling) throw new Error('Wait for the last one to settle');
+    this.view.settling = 'Handing the map on';
+    this.emit();
+    try {
+      const { hash } = await this.holdings.act('maps.hand', [BigInt(mapId), to]);
+      this.view.lastTx = hash;
+    } finally {
+      this.view.settling = null;
+      this.emit();
+    }
+  }
+
   /** Decrypts where a cache lies inside its square, for a map this wallet holds on Maps.sol. */
   async readMapSpot(cacheId: number): Promise<{ x: number; z: number }> {
     const s = await call<{ contract: Address; claimed: boolean; x: Hex; z: Hex }>(`/api/zama/maps/${cacheId}/sealed`);
