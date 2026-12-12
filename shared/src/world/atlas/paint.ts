@@ -4,8 +4,10 @@ import { LAND_COUNT, landAt, landColour } from '../ignis/land.js';
 import { fbm, landHeight, landMask, type NationLand } from '../home/nation-lands.js';
 import { NATION_LANDS } from '../home/nation-world.js';
 import type { HomeZone } from '../home/hometowns.js';
+import { countryGround, highlandHeight, HOME_BASE, isleHeight, openRoadAt } from './ground.js';
+export { WORLD_GORGES, WORLD_RIVERS } from './ground.js';
 import {
-  CHROMARA_CITY, IGNIS_OFFSET, lineDistance, polygonDistance, worldFbm, worldLand, worldNoise, WORLD, ZONE_ORIGINS,
+  CHROMARA_CITY, IGNIS_OFFSET, polygonDistance, worldFbm, worldLand, worldNoise, WORLD, ZONE_ORIGINS,
   type Pt,
 } from './world.js';
 import { LAND_POLYGON } from '../ignis/land-form.js';
@@ -35,30 +37,6 @@ const PALETTES: Record<NationLand['nation'], { low: number; open: number; open2:
 const SEA_DEEP = rgb(0x123a5c), SEA_MID = rgb(0x1d6380), SEA_SHALLOW = rgb(0x2f8f98), SEA_SHORE = rgb(0x6cb8ae);
 const INLAND_WATER = rgb(0x2e6f86), CANAL = rgb(0x2c7a8c);
 const SNOW = rgb(0xeef0f2);
-
-/** Where a home land's walkable ground (and the view round it) lies, and the height its town stands at. */
-const HOME_BASE: Record<HomeZone, number> = { varda: 0, halda: 220, naust: 110 };
-
-/** Rivers and gorges the home lands carry on past their walkable ground, world metres. */
-export const WORLD_RIVERS: ReadonlyArray<{ id: string; name: string; width: number; points: readonly Pt[] }> = [
-  { id: 'azure_upper', name: 'The Azure', width: 70, points: [[-2700, 15900], [-2400, 16600], [-1600, 19000], [-900, 22000], [-380, 24500]] },
-  { id: 'tilt_upper', name: 'The Tilt', width: 56, points: [[3600, 15900], [3200, 16800], [2300, 19500], [1300, 22300], [620, 24500]] },
-];
-export const WORLD_GORGES: ReadonlyArray<{ id: string; name: string; width: number; depth: number; points: readonly Pt[] }> = [
-  { id: 'rift_north', name: 'The Ochre Rift', width: 90, depth: 60, points: [[-17500, -1350], [-17200, -5000], [-16400, -9200]] },
-  { id: 'rift_south', name: 'The Ochre Rift', width: 90, depth: 60, points: [[-17400, 1650], [-17800, 6000], [-18800, 10800]] },
-  { id: 'cleft_west', name: 'The Cleft', width: 110, depth: 90, points: [[-1900, -17220], [-5200, -17000], [-10300, -17500]] },
-  { id: 'cleft_east', name: 'The Cleft', width: 110, depth: 90, points: [[1900, -17400], [5600, -17800], [9600, -18200]] },
-  { id: 'gash_north', name: "Vakna's Gash", width: 100, depth: 110, points: [[-600, -19100], [-1100, -22100], [-1700, -25700]] },
-];
-
-/** Distance to a gorge's line, read through noise so it winds like cut rock; straight where it meets a home land. */
-function gorgeDistance(points: readonly Pt[], x: number, z: number): number {
-  const [sx, sz] = points[0]!;
-  const k = smooth(400, 2200, Math.hypot(x - sx, z - sz));
-  const mx = x + (worldFbm(x, z, 1100, 117) - 0.5) * 1100 * k, mz = z + (worldFbm(x, z, 1100, 119) - 0.5) * 1100 * k;
-  return lineDistance(points, mx, mz);
-}
 
 const HOME: ReadonlyArray<{ zone: HomeZone; land: NationLand }> = (Object.keys(NATION_LANDS) as HomeZone[]).map(zone => ({ zone, land: NATION_LANDS[zone] }));
 
@@ -98,59 +76,15 @@ function homeSample(land: NationLand, base: number, x: number, z: number): MapSa
 /** The wider country of a home nation, beyond its walkable land: the same palette over the nation's own relief. */
 function countrySample(nation: NationLand['nation'], x: number, z: number, inland: number): MapSample {
   const p = PALETTES[nation];
-  const shore = smooth(0, 1400, inland);
-  let h: number;
-  let wet = 0, bed = 0;
-  if (nation === 'AQUES') {
-    // Low delta country: water meadows, meres in the north, the rivers' upper courses.
-    h = 2 + 7 * worldFbm(x, z, 2200, 101) + 2 * worldFbm(x, z, 300, 103) + 14 * smooth(20000, 13500, z);
-    const mere = worldFbm(x, z, 1100, 107);
-    if (mere > 0.71 && z < 21000) return { rgb: INLAND_WATER, height: h, water: 1, relief: 0 };
-    // The rivers wind: their course is read through a little noise.
-    const mx = x + (worldFbm(x, z, 1400, 109) - 0.5) * 900, mz = z + (worldFbm(x, z, 1400, 113) - 0.5) * 500;
-    for (const r of WORLD_RIVERS) {
-      const k = smooth(15400, 16400, z) * (1 - smooth(22600, 24300, z));
-      const d = lineDistance(r.points, mx, mz) * k + lineDistance(r.points, x, z) * (1 - k);
-      if (d < r.width / 2) return { rgb: INLAND_WATER, height: h, water: 1, relief: 0 };
-      wet = Math.max(wet, 1 - smooth(r.width / 2, r.width * 3, d));
-    }
-    wet = Math.max(wet, smooth(0.62, 0.71, mere));
-    h *= shore;
-  } else if (nation === 'TERRA') {
-    // The canyon country: floors between layered mesas, the Rift running north and south through it.
-    const floor = 160 + 120 * worldFbm(x, z, 3200, 201);
-    const n = worldFbm(x, z, 1500, 203);
-    const raw = smooth(0.44, 0.52, n) * (60 + 160 * worldFbm(x, z, 4000, 205));
-    const stepped = Math.floor(raw / 30) * 30 + smooth(0.2, 0.8, (raw / 30) % 1) * 30;
-    h = floor + stepped;
-    for (const g of WORLD_GORGES) {
-      if (!g.id.startsWith('rift')) continue;
-      const d = gorgeDistance(g.points, x, z);
-      const k = 1 - smooth(g.width / 2, g.width * 2.5, d);
-      h -= k * g.depth; bed = Math.max(bed, k);
-    }
-    h *= smooth(0, 900, inland);
-  } else {
-    // The heights: a plateau over the North March cliffs, climbing north to the snow.
-    const north = smooth(-15500, -27500, z);
-    h = 115 + 40 * worldFbm(x, z, 900, 301) + north * (300 + 1300 * smooth(0.4, 0.85, worldFbm(x, z, 5200, 303)));
-    // The North March cliffs, in line with Naust's own cliff edge.
-    const edge = -14310 + 500 * (worldFbm(x, 0, 3000, 305) - 0.5) * smooth(1500, 3500, Math.abs(x));
-    h = h * (1 - smooth(edge - 60, edge + 120, z)) + 30 * smooth(edge - 60, edge + 120, z);
-    for (const g of WORLD_GORGES) {
-      if (g.id.startsWith('rift')) continue;
-      const d = gorgeDistance(g.points, x, z);
-      const k = 1 - smooth(g.width / 2, g.width * 2.2, d);
-      h -= k * g.depth; bed = Math.max(bed, k);
-    }
-    h *= smooth(0, 500, inland);
-  }
+  const g = countryGround(nation, x, z, inland);
+  if (g.water !== null && g.water > g.h + 0.5) return { rgb: INLAND_WATER, height: g.water, water: 1, relief: 0 };
+  const h = g.h;
   const top = nation === 'AQUES' ? 22 : nation === 'TERRA' ? 420 : 1800;
   const n = worldFbm(x, z, 700, 401), m = worldFbm(x, z, 140, 403);
   let c = mix3(rgb(p.open), rgb(p.open2), clamp01(n * 1.6 - 0.3));
   c = mix3(c, rgb(p.high), clamp01((h - top * 0.35) / (top * 0.6)));
-  c = mix3(c, rgb(p.low), wet * 0.8 + (1 - smooth(0, 500, inland)) * 0.5);
-  c = mix3(c, rgb(p.bed), bed * 0.8);
+  c = mix3(c, rgb(p.low), g.wet * 0.8 + (1 - smooth(0, 500, inland)) * 0.5);
+  c = mix3(c, rgb(p.bed), g.bed * 0.8);
   if (nation === 'AURA') c = mix3(c, SNOW, smooth(1250, 1600, h + (m - 0.5) * 160));
   const grain = 0.9 + m * 0.2;
   return { rgb: [c[0] * grain, c[1] * grain, c[2] * grain], height: h, water: 0, relief: 1 };
@@ -158,7 +92,7 @@ function countrySample(nation: NationLand['nation'], x: number, z: number, inlan
 
 /** IGNIS's border highlands where its own ground is not drawn: grey ash and dark rock. */
 function highlandSample(x: number, z: number, inland: number): MapSample {
-  const h = (120 + 420 * worldFbm(x, z, 1600, 801)) * smooth(0, 900, inland);
+  const h = highlandHeight(x, z, inland);
   let c = mix3(rgb(0x8c8a86), rgb(0x6e6b68), worldFbm(x, z, 400, 803));
   c = mix3(c, rgb(0xa8a49c), 1 - smooth(0, 200, inland));
   return { rgb: c, height: h, water: 0, relief: 1 };
@@ -166,7 +100,7 @@ function highlandSample(x: number, z: number, inland: number): MapSample {
 
 /** The wild isles: rock and scrub, wind-bitten. */
 function isleSample(x: number, z: number, inland: number): MapSample {
-  const h = (40 + 180 * worldFbm(x, z, 900, 501)) * smooth(0, 700, inland);
+  const h = isleHeight(x, z, inland);
   const n = worldFbm(x, z, 300, 503);
   let c = mix3(rgb(0x6f7458), rgb(0x8a8366), n);
   c = mix3(c, rgb(0x5f5a52), smooth(90, 200, h));
@@ -327,3 +261,46 @@ export const worldPixel = (x: number, z: number, size: number): { px: number; pz
   px: ((x - WORLD.x0) / (WORLD.x1 - WORLD.x0)) * size,
   pz: ((z - WORLD.z0) / (WORLD.z1 - WORLD.z0)) * size,
 });
+
+// --- The ground as walked --------------------------------------------------------------------------------------------
+
+const ROAD_DUST = rgb(0x9c8c70), ROAD_STONE = rgb(0xb8ad98), QUAY = rgb(0x8a8378), COURT = rgb(0xa89c88), CANAL_BED = rgb(0x3a4a44);
+
+/**
+ * The colour of the ground itself where it is walked (the wilds scene's land): the map's colours, but in the city
+ * the streets, courts and gardens under the houses rather than their roofs, and the open roads laid over the land.
+ */
+export function groundColour(x: number, z: number, slope = 0): RGB {
+  const r = Math.hypot(x, z);
+  if (r < CHROMARA_CITY.moat) return cityGroundColour(x, z, r);
+  const s = mapSample(x, z, slope);
+  let c = s.water ? CANAL_BED : s.rgb;
+  const road = openRoadAt(x, z);
+  if (road && !road.bridge) {
+    const w = road.road.width / 2;
+    c = mix3(c, road.road.road.kind === 'march' ? ROAD_STONE : ROAD_DUST, 1 - smooth(w - 0.8, w + 2.5, road.distance));
+  }
+  return c;
+}
+
+function cityGroundColour(x: number, z: number, r: number): RGB {
+  const { radius, canals, avenues } = CHROMARA_CITY;
+  if (r > radius) return CANAL_BED;
+  for (const c of canals) if (r > c.r0 - 3 && r < c.r1 + 3) return r > c.r0 && r < c.r1 ? CANAL_BED : QUAY;
+  if (r > radius - 14) return QUAY;
+  const a = Math.atan2(z, x);
+  for (let i = 0; i < avenues.length; i++) {
+    const da = Math.abs(Math.atan2(Math.sin(a - avenues[i]!), Math.cos(a - avenues[i]!)));
+    const across = r * Math.sin(Math.min(da, Math.PI / 2));
+    if (da < Math.PI / 2 && across < (i < 4 ? 34 : 20) && (i < 4 || r > canals[0].r1)) return mix3(AVENUE, PLAZA, worldNoise(x, z, 6, 611) * 0.4);
+  }
+  for (const ringR of [...canals.map(c => c.r1 + 70), radius - 100]) if (Math.abs(r - ringR) < 16) return AVENUE;
+  const band = Math.floor(r / 230), inBand = r - band * 230;
+  const count = Math.max(6, Math.round((2 * Math.PI * (band + 0.5) * 230) / 260));
+  const sector = ((a + Math.PI) / (2 * Math.PI)) * count, cell = Math.floor(sector), inSector = (sector - cell) * ((2 * Math.PI * r) / count);
+  if (inBand < 14 || inSector < 12) return mix3(STREET, QUAY, worldNoise(x, z, 4, 613) * 0.5);
+  const roll = hash(band, cell);
+  const garden = r < canals[0].r0 ? 0.25 : 0.08;
+  if (roll < garden || worldFbm(x, z, 1800, 601) > 0.72) return mix3(PARK, rgb(0x7a9456), worldNoise(x, z, 60, 603));
+  return mix3(COURT, STREET, worldNoise(x, z, 9, 615) * 0.5);
+}
