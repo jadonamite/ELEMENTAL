@@ -389,11 +389,17 @@ export class ZoneEconomy {
     const fail = (error: string): EconEvent => ({ to: id, type: 'map_handed', body: { ok: false, error } });
     const pair = this.mapPair(id, raw);
     if (typeof pair === 'string') return [fail(pair)];
+    // Each confirmation reads the contract: one at a time per player, so a busy browser can't flood it.
+    const now = this.clock();
+    if (now - (this.handCheckedAt.get(pair.p.accountId) ?? -Infinity) < 2000) return [fail('Give the wax a moment to set')];
+    this.handCheckedAt.set(pair.p.accountId, now);
     void confirmHandedMap(pair.p.accountId, pair.map, pair.q.accountId, this.db)
       .then((out) => { this.pending.push(...this.handed(id, pair.with, out.name)); })
       .catch((e: unknown) => { this.pending.push(fail(e instanceof Error ? e.message : 'The map stayed with you')); });
     return [];
   }
+
+  private handCheckedAt = new Map<string, number>();
 
   private handed(id: string, to: string, name: string): EconEvent[] {
     return [

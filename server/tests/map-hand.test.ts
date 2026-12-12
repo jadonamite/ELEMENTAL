@@ -82,9 +82,14 @@ test('a map under wax is handed on by the giver\'s wallet; the ledger follows th
     const asked = handMap('giver', out.mapId, 'taker', db);
     assert.deepEqual(asked.sign, { mapId: out.mapId, to: '0xTAKER' });
     assert.equal(mapsOf('giver', db).length, 1, 'nothing moves until the contract says so');
-    await assert.rejects(confirmHandedMap('giver', out.mapId, 'taker', db), /not changed hands/);
+    await assert.rejects(confirmHandedMap('giver', out.mapId, 'taker', db, 2, 1), /not changed hands/);
+    // A read a block behind still catches up.
+    let reads = 0;
+    const behind = fake.holderIs!;
+    fake.holderIs = async (m, a) => (++reads < 3 ? false : behind(m, a));
     holders.set(out.mapId, 'taker');
-    await confirmHandedMap('giver', out.mapId, 'taker', db);
+    await confirmHandedMap('giver', out.mapId, 'taker', db, 5, 1);
+    assert.equal(reads, 3);
     assert.equal(mapsOf('giver', db).length, 0);
     assert.equal(mapsOf('taker', db)[0]!.onChain, true);
   } finally { useMapChain(null); db.close(); }

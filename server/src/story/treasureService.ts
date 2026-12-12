@@ -210,11 +210,16 @@ export function handMap(from: string, mapId: number, to: string, db: DatabaseSyn
 }
 
 /** After the giver's wallet handed a sealed map on: the ledger follows once Maps.sol shows the new holder. */
-export async function confirmHandedMap(from: string, mapId: number, to: string, db: DatabaseSync = getDatabase()): Promise<{ name: string }> {
+export async function confirmHandedMap(from: string, mapId: number, to: string, db: DatabaseSync = getDatabase(), tries = 5, waitMs = 2000): Promise<{ name: string }> {
   const row = mapToHand(from, mapId, db);
   if (row.chain !== SEALED) throw new Error('That map was never under wax');
   const c = chain;
-  if (!c?.holderIs || !(await c.holderIs(mapId, to))) throw new Error('The map has not changed hands yet');
+  if (!c?.holderIs) throw new Error('The map has not changed hands yet');
+  // The node the server reads may be a block behind the one that mined the hand-over: ask a few times.
+  for (let i = 1; !(await c.holderIs(mapId, to)); i++) {
+    if (i >= tries) throw new Error('The map has not changed hands yet');
+    await new Promise((r) => setTimeout(r, waitMs));
+  }
   const moved = db.prepare('UPDATE treasure_maps SET holder = ? WHERE id = ? AND holder = ?').run(to, mapId, from);
   if (moved.changes !== 1) throw new Error('You no longer carry that map');
   return { name: row.name };
