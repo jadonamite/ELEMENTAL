@@ -10,3 +10,4 @@ export * from './agents/index.js';
 export * from './satchelService.js';
 export * from './armourService.js';
 export * from './worldLoop.js';
+export * from './forgeService.js';

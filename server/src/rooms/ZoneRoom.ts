@@ -17,6 +17,8 @@ import { ServerStreetChallenges } from '../net/street-challenges.js';
 import { closeZone, enterRoom, leaveRoom, openZone } from '../net/presence.js';
 import { OPEN_TIER, ServerPlayer, ZoneWorld, type Identity, type WorldEvent } from '../net/world.js';
 import { ZoneEconomy, type EconEvent } from '../net/zone-economy.js';
+import { ZoneForge } from '../net/zone-forge.js';
+import { relicMight } from '../economy/forgeService.js';
 import { ServerGateWatch } from '../net/gate-watch.js';
 import { litShrinesOf, reachShrine, resumeOf, travelCheck } from '../net/shrines.js';
 import { COACH_STOPS, LEGACY_SINDR_ORIGIN, shrineById, toGlobal, type Shrine } from '@elements/shared';
@@ -66,10 +68,11 @@ export async function identify(options: Record<string, unknown> | undefined, tok
     const { userId } = await verifyToken(token);
     const rising = getRising(userId);
     if (!rising) throw new Error('This account has not risen yet');
-    // The character's armour comes from the account's stored look, not from a message.
+    // The character's armour and relic come from the account's stored kit, not from a message.
+    const look = wornLook(userId);
     return {
       accountId: userId, role: rising.role, element: (rising.element ?? 'IGNIS') as Element, tier: missionSnapshot(userId).tier, forcedCarry,
-      worn: wornLook(userId).item,
+      worn: look.item, forged: { outfit: look.outfit, armour: look.armour }, relic: relicMight(userId),
     };
   }
   if (!guestsAllowed()) throw new Error('Login required');
@@ -87,6 +90,7 @@ export class ZoneRoom extends Room {
   maxClients = 50;
   world!: ZoneWorld;
   economy!: ZoneEconomy;
+  forge?: ZoneForge;
   outlaws?: ServerRobberGang;
   deserters?: ServerDeserterBand;
   streetChallenges?: ServerStreetChallenges;
@@ -112,6 +116,7 @@ export class ZoneRoom extends Room {
     const zone = typeof options?.zone === 'string' ? options.zone : 'arena';
     this.world = new ZoneWorld(zone);
     this.economy = new ZoneEconomy(this.world);
+    this.forge = new ZoneForge(this.world, (id) => this.economy.purse(id), undefined, () => performance.now());
     if (zone === 'sindr' || zone === SPAWN_REGION) {
       this.outlaws = new ServerRobberGang();
       this.deserters = new ServerDeserterBand();
@@ -152,6 +157,7 @@ export class ZoneRoom extends Room {
       this.clockMinute = (this.clockMinute + (dt / 60) * this.clockSpeed) % cycleMinutes(dayNight);
       this.deliver(this.world.step(dt, this.now()));
       this.pay(this.economy.drain());
+      this.pay(this.forge?.step() ?? []);
       this.economy.missionEncounter.reap();
       if (this.outlaws) {
         const notices = this.outlaws.update(dt, this.now(), this.world, this.economy, this.clockMinute);
@@ -239,6 +245,7 @@ export class ZoneRoom extends Room {
       const expiresAt = now + HANDOFF_SECONDS;
       player.transferUntil = expiresAt;
       this.pay(this.economy.leave(client.sessionId));
+      this.pay(this.forge?.leave(client.sessionId) ?? []);
       const sourceId = client.sessionId;
       const global = persistentPosition(source.id, player);
       const transfer: RegionTransfer = {
@@ -330,6 +337,15 @@ export class ZoneRoom extends Room {
     // Armour: the player names a piece they own (or null to take it off). The room holds the account's
     // satchel and the stored look, and judges whether it may be worn.
     this.onMessage('wear', (client: Client, message: unknown) => this.wear(client, message));
+
+    // The forge: what to make, each hammer strike (timed here), merges, mends and the relic in hand.
+    this.onMessage('forge_open', (client: Client) => this.pay(this.forge?.view(client.sessionId) ?? []));
+    this.onMessage('forge_begin', (client: Client, message: unknown) => this.pay(this.forge?.begin(client.sessionId, message) ?? []));
+    this.onMessage('forge_strike', (client: Client) => this.pay(this.forge?.strike(client.sessionId) ?? []));
+    this.onMessage('forge_merge', (client: Client, message: unknown) => this.pay(this.forge?.merge(client.sessionId, message) ?? []));
+    this.onMessage('forge_repair', (client: Client, message: unknown) => this.pay(this.forge?.repair(client.sessionId, message) ?? []));
+    this.onMessage('forge_mend', (client: Client, message: unknown) => this.pay(this.forge?.mend(client.sessionId, message) ?? []));
+    this.onMessage('forge_hold', (client: Client, message: unknown) => this.pay(this.forge?.hold(client.sessionId, message) ?? []));
 
     this.onMessage('loot_claim', (client: Client, message: unknown) => this.pay(this.economy.claim(client.sessionId, message)));
     this.onMessage('shop', (client: Client, message: unknown) => this.pay(this.economy.shop(client.sessionId, message)));
@@ -529,6 +545,7 @@ export class ZoneRoom extends Room {
   private detach(id: string): void {
     const p = this.world.players.get(id);
     this.pay(this.economy.leave(id));
+    this.pay(this.forge?.leave(id) ?? []);
     if (p && !isGuest(p.accountId)) leaveRoom(p.accountId);
     if (p?.region) rememberNationalPosition(p.accountId, p.region.id, p);
     this.world.leave(id);
@@ -572,9 +589,7 @@ export class ZoneRoom extends Room {
     }
     try {
       if (isGuest(p.accountId)) throw new Error('Sign in to wear armour');
-      if (item === null) takeOffArmour({ accountId: p.accountId });
-      else wearArmour({ accountId: p.accountId, itemId: item });
-      p.setWorn(item);
+      p.dress(item === null ? takeOffArmour({ accountId: p.accountId }) : wearArmour({ accountId: p.accountId, itemId: item }));
     } catch (err) {
       client.send('outfit', { error: err instanceof Error ? err.message : 'Refused' });
       return;
@@ -594,7 +609,14 @@ export class ZoneRoom extends Room {
   private deliver(events: WorldEvent[]): void {
     for (const ev of events) {
       // A fall the room saw drops what the player carries where the room has them, held for whoever caused it.
-      if (ev.type === 'fell') this.pay(this.economy.death(ev.to, ev.by));
+      if (ev.type === 'fell') {
+        this.pay(this.forge?.fell(ev.to) ?? []);
+        this.pay(this.economy.death(ev.to, ev.by));
+      }
+      if (ev.type === 'kit_wear') {
+        this.pay(this.forge?.wear(ev.to, ev.part) ?? []);
+        continue;
+      }
       // A shrine in another region: the player is moved there instead of standing up here.
       if (ev.type === 'wake_away') {
         const c = this.clients.find(x => x.sessionId === ev.to);

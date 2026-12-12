@@ -1,8 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { armourPiece, armourOf, outfitOf, type ArmourCatalogue } from '@elements/shared';
+import { armourPiece, armourOf, isForgedItem, outfitOf, pieceName, type ArmourCatalogue } from '@elements/shared';
 import { getDatabase } from '../db.js';
 import { getItemCount, getSatchel } from './satchelService.js';
 import { armour as catalogue } from '../net/balance.js';
+import { forgedGearLook, ownedPiece } from './forgeService.js';
 
 // What a player is wearing. A piece of armour is owned in the satchel and worn separately:
 // wearing never spends it, and a piece you no longer carry comes off by itself.
@@ -19,6 +20,8 @@ export function getWornArmour(accountId: string, db: DatabaseSync = getDatabase(
     .get(accountId) as { item_id: string } | undefined;
   const itemId = row?.item_id ?? null;
   if (!itemId) return null;
+  // Forged gear is worn the same way, while the account still carries it.
+  if (isForgedItem(itemId)) return forgedGearLook(accountId, itemId, db) ? itemId : null;
   if (!armourPiece(ARMOUR, itemId)) return null;
   // Sold, traded or lost: the piece is no longer on your back.
   return getItemCount(accountId, itemId, db) > 0 ? itemId : null;
@@ -30,6 +33,8 @@ export function wornLook(
   db: DatabaseSync = getDatabase(),
 ): { item: string | null; outfit: string; armour: number } {
   const item = getWornArmour(accountId, db);
+  const forged = item && isForgedItem(item) ? forgedGearLook(accountId, item, db) : null;
+  if (forged) return { item, ...forged };
   return { item, outfit: outfitOf(ARMOUR, item), armour: armourOf(ARMOUR, item) };
 }
 
@@ -52,6 +57,15 @@ export function wearArmour(
   params: { accountId: string; itemId: string; now?: number | undefined },
   db: DatabaseSync = getDatabase(),
 ): { item: string; outfit: string; armour: number } {
+  if (isForgedItem(params.itemId)) {
+    const forged = forgedGearLook(params.accountId, params.itemId, db);
+    if (!forged) {
+      const piece = ownedPiece(params.accountId, params.itemId, db);
+      throw new Error(piece ? `${pieceName(piece)} is not worn` : 'You do not own that piece');
+    }
+    save(params.accountId, params.itemId, params.now ?? Date.now(), db);
+    return { item: params.itemId, ...forged };
+  }
   const piece = armourPiece(ARMOUR, params.itemId);
   if (!piece) throw new Error('That is not armour');
   if ((getSatchel(params.accountId, db)[params.itemId] ?? 0) <= 0) {

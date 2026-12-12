@@ -33,7 +33,9 @@ export type LedgerReason =
   | 'moved_on_chain'
   | 'gate_duty'
   | 'gate_fine'
-  | 'coach_fare';
+  | 'coach_fare'
+  | 'forge_trial_fee'
+  | 'forge_repair';
 
 export interface LedgerEntry {
   id: string;

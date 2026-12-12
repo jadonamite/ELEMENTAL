@@ -1,7 +1,7 @@
 import { townPosition } from '../story/missionEncounter.js';
 import { FIRST_SHRINE, wakeShrine, withinLocalBounds } from '@elements/shared';
 import type { ActionState, Element, Weapon } from '@elements/shared';
-import { armourOf, outfitOf, standClear, Stamina, actStaminaCost, moveStaminaCost, MOVE_IDS, type MoveId, type StaminaTuning } from '@elements/shared';
+import { armourOf, outfitOf, isForgedItem, GEAR_BLOWS, RELIC_HITS, standClear, Stamina, actStaminaCost, moveStaminaCost, MOVE_IDS, type MoveId, type StaminaTuning } from '@elements/shared';
 import { armour, balance, rules } from './balance.js';
 import { ServerEnemy, type Strike } from './enemies.js';
 import { PoseHistory } from './history.js';
@@ -33,6 +33,10 @@ export interface Identity {
   forcedCarry?: number | undefined;
   /** The armour piece the account wears, from its stored character; null in rags. */
   worn?: string | null | undefined;
+  /** Forged gear's look and armour, when the worn piece is forged (its numbers live on the piece). */
+  forged?: { outfit: string; armour: number } | null | undefined;
+  /** The relic in hand and what it adds to blows that land. */
+  relic?: { item: string | null; might: number } | undefined;
 }
 
 /** The tier every rising holds until trials raise or set it: every move but the strongest open. */
@@ -50,6 +54,14 @@ export class ServerPlayer implements Attacker {
   readonly forcedCarry?: number | undefined;
   /** The armour piece worn; the outfit others draw and the armour blows must beat. */
   worn: string | null;
+  /** The worn piece's look when it is forged: its numbers come from the piece, not the catalogue. */
+  private forgedLook: { outfit: string; armour: number } | null = null;
+  /** The relic in hand, and the share it adds to every blow that lands. */
+  relic: string | null = null;
+  might = 0;
+  /** Blows taken in forged gear and landed with a relic since the last point of wear. */
+  private blowsTaken = 0;
+  private hitsLanded = 0;
   x: number;
   y = 0;
   z: number;
@@ -105,6 +117,9 @@ export class ServerPlayer implements Attacker {
     this.tier = who.tier ?? OPEN_TIER;
     this.forcedCarry = who.forcedCarry;
     this.worn = who.worn ?? null;
+    this.forgedLook = this.worn && isForgedItem(this.worn) ? who.forged ?? null : null;
+    this.relic = who.relic?.item ?? null;
+    this.might = who.relic?.might ?? 0;
     this.weapon = !this.hush && who.element === 'AURA' ? 'staff' : 'sword';
     this.x = spawn.x;
     this.z = spawn.z;
@@ -133,12 +148,38 @@ export class ServerPlayer implements Attacker {
   get alive(): boolean { return this.hp > 0; }
 
   /** The outfit this fighter draws in, from the armour worn. */
-  get outfit(): string { return outfitOf(armour, this.worn); }
+  get outfit(): string { return this.forgedLook ? this.forgedLook.outfit : outfitOf(armour, this.worn); }
 
   /** What the worn armour adds when a blow lands, in the combat rules' scale. */
-  get armour(): number { return armourOf(armour, this.worn); }
+  get armour(): number { return this.forgedLook ? this.forgedLook.armour : armourOf(armour, this.worn); }
 
-  setWorn(itemId: string | null): void { this.worn = itemId; }
+  setWorn(itemId: string | null): void { this.worn = itemId; this.forgedLook = null; }
+
+  /** Puts on what the books say is worn, forged gear included. */
+  dress(look: { item: string | null; outfit: string; armour: number }): void {
+    this.worn = look.item;
+    this.forgedLook = look.item && isForgedItem(look.item) ? { outfit: look.outfit, armour: look.armour } : null;
+  }
+
+  /** Takes up a relic (or none) with what it adds. */
+  hold(relic: { item: string | null; might: number }): void {
+    this.relic = relic.item;
+    this.might = relic.item ? relic.might : 0;
+  }
+
+  /** Counts a blow taken in forged gear; true when the gear loses a point. */
+  gearTookBlow(): boolean {
+    if (!this.forgedLook || ++this.blowsTaken < GEAR_BLOWS) return false;
+    this.blowsTaken = 0;
+    return true;
+  }
+
+  /** Counts a blow landed with a relic; true when the relic loses a point. */
+  relicLanded(): boolean {
+    if (!this.relic || ++this.hitsLanded < RELIC_HITS) return false;
+    this.hitsLanded = 0;
+    return true;
+  }
 
   /** Opens a short window in which the next report may land anywhere (spawn, respawn). */
   allowWarp(seconds = 3): void { if (!this.region) this.warpWindow = seconds; }
@@ -287,7 +328,8 @@ export type WorldEvent =
   | { type: 'fell'; to: string; x: number; z: number; by: { id: string; kind: string } }
   | { type: 'revived'; to: string; x: number; z: number; y?: number; facing?: number; shrine?: string }
   | { type: 'wake_away'; to: string; shrine: string }
-  | { type: 'stamina'; to: string; v: number; cap: number; w: number };
+  | { type: 'stamina'; to: string; v: number; cap: number; w: number }
+  | { type: 'kit_wear'; to: string; part: 'gear' | 'relic' };
 
 /**
  * One zone's truth: who is where, every enemy's body and health, and every hit.
@@ -353,14 +395,17 @@ export class ZoneWorld {
       return [{ type: 'hit_result', to: id, e: claim.e, sw: claim.sw, ok: false, reason: verdict.ok ? 'target_missing' : verdict.reason }];
     }
     p.action = verdict.action;
-    const killed = enemy.wound(verdict.damage, id);
+    // A held relic bites deeper: its share is added to every blow that lands.
+    const damage = p.might > 0 ? verdict.damage * (1 + p.might) : verdict.damage;
+    const killed = enemy.wound(damage, id);
     const tally = this.damageBy.get(enemy.id) ?? new Map<string, number>();
-    tally.set(p.accountId, (tally.get(p.accountId) ?? 0) + verdict.damage);
+    tally.set(p.accountId, (tally.get(p.accountId) ?? 0) + damage);
     this.damageBy.set(enemy.id, tally);
     const events: WorldEvent[] = [
-      { type: 'hit_result', to: id, e: enemy.id, sw: claim.sw, ok: true, damage: verdict.damage },
-      { type: 'enemy_hit', e: enemy.id, d: verdict.damage, hp: enemy.hp, by: id },
+      { type: 'hit_result', to: id, e: enemy.id, sw: claim.sw, ok: true, damage: damage },
+      { type: 'enemy_hit', e: enemy.id, d: damage, hp: enemy.hp, by: id },
     ];
+    if (p.relicLanded()) events.push({ type: 'kit_wear', to: id, part: 'relic' });
     if (killed) {
       events.push({ type: 'enemy_died', e: enemy.id, by: id, x: enemy.x, z: enemy.z });
       const report: KillReport = {
@@ -414,6 +459,7 @@ export class ZoneWorld {
         const d = p.takeStrike(s, now);
         if (d === null) continue;
         events.push({ type: 'hurt', to: p.id, by: e.id, d, hp: p.hp, max: p.maxHp });
+        if (d > 0 && p.gearTookBlow()) events.push({ type: 'kit_wear', to: p.id, part: 'gear' });
         if (wasUp && !p.alive) events.push({ type: 'fell', to: p.id, x: p.x, z: p.z, by: { id: e.id, kind: e.kind } });
       }
       if (!wasAlive && e.alive) this.damageBy.delete(e.id);

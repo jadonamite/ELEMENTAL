@@ -376,6 +376,33 @@ export function migrateDatabase(database: DatabaseSync): void {
       updated_at INTEGER NOT NULL
     );
 
+    -- Every crafted piece. Who owns it is the satchel (forged_<id>, count 1); this is what it is and how worn.
+    CREATE TABLE IF NOT EXISTS forged_pieces (
+      id TEXT PRIMARY KEY,
+      recipe TEXT NOT NULL,
+      quality TEXT NOT NULL,
+      durability INTEGER NOT NULL,
+      max_durability INTEGER NOT NULL,
+      merges INTEGER NOT NULL DEFAULT 0,
+      maker TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
+    -- A Hush's place on the craft ladder.
+    CREATE TABLE IF NOT EXISTS craft_skill (
+      account_id TEXT PRIMARY KEY,
+      tier INTEGER NOT NULL DEFAULT 1,
+      xp INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL
+    );
+
+    -- The relic each account holds in hand. The piece stays in player_items; this only says it is held.
+    CREATE TABLE IF NOT EXISTS held_relic (
+      account_id TEXT PRIMARY KEY,
+      item_id TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS world_director_events (
       id TEXT PRIMARY KEY,
       nation TEXT NOT NULL,

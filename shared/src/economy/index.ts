@@ -21,3 +21,4 @@ export * from './masterRules.js';
 export * from './haggle.js';
 export * from './roads.js';
 export * from './gate.js';
+export * from './forge.js';

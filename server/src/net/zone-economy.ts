@@ -33,6 +33,7 @@ import {
   withdrawFromCountingHouse,
 } from '../economy/index.js';
 import { onKill, type KillReport } from './kill-hook.js';
+import { relicMight } from '../economy/forgeService.js';
 import { reportCrimeNear } from '../economy/agents/events/worldEvents.js';
 import { dropForDeath, dropForKill, flagFromRoom, isGuest, isOutsider, killerFor, lockedPurse, releaseForKill, tradeableChroma } from './money.js';
 import type { ServerPlayer, ZoneWorld } from './world.js';
@@ -571,6 +572,11 @@ export class ZoneEconomy {
     this.offers.delete(bId);
     const outfitEvents: EconEvent[] = [];
     for (const [p, id] of [[a, aId], [b, bId]] as const) {
+      // A relic handed over leaves the giver's hand.
+      if (p.relic && relicMight(p.accountId, this.db).item !== p.relic) {
+        p.hold({ item: null, might: 0 });
+        outfitEvents.push({ to: id, type: 'relic', body: { item: null, might: 0 } });
+      }
       if (p.worn) {
         const stillWorn = getWornArmour(p.accountId, this.db);
         if (stillWorn !== p.worn) {

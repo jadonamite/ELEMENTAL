@@ -8,7 +8,8 @@ import { getDatabase } from '../db.js';
 
 export type ItemReason =
   | 'guest_claim' | 'loot_claim' | 'merchant_buy' | 'merchant_sell' | 'shop_stock' | 'death_drop' | 'grant' | 'trade'
-  | 'loot_drop' | 'loot_expired' | 'merchant_restock' | 'merchant_tribute' | 'opening_stock' | 'item_use' | 'stock_conversion';
+  | 'loot_drop' | 'loot_expired' | 'merchant_restock' | 'merchant_tribute' | 'opening_stock' | 'item_use' | 'stock_conversion'
+  | 'forge_craft' | 'forge_merge';
 
 let savepointCounter = 0;
 
