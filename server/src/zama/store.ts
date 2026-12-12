@@ -52,6 +52,13 @@ export function migrateZama(db: DatabaseSync): void {
       account_id TEXT NOT NULL,
       at INTEGER NOT NULL
     );
+    -- What the server last put on each keeper's shelf on chain (market.ts): the daily sync moves the difference.
+    CREATE TABLE IF NOT EXISTS market_chain_shelf (
+      merchant_id TEXT NOT NULL,
+      item TEXT NOT NULL,
+      count INTEGER NOT NULL,
+      PRIMARY KEY (merchant_id, item)
+    );
     CREATE TABLE IF NOT EXISTS chain_fee_credit (
       account_id TEXT PRIMARY KEY,
       balance INTEGER NOT NULL,

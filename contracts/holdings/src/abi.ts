@@ -107,6 +107,7 @@ export const marketAbi = parseAbi([
   "function fund(bytes32 keeper, uint64 amount)",
   "function payOut(bytes32 keeper, address to, uint64 amount)",
   "function restock(bytes32 keeper, uint256 itemId, uint64 count)",
+  "function destock(bytes32 keeper, uint256 itemId, uint64 count)",
   "function rollPrices(bytes32 keeper, uint256[] itemIds)",
   "function checkPurse(bytes32 keeper)",
   "function confirmPurse(bytes32 keeper, bool below, bytes decryptionProof)",

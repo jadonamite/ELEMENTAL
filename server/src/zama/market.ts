@@ -52,11 +52,57 @@ export class MarketDesk extends Desk {
       await this.send(lane, lane, 'market.define', call('defineKeeper', [keeper]), `market.define:${merchantId}`);
       await this.send(lane, lane, 'market.fund', call('fund', [keeper, KEEPER_FUND]), `market.fund:${merchantId}`);
     }
-    await this.send(lane, lane, 'market.restock', call('restock', [keeper, id, BigInt(Math.max(0, shelf.stock))]), `market.stock:${merchantId}:${item}`);
     const day = BigInt(Math.floor(now / DAY_MS) + 1);
+    await this.syncShelf(merchantId, item, Math.max(0, shelf.stock), day, (fn, n) => this.send(lane, lane, `market.${fn}`, call(fn, [keeper, id, BigInt(n)]), `market.sync:${merchantId}:${item}:${day}`));
     const priced = (await this.d.client.readContract({ address: this.contract, abi: marketAbi, functionName: 'priceDayOf', args: [keeper, id] })) as bigint;
     if (priced !== day) await this.send(lane, lane, 'market.roll', call('rollPrices', [keeper, [id]]), `market.roll:${merchantId}:${item}:${day}`);
+    // Once a game day the keeper's purse is checked, and topped up from the treasury if it is below the broke line.
+    if (!this.onced(`market.purse:${merchantId}:${day}`)) void this.topUp(merchantId, keeper, lane, day).catch((e: unknown) => console.log(`[chain] purse check for ${merchantId} failed: ${e instanceof Error ? e.message : e}`));
     return { keeper, item };
+  }
+
+  private onced(key: string): boolean {
+    return !!this.db.prepare('SELECT 1 FROM zama_once WHERE key = ?').get(key);
+  }
+
+  /** What the server last put on this keeper's shelf on chain, or null before the first stocking. */
+  chainShelf(merchantId: string, item: string): number | null {
+    const row = this.db.prepare('SELECT count FROM market_chain_shelf WHERE merchant_id = ? AND item = ?').get(merchantId, item) as { count: number } | undefined;
+    return row ? row.count : null;
+  }
+
+  private setChainShelf(merchantId: string, item: string, count: number): void {
+    this.db.prepare('INSERT INTO market_chain_shelf (merchant_id, item, count) VALUES (?, ?, ?) ON CONFLICT(merchant_id, item) DO UPDATE SET count = excluded.count')
+      .run(merchantId, item, Math.max(0, count));
+  }
+
+  /**
+   * Keeps the shelf on chain in step with the town's shelf, once a game day: the town's restocks and its ledger
+   * players' trades reach the chain as one restock or destock of the difference. Deals made on chain move both
+   * shelves together (`mirrorDeal`), so they need nothing here.
+   */
+  private async syncShelf(merchantId: string, item: string, town: number, day: bigint, move: (fn: 'restock' | 'destock', n: number) => Promise<unknown>): Promise<void> {
+    const held = this.chainShelf(merchantId, item);
+    if (held === null) {
+      // The first stocking. A shelf stocked by the old once-only restock is taken as in step from here on.
+      if (!this.onced(`market.stock:${merchantId}:${item}`) && town > 0) await move('restock', town);
+      this.setChainShelf(merchantId, item, town);
+      return;
+    }
+    if (held === town || this.onced(`market.sync:${merchantId}:${item}:${day}`)) return;
+    await move(town > held ? 'restock' : 'destock', Math.abs(town - held));
+    this.setChainShelf(merchantId, item, town);
+  }
+
+  /** Checks whether the keeper's purse is below the broke line (only that opens) and funds it again if so. */
+  private async topUp(merchantId: string, keeper: Hex, lane: string, day: bigint): Promise<void> {
+    const call = (functionName: string, args: unknown[]) => ({ to: this.contract, data: encodeFunctionData({ abi: marketAbi, functionName: functionName as any, args: args as any }) });
+    const receipt = await this.send(lane, lane, 'market.purse', call('checkPurse', [keeper]), `market.purse:${merchantId}:${day}`);
+    const ev = this.event(marketAbi, 'PurseCheckAsked', receipt, this.contract);
+    const { value, proof } = await this.open(ev.below as Hex);
+    const below = value !== 0n;
+    await this.send(lane, lane, 'market.purse_open', call('confirmPurse', [keeper, below, proof]), `market.purse_open:${merchantId}:${day}`);
+    if (below) await this.send(lane, lane, 'market.fund', call('fund', [keeper, KEEPER_FUND]), `market.topup:${merchantId}:${day}`);
   }
 
   /**
@@ -91,6 +137,10 @@ export class MarketDesk extends Desk {
     if (!shelf) return;
     shelf.stock = Math.max(0, shelf.stock + (side === 'buy' ? -count : count));
     saveMerchant(merchant, this.db);
+    // The chain's shelf moved the same way with the deal itself.
+    const item = concreteItemId(itemKey, stockKey!, merchant.nation);
+    const held = this.chainShelf(merchantId, item);
+    if (held !== null) this.setChainShelf(merchantId, item, held + (side === 'buy' ? -count : count));
     recordMerchantDemand({ merchantId, itemType: itemKey, action: side, quantity: count, timestamp: now }, this.db);
   }
 }

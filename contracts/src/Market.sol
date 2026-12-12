@@ -109,6 +109,7 @@ contract Market is ZamaEthereumConfig, PlayerAuth, AccessControl {
     event KeeperFunded(bytes32 indexed keeper, euint64 moved);
     event KeeperPaidOut(bytes32 indexed keeper, address indexed to, euint64 moved);
     event Stocked(bytes32 indexed keeper, uint256 indexed itemId, euint64 added);
+    event Destocked(bytes32 indexed keeper, uint256 indexed itemId, euint64 moved);
     event PricesRolled(bytes32 indexed keeper, uint64 indexed day, uint256[] itemIds);
     event OfferMade(uint256 indexed offerId, bytes32 indexed keeper, address indexed player, uint256 itemId, uint64 count, bool buying, euint8 answer);
     event OfferAnswered(uint256 indexed offerId, uint8 answer);
@@ -221,6 +222,18 @@ contract Market is ZamaEthereumConfig, PlayerAuth, AccessControl {
         euint64 minted = items.mint(address(this), itemId, c);
         _setStock(keeper, itemId, FHE.add(_stockOrZero(keeper, itemId), minted));
         emit Stocked(keeper, itemId, minted);
+    }
+
+    /// Takes up to `count` off a keeper's shelf into the treasury, so the shelf on chain can follow the town's
+    /// shelf down (goods sold or spoiled off chain). Never more than the shelf holds.
+    function destock(bytes32 keeper, uint256 itemId, uint64 count) external onlyRole(GameRoles.GAME) {
+        _known(keeper);
+        euint64 have = _stockOrZero(keeper, itemId);
+        euint64 take = FHE.min(have, FHE.asEuint64(count));
+        FHE.allowTransient(take, address(items));
+        euint64 moved = items.confidentialTransferFrom(address(this), treasury, itemId, take);
+        _setStock(keeper, itemId, FHE.sub(have, moved));
+        emit Destocked(keeper, itemId, moved);
     }
 
     /// Rolls today's hidden floor and ceiling for each item. Once per item per game day.

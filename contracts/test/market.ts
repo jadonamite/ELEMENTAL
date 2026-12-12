@@ -102,6 +102,16 @@ describe("Lane D: haggling with hidden prices (mock)", function () {
     expect(await stock()).to.equal(12n);
   });
 
+  it("the shelf can follow the town's shelf down: destock takes goods to the treasury, never more than it holds", async function () {
+    await (await market.connect(server).destock(KEEPER, SHARD, 4n)).wait();
+    expect(await stock()).to.equal(6n);
+    expect(await w.held(treasury, SHARD)).to.equal(4n);
+    await (await market.connect(server).destock(KEEPER, SHARD, 50n)).wait();
+    expect(await stock()).to.equal(0n);
+    expect(await w.held(treasury, SHARD)).to.equal(10n, "only the 6 left were taken");
+    await expectRejected(market.connect(player).destock(KEEPER, SHARD, 1n), "player empties the shelf");
+  });
+
   it("the right price with too little stock or coin is SHORT, and nothing moves", async function () {
     expect((await answerOf(await buy(150n, 11n))).answer).to.equal(SHORT, "11 wanted, 10 in stock");
     expect((await answerOf(await buy(150n, 7n))).answer).to.equal(SHORT, "1050 owed, 1000 held");
