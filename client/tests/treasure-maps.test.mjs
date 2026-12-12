@@ -127,7 +127,7 @@ test('a map is handed to the player beside the hero; a map under wax goes throug
   t.handOn(3, { id: 'sess-b', name: 'Ardo' });
   assert.deepEqual(sent.at(-1), ['map_hand', { map: 3, with: 'sess-b' }]);
   on.map_handed({ ok: true, name: 'The Cinder Flats' });
-  assert.match(notices.at(-1), /You hand Ardo the map: The Cinder Flats/);
+  assert.match(notices.at(-1), /You hand the map over: The Cinder Flats/);
   t.handOn(4, { id: 'sess-b', name: 'Ardo' });
   on.map_handed({ ok: true, map: 4, with: 'sess-b', name: 'Ashen Rise', sign: { mapId: 4, to: '0xB' } });
   await new Promise((r) => setTimeout(r, 0));
@@ -136,6 +136,6 @@ test('a map is handed to the player beside the hero; a map under wax goes throug
   on.map_handed({ ok: false, error: 'They carry 3 maps already' });
   assert.match(notices.at(-1), /3 maps already/);
   on.map_given({ name: 'Ashen Rise', from: 'sess-a-long-id' });
-  assert.match(notices.at(-1), /hands you a map: Ashen Rise\. Press M/);
+  assert.match(notices.at(-1), /beside you hands you a map: Ashen Rise\. Press M/);
   t.dispose();
 });

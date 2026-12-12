@@ -125,7 +125,7 @@ export class TreasureMaps {
     });
     room.on('map_handed', (m) => { void this.handed(m); });
     room.on('map_given', (m) => {
-      this.o.notice(`${String(m.from ?? 'Someone').slice(0, 8)} hands you a map: ${m.name}. Press M to read it.`);
+      this.o.notice(`The traveller beside you hands you a map: ${m.name}. Press M to read it.`);
     });
     room.on('rumour_reply', (m) => this.rumourAnswers.shift()?.(m));
     room.on('map_bought', (m) => this.mapAnswers.shift()?.(m));
@@ -166,19 +166,16 @@ export class TreasureMaps {
   handOn(mapId: number, to: { id: string; name: string }): void {
     if (!this.room || this.handing) return;
     this.handing = true;
-    this.handingTo = to.name;
     this.room.send('map_hand', { map: mapId, with: to.id });
     setTimeout(() => { this.handing = false; }, 8000);
   }
-
-  private handingTo = '';
 
   /** The room's answer: done, refused, or "your wallet hands it on" for a map under wax. */
   private async handed(m: { ok: boolean; error?: string; name?: string; map?: number; with?: string; sign?: { mapId: number; to: string } }): Promise<void> {
     if (!m.ok) { this.handing = false; this.o.notice(m.error ?? 'The map stayed with you'); return; }
     if (!m.sign) {
       this.handing = false;
-      this.o.notice(`You hand ${this.handingTo || 'them'} the map: ${m.name}.`);
+      this.o.notice(`You hand the map over: ${m.name}.`);
       return;
     }
     try {
@@ -392,7 +389,7 @@ export class TreasureMaps {
       const give = document.createElement('button');
       give.type = 'button';
       give.className = 'treasure-map-hand';
-      give.textContent = `Hand to ${beside.name}`;
+      give.textContent = 'Hand to the traveller beside you';
       give.addEventListener('click', () => { this.handOn(m.id, beside); this.close(); });
       cap.appendChild(give);
     }
