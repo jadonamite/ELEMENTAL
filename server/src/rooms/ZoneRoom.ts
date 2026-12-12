@@ -23,7 +23,7 @@ import { ZoneBoss } from '../net/zone-boss.js';
 import { homeFromField, setOutToField, takeFieldReturn, ZoneLand } from '../net/zone-land.js';
 import { fieldOfZone, LAND_FIELDS, nearSpot } from '@elements/shared';
 import { townPosition } from '../story/missionEncounter.js';
-import { bossAwake, readBar, returnFromHollow, takeReturn } from '../net/boss-hub.js';
+import { bossAwake, grantHollowPass, holdsHollowPass, readBar, returnFromHollow, spendHollowPass, takeReturn } from '../net/boss-hub.js';
 import { BOSS_ZONE, HOLLOW, HOLLOW_GATE } from '@elements/shared';
 import { relicMight } from '../economy/forgeService.js';
 import { ServerGateWatch } from '../net/gate-watch.js';
@@ -526,7 +526,9 @@ export class ZoneRoom extends Room {
     if (this.world.zone === BOSS_ZONE) {
       if (isGuest(who.accountId)) throw new Error('Sign in to fight in the Hollow');
       if (!bossAwake(readBar())) throw new Error('The road gate is shut: nothing stirs in the Hollow now');
+      if (!holdsHollowPass(who.accountId)) throw new Error("The Hollow is reached from Chromara's road gate");
     }
+    if (this.world.zone === 'chromara' && isGuest(who.accountId)) throw new Error("Sign in and take the coach from Sindr's East Gate to reach Chromara");
     if (nationalRegion(this.world.zone)) {
       if (isGuest(who.accountId)) throw new Error('Sign in to enter the nation');
       if (options?.handoff !== undefined) {
@@ -687,6 +689,7 @@ export class ZoneRoom extends Room {
     if (!p.alive) return refuse('You cannot go down like this');
     if (Math.hypot(p.x - HOLLOW_GATE.x, p.z - HOLLOW_GATE.z) > HOLLOW_GATE.reach + 1) return refuse('Stand at the road gate');
     if (!bossAwake(readBar())) return refuse('The road gate is shut: nothing stirs in the Hollow now');
+    grantHollowPass(p.accountId);
     this.detach(client.sessionId);
     client.send('hollow_depart', { zone: BOSS_ZONE });
   }
@@ -727,7 +730,7 @@ export class ZoneRoom extends Room {
   private toChromara(id: string): void {
     const client = this.clients.find((c) => c.sessionId === id);
     const p = this.world.players.get(id);
-    if (p && !isGuest(p.accountId)) returnFromHollow(p.accountId);
+    if (p && !isGuest(p.accountId)) { returnFromHollow(p.accountId); spendHollowPass(p.accountId); }
     this.detach(id);
     client?.send('hollow_depart', { zone: 'chromara' });
   }

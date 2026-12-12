@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { advanceMission, CHROMARA_MISSION, COACH_FARE, COACH_STOPS, EDICT_SPEECH_FINE, CHROMARA_SPAWN, IGNIS_MISSION, TREASURY_ACCOUNT_ID, type MissionEvent } from '@elements/shared';
+import { advanceMission, BOSS_ZONE, HOLLOW_GATE, CHROMARA_MISSION, COACH_FARE, COACH_STOPS, EDICT_SPEECH_FINE, CHROMARA_SPAWN, IGNIS_MISSION, TREASURY_ACCOUNT_ID, type MissionEvent } from '@elements/shared';
 import { createOrGetAccount, createOrGetRising, migrateDatabase, setDatabase } from '../src/db.js';
 import { getMission, saveMission } from '../src/story/missionService.js';
 import { getAccountBalance, getActiveRedFlags, grantPlayerStartingPurse, recordTransaction } from '../src/economy/index.js';
@@ -12,6 +12,7 @@ import { layoutFor } from '../src/net/zones.js';
 import { ZoneRoom } from '../src/rooms/ZoneRoom.js';
 import { setTokenVerifier } from '../src/auth.js';
 import { resetPresence } from '../src/net/presence.js';
+import { resetHollows } from '../src/net/boss-hub.js';
 
 const who = (accountId: string): Identity => ({ accountId, role: 'Shaper', element: 'IGNIS', tier: 5 });
 const ofType = (events: EconEvent[], type: string) => events.filter(e => e.type === type);
@@ -238,4 +239,34 @@ test('Coach: a traveller who never signed in at the gate is not carried', () => 
   assert.match(String((ofType(events, 'coach')[0]!.body as { error: string }).error), /signed in at the gate/);
   assert.equal(getAccountBalance('newcomer', db), 50);
   econ.dispose(); db.close();
+});
+
+test('Room: nobody walks into Chromara as a guest, and the Hollow is joined only through the road gate', async () => {
+  const { db, pay } = setup('chromara');
+  resetPresence();
+  resetHollows();
+  process.env.ELEMENTS_BOSS_RISEN = 'always';
+  pay('diver', 60);
+  settle('diver', 'chromara', 'sindr', db, 1);
+  setTokenVerifier(async () => ({ userId: 'diver' }));
+  const sent: Array<{ type: string; body: unknown }> = [];
+  const client = { sessionId: 'D', send(type: string, body: unknown) { sent.push({ type, body }); } } as unknown as Parameters<ZoneRoom['onJoin']>[0];
+  const chromara = new ZoneRoom();
+  chromara.world = new ZoneWorld('chromara');
+  chromara.economy = new ZoneEconomy(chromara.world, db);
+  const hollow = new ZoneRoom();
+  hollow.world = new ZoneWorld(BOSS_ZONE);
+  try {
+    await assert.rejects(chromara.onAuth(client, { zone: 'chromara' }, {}), /Sign in and take the coach/);
+    await assert.rejects(hollow.onAuth(client, { zone: BOSS_ZONE }, { token: 't' }), /road gate/);
+    chromara.onJoin(client, {}, who('diver'));
+    const p = chromara.world.players.get('D')!;
+    p.x = HOLLOW_GATE.x; p.z = HOLLOW_GATE.z;
+    (chromara as unknown as { toHollow(c: typeof client): void }).toHollow(client);
+    assert.ok(sent.some(m => m.type === 'hollow_depart'));
+    await hollow.onAuth(client, { zone: BOSS_ZONE }, { token: 't' });
+  } finally {
+    delete process.env.ELEMENTS_BOSS_RISEN;
+    chromara.economy.dispose(); setTokenVerifier(null); resetPresence(); resetHollows(); db.close();
+  }
 });

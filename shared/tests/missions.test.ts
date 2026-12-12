@@ -141,3 +141,13 @@ test("mission 2's places: the hunt at Sindr's coach stop, the Sentry by the Edic
   assert.ok(Math.hypot(CHROMARA_MISSION.desk.x - CHROMARA_MISSION.registrar.x, CHROMARA_MISSION.desk.z - CHROMARA_MISSION.registrar.z) < 2.5);
   assert.match(MISSION_COPY.sentryEdict, /ten CHROMA/);
 });
+
+test('a replayed training leaves the checkpoint where the story has reached', () => {
+  let s = freshMission('IGNIS');
+  s = advanceMission(s, 'training_complete', false);
+  assert.equal(s.checkpoint, 'gate');
+  s = advanceMission(advanceMission(s, 'register', false), 'take_pouch', false);
+  assert.equal(s.checkpoint, 'stall');
+  s = advanceMission(s, 'training_complete', false);
+  assert.equal(s.checkpoint, 'stall');
+});

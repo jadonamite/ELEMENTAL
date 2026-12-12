@@ -207,6 +207,8 @@ test('When it falls, every fighter in every copy hears it and those who hit it a
   assert.equal(fellB.you, false);
   assert.ok(fellA.reward > fellB.reward && fellB.reward > 0);
   assert.equal(getAccountBalance('acct_a', db), fellA.reward);
+  const tally = (a.zone.view('A')[0]!.body as { mine: number }).mine;
+  assert.equal(tally, 0, 'the felling blow starts nobody a count in the next rising');
   // Felled, it sinks; the Hollow empties after the grace.
   let evicted: string[] = [];
   let sinks = firstA.some((e) => e.type === 'boss_sinks');
@@ -249,4 +251,18 @@ test('The boss body: it never dies to a single room, and its health bar is the w
   assert.equal(boss.hp, 500);
   boss.sync({ hp: 500, maxHp: 9000, generation: 2 }, 'TERRA', false);
   assert.equal(boss.shownState, 'dead', 'asleep, it is not there to strike');
+});
+
+test('A new phase brings its own hazard, calm, not the last phase\'s mid-warning', () => {
+  const db = freshDb();
+  setBossClock(() => rising(0));
+  const { zone } = hollow(db);
+  const z = zone as unknown as { hazard: { kind: string; phase: string; t: number }; hazardStep(dt: number, ev: unknown[]): void };
+  z.hazard = { ...z.hazard, kind: 'gale', phase: 'warn', t: 99 };
+  z.hazardStep(0.5, []);
+  assert.equal(z.hazard.kind, 'burning');
+  assert.equal(z.hazard.phase, 'calm');
+  assert.equal(z.hazard.t, 0.5, 'the step counts on the new hazard');
+  zone.dispose();
+  setBossClock(null);
 });

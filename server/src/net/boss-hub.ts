@@ -67,5 +67,15 @@ const fromHollow = new Set<string>();
 export function returnFromHollow(accountId: string): void { fromHollow.add(accountId); }
 export function takeReturn(accountId: string): boolean { return fromHollow.delete(accountId); }
 
+/**
+ * Who went through Chromara's road gate, and until when they may join the Hollow. Nobody joins it without walking
+ * down: the pass outlasts a dropped connection for a while, and is spent when they climb back up.
+ */
+export const HOLLOW_PASS_MS = 10 * 60_000;
+const passes = new Map<string, number>();
+export function grantHollowPass(accountId: string, now = bossNow()): void { passes.set(accountId, now + HOLLOW_PASS_MS); }
+export function holdsHollowPass(accountId: string, now = bossNow()): boolean { return (passes.get(accountId) ?? -Infinity) >= now; }
+export function spendHollowPass(accountId: string): void { passes.delete(accountId); }
+
 /** For tests: forget every room. */
-export function resetHollows(): void { rooms.clear(); rivalHost = null; fromHollow.clear(); }
+export function resetHollows(): void { rooms.clear(); rivalHost = null; fromHollow.clear(); passes.clear(); }

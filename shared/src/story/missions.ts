@@ -41,7 +41,8 @@ export function advanceMission(state: MissionState, event: MissionEvent, hush: b
   const f = next.flags;
   const need = (flag: MissionFlag) => { if (!f[flag]) throw new Error(`Mission requires ${flag}`); };
   switch (event) {
-    case 'training_complete': f.training_complete = true; next.checkpoint = 'gate'; break;
+    // A replayed training (the yard can be walked again) never sends a player back from where the story has reached.
+    case 'training_complete': f.training_complete = true; if (next.checkpoint === 'arrival') next.checkpoint = 'gate'; break;
     case 'register': need('training_complete'); f.nation_arrival_registered = true; break;
     case 'take_pouch':
       need('nation_arrival_registered'); f.arrival_grant_paid = true; f.mission_1_complete = true;

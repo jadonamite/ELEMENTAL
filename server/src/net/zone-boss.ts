@@ -75,8 +75,11 @@ export class ZoneBoss {
     if (this.flooded && p.element === 'AQUES') scaled *= FLOOD_AQUES_BONUS;
     this.boss.provoke(p.id);
     const struck = hitBoss(p.accountId, scaled, this.db);
-    this.mine.set(p.accountId, (this.mine.get(p.accountId) ?? 0) + struck.dealt);
-    if (!struck.fall) { this.bar = struck.bar; this.sync(); }
+    // A felling blow has already been paid and the tally cleared for the next rising; it starts nobody's new count.
+    if (!struck.fall) {
+      this.mine.set(p.accountId, (this.mine.get(p.accountId) ?? 0) + struck.dealt);
+      this.bar = struck.bar; this.sync();
+    }
     return { dealt: struck.dealt, events: [] };
   }
 
@@ -219,8 +222,9 @@ export class ZoneBoss {
 
   private hazardStep(dt: number, events: WorldEvent[]): void {
     const hz = PHASE_HAZARDS[this.element];
+    if (this.hazard.kind !== hz.kind) this.clearHazard();
+    // Read it after the swap: a new phase starts its own hazard, calm.
     const h = this.hazard;
-    if (h.kind !== hz.kind) this.clearHazard();
     h.t += dt;
     if (h.phase === 'calm') {
       this.untilHazard -= dt;
