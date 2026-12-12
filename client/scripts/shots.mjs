@@ -18,6 +18,7 @@ const VIEWS = [
   { town: 'sindr', name: 'sindr-cinder-row', view: '80,0,1.5708' },
   { town: 'sindr', name: 'sindr-market', view: '118,3,1.5708' },
   { town: 'sindr', name: 'sindr-east-gate-coach', arrive: 'coach' },
+  { town: 'sindr', name: 'sindr-great-forge', view: '82,46,3.1416' },
   { town: 'chromara', name: 'chromara-coach-yard', view: '-84,0,1.5708' },
   { town: 'chromara', name: 'chromara-west-avenue', view: '-64,0,1.5708' },
   { town: 'chromara', name: 'chromara-edict-plaza', view: '-22,3,1.5708' },

@@ -69,12 +69,14 @@ export class ZoneForge {
     const pieces = piecesOf(p.accountId, this.db).map((piece) => ({
       ...piece, mend: { self: repairCost(piece, 'self'), hush: repairCost(piece, 'hush'), smithy: repairCost(piece, 'smithy') },
     }));
+    // Hush at this forge who could be asked to mend.
+    const smiths = place ? [...this.world.players.values()].filter((o) => o.id !== id && o.role === 'Hush' && !isGuest(o.accountId) && this.placeOf(o)?.id === place.id).map((o) => o.id) : [];
     const asks = (this.asks.get(id) ?? []).filter((a) => this.clock() - a.at <= ASK_MS).map((a) => this.askView(a)).filter(Boolean);
     return [{
       to: id, type: 'forge',
       body: {
         place: place?.name ?? null, role: p.role, skill, recipes, pieces, relic: getHeldRelic(p.accountId, this.db), worn: p.worn,
-        busy: this.benches.has(id), asks,
+        busy: this.benches.has(id), asks, smiths,
       },
     }];
   }

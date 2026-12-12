@@ -280,9 +280,11 @@ export function gradeStrikes(beats: readonly number[], strikes: readonly number[
 export interface ForgePlace { id: string; name: string; town: string; x: number; y: number; z: number; reach: number }
 
 const great = SINDR_ANCHORS.find((a) => a.id === 'great_forge');
+/** How far from its centre a forge's hall counts as the forge: the Great Forge's outer anvils stand 8 m out. */
+const FORGE_HALL_REACH = 11;
 /** Forges, in their town's own metres (Sindr's legacy town metres). */
 export const FORGE_PLACES: readonly ForgePlace[] = great
-  ? [{ id: great.id, name: great.name, town: 'sindr', x: great.x, y: great.y, z: great.z, reach: great.reach }]
+  ? [{ id: great.id, name: great.name, town: 'sindr', x: great.x, y: great.y, z: great.z, reach: Math.max(great.reach, FORGE_HALL_REACH) }]
   : [];
 
 /** The forge a point in a town stands at, or null. */

@@ -51,6 +51,7 @@ import { heroWeaponFor, STAFF_WEAPON, SWORD_WEAPON } from './weapon.js';
 import { TownEconomy } from './economy/town-economy.js';
 import { talkToAgent } from './economy/api.js';
 import { ContextAction } from './ui/context-action.js';
+import { ForgeStation } from './economy/forge-station.js';
 import { StreetChallenges } from './life/street-challenges.js';
 import { nightness } from './world/effects.js';
 import { NationalEncounterManager } from './world/national-encounters.js';
@@ -575,6 +576,15 @@ async function main(): Promise<void> {
     },
   }) : null;
   cleanup.push(() => chatBox?.dispose());
+  // The Great Forge in Sindr: the Hush craft at its anvils, Shapers merge, anyone mends or takes up a piece.
+  const forgeStation = zone && !inCity ? new ForgeStation('sindr', {
+    notice: (msg) => notice(msg),
+    strikeSound: (clean) => sound.playImpact(false, clean),
+    coin: () => townEconomy?.carried?.chroma ?? 0,
+    nameOf: (id) => `A traveller (${id.slice(0, 4)})`,
+    relicChanged: (relic) => notice(relic.item ? `Relic in hand: blows land ${Math.round(relic.might * 1000) / 10}% harder.` : 'You put the relic away.'),
+  }) : null;
+  cleanup.push(() => forgeStation?.dispose());
   // The context key: what is offered where the player stands, shown over that thing.
   const contextAction = new ContextAction([
     () => cityMission?.contextOffer() ?? null,
@@ -602,6 +612,7 @@ async function main(): Promise<void> {
       }
       return streetChallenges?.contextOffer() ?? null;
     },
+    () => forgeStation?.contextOffer() ?? null,
     () => townEconomy?.contextOffer() ?? null,
     () => lifeSystem?.contextOffer() ?? null,
   ], camera, input, () => controls);
@@ -1481,6 +1492,7 @@ async function main(): Promise<void> {
       cityMission?.api.bind(session.channel, roomIdentity);
       coachRide?.goOnline(session.channel);
       chatBox?.goOnline(session.channel, () => session.you);
+      forgeStation?.goOnline(session.channel);
       townEconomy?.goOnline(session.channel, () => {
         const list: Array<{ id: string; name: string; position: Vector3 }> = [];
         for (const [id, rp] of session.players) {
@@ -1944,6 +1956,7 @@ async function main(): Promise<void> {
     hero.model.visible = camera.position.distanceTo(shoulderCamera.target) > balance.camera.hideHeroDistance;
     lifeSystem?.update(delta);
     masterPost?.update(delta, controller.position);
+    forgeStation?.update(controller.position);
     contextAction.update();
     chatBox?.update();
     const remoteNearby = onlineSession ? [...onlineSession.enemies.values()].filter(foe => foe.view.hp > 0 && foe.model.position.distanceTo(controller.position) < 6) : [];

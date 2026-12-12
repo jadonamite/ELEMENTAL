@@ -24,12 +24,17 @@ const SHELF_NAMES: Record<string, string> = {
   armour: 'Armour',
 };
 
+/** Forged pieces are named by the server ("Fine Ember knife +1"); the forge tells us as it shows them. */
+const pieceNames = new Map<string, string>();
+export function rememberPieceName(itemId: string, name: string): void { pieceNames.set(itemId, name); }
+
 function capitalise(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
 export function itemName(itemId: string, count = 1): string {
   if (armourPieces[itemId]) return armourPieces[itemId].name;
+  if (itemId.startsWith('forged_')) return pieceNames.get(itemId) ?? 'Forged piece';
   const base =
     STORY_NAMES[itemId] ??
     SHARD_NAMES[itemId] ??

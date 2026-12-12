@@ -75,7 +75,7 @@
 .controls-group dt small { font-size: var(--font-size-xs); max-width: 5rem; }
 .controls-group dd { margin: 0; color: var(--color-text-primary); font-size: var(--font-size-sm); line-height: var(--line-height-normal); }
 body.home-open .control-lesson, body.selecting .control-lesson, body.shop-open .control-lesson,
-body.home-open .context-prompt, body.selecting .context-prompt, body.shop-open .context-prompt { display: none; }
+body.home-open .context-prompt, body.selecting .context-prompt, body.shop-open .context-prompt, body.forge-open .context-prompt { display: none; }
 body.touch-input .control-lesson { top: max(4.5rem, env(safe-area-inset-top)); bottom: auto; max-width: 17rem; }
 @media (max-width: 900px) {
   .controls-group dl { grid-template-columns: 1fr; }
