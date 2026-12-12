@@ -6,7 +6,7 @@ import { chestOfPile, createHoldings, itemId, keeperId, lootAbi, walletSigner, t
 import { armourCatalogue, chainLootTables } from '@elements/shared';
 import balance from '../../../shared/balance.json';
 import { basicsFrom, fheFor, type ChainFacts } from './sdk.js';
-import { call } from '../economy/api.js';
+import { call, EconomyError } from '../economy/api.js';
 import { startWalletHost } from './wallet-host.js';
 import { NEVER_EXPIRES, operatorKeeper } from './operators.js';
 
@@ -51,6 +51,29 @@ export interface ChainHoldingsView {
 type Holdings = ReturnType<typeof createHoldings>;
 
 
+/** Payment hashes this device sent to the treasury that the town has not counted yet, kept per wallet. */
+export const unconfirmed = {
+  key: (address: string) => `elements.unconfirmedFees.${address.toLowerCase()}`,
+  list(address: string): Hex[] {
+    try {
+      const raw = JSON.parse(globalThis.localStorage?.getItem(this.key(address)) ?? '[]');
+      return Array.isArray(raw) ? raw.filter((h): h is Hex => typeof h === 'string' && /^0x[0-9a-fA-F]{64}$/.test(h)) : [];
+    } catch { return []; }
+  },
+  add(address: string, hash: Hex): void {
+    const all = this.list(address);
+    if (!all.includes(hash)) all.push(hash);
+    try { globalThis.localStorage?.setItem(this.key(address), JSON.stringify(all.slice(-50))); } catch { /* storage full or off */ }
+  },
+  drop(address: string, hash: Hex): void {
+    const rest = this.list(address).filter((h) => h !== hash);
+    try {
+      if (rest.length) globalThis.localStorage?.setItem(this.key(address), JSON.stringify(rest));
+      else globalThis.localStorage?.removeItem(this.key(address));
+    } catch { /* storage off */ }
+  },
+};
+
 export class ChainSession {
   readonly view: ChainHoldingsView = { purse: null, banked: null, items: null, chests: [], settling: null, lastTx: null };
   private readonly listeners = new Set<(view: ChainHoldingsView) => void>();
@@ -92,6 +115,7 @@ export class ChainSession {
     await holdings.grantPermit();
     const session = new ChainSession(holdings, basics.deployment, basics.publicClient as any, wallet.address, config.treasury ? getAddress(config.treasury) : null);
     void session.refresh();
+    void session.confirmLeftover();
     // The watch charges duty and fines at the gate (and the road scan follows it), so the gate must be
     // allowed to draw from the purse before the first ride out, declared or not. Retried before a declaration.
     void session.gateReady().catch(() => {});
@@ -305,18 +329,40 @@ export class ChainSession {
     const moved = await this.settle(label, async () => {
       const paid = await this.holdings.pay(this.treasury!, BigInt(amount));
       if (paid.moved === 0n) return paid;
-      // The coin has left the wallet: try hard to have the town count it, since a lost hash is lost coin.
-      const confirm = () => call('/api/zama/fees/confirm', { method: 'POST', body: JSON.stringify({ hash: paid.hash }) });
-      for (let tries = 1; ; tries++) {
-        try { await confirm(); break; } catch (e) {
-          if (e instanceof Error && /counted already/.test(e.message)) break;
-          if (tries >= 4) throw e;
-          await new Promise((r) => setTimeout(r, 1500 * tries));
-        }
-      }
+      // The coin has left the wallet: the hash is kept on this device until the town has counted it, so a
+      // server that is down now still counts it on a later visit.
+      unconfirmed.add(this.address, paid.hash);
+      await this.confirmFee(paid.hash, 4);
       return paid;
     });
     if (moved === 0n) throw new Error('Your purse is short');
+  }
+
+  /** Has the town count one payment, trying `tries` times; done once it is counted (or was already). */
+  private async confirmFee(hash: Hex, tries: number): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await call('/api/zama/fees/confirm', { method: 'POST', body: JSON.stringify({ hash }) });
+        break;
+      } catch (e) {
+        if (e instanceof Error && /counted already/.test(e.message)) break;
+        // The town looked at it and won't count it (not a payment to it): keeping it would only ask again forever.
+        if (e instanceof EconomyError && (e.status === 400 || (e.status === 409 && /refused on chain|something else|paid nothing|was short/.test(e.message)))) {
+          unconfirmed.drop(this.address, hash);
+          throw e;
+        }
+        if (attempt >= tries) throw e;
+        await new Promise((r) => setTimeout(r, 1500 * attempt));
+      }
+    }
+    unconfirmed.drop(this.address, hash);
+  }
+
+  /** Payments left uncounted on an earlier visit (the server was down): has the town count them now. */
+  async confirmLeftover(): Promise<void> {
+    for (const hash of unconfirmed.list(this.address)) {
+      try { await this.confirmFee(hash, 2); } catch { /* still down: next visit */ }
+    }
   }
 
   /** Decrypts a rumour this wallet has paid for (its time in milliseconds). */

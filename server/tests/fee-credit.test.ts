@@ -119,7 +119,11 @@ test('the ledger stands the treasury in for a wallet player: spends come from cr
   const db = fresh();
   onChain('w', db);
   const paid: Array<[string, number, string]> = [];
-  useChainPayout(async (a, n, k) => { paid.push([a, n, k]); });
+  // Like the chain queue: the payout is written down with the row, and kept only if the row is.
+  useChainPayout((a, n, k) => new Promise((resolve, reject) => queueMicrotask(() => {
+    if (!db.prepare('SELECT 1 FROM ledger_entries WHERE id = ?').get(k.slice('ledger:'.length))) return reject(new Error('The change this job belonged to was not kept'));
+    paid.push([a, n, k]); resolve(undefined);
+  })));
   try {
     assert.throws(() => buyPlot({ accountId: 'w', nation: 'IGNIS', plotId: 'ignis_01' }, db), (e: unknown) => e instanceof FeeShort && e.owed > 0);
     addFeeCredit('w', H(40), 5000, db);
@@ -153,6 +157,11 @@ test('a room asks a wallet player to pay a refused charge from the wallet and sa
   room.asking = null;
   room.pay([{ to: 'S', type: 'land_reply', body: { ok: false, error: 'Stand on the plot' } }]);
   assert.equal(sent[1]!.body.pay, undefined, 'outside a handler nothing is asked');
+  // A shortfall the handler caught, then refused for another reason: that refusal asks for no coin.
+  room.asking = { sessionId: 'S', type: 'land_buy', message: { plot: 'ignis_01' } };
+  new ChainShort(900, 'That costs 900 CHROMA');
+  room.pay([{ to: 'S', type: 'land_reply', body: { ok: false, error: 'Stand on the plot' } }]);
+  assert.equal(sent[2]!.body.pay, undefined);
 });
 
 test('a refused town charge keeps what the wallet paid in, and paying the treasury itself needs no ledger coin', () => {

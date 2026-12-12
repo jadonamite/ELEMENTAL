@@ -142,6 +142,7 @@ export function recordTransaction(
   const fromChain = isChainAccount(entry.from, db);
   const toChain = isChainAccount(entry.to, db);
   let spendCredit: string | null = null;
+  let payoutLater: { holder: string; onceKey: string } | null = null;
   if (fromChain || toChain) {
     // Wallet to wallet (a trade) goes both ways through the treasury: the payer's credit, then a payout.
     if (toChain && !chainPayout) throw new ChainAccountError();
@@ -157,11 +158,7 @@ export function recordTransaction(
     if (fromChain) entry.from = TREASURY_ACCOUNT_ID;
     if (toChain) entry.to = TREASURY_ACCOUNT_ID;
     // Treasury to wallet (or wallet to treasury) leaves a treasury-to-treasury row: it nets to nothing and keeps the record.
-    if (toChain) {
-      const payout = chainPayout!;
-      const paid = { ...entry };
-      afterCommit(db, paid.id, () => payout(holder, paid.amount, `ledger:${paid.id}`));
-    }
+    if (toChain) payoutLater = { holder, onceKey: `ledger:${entry.id}` };
   }
 
   // A treasury-to-treasury row (a wallet paying the town) moves nothing on the ledger, so it needs no balance.
@@ -188,6 +185,14 @@ export function recordTransaction(
   );
   // Spend the credit only once the row is written, so a refused write never eats what the wallet paid.
   if (spendCredit) adjustChainCredit(spendCredit, -entry.amount, db, entry.timestamp);
+  // The payout is queued now, inside whatever savepoint holds this row: the queue writes it down in the same
+  // transaction, so it is kept exactly when the row is, survives a restart, and is retried until it goes.
+  if (payoutLater) {
+    const { holder, onceKey } = payoutLater, id = entry.id;
+    chainPayout!(holder, entry.amount, onceKey).catch((e: unknown) => {
+      if (!(e instanceof Error && /not kept/.test(e.message))) console.log(`[chain] payout for ${id} failed: ${e instanceof Error ? e.message : e}`);
+    });
+  }
 
   return entry;
 }
@@ -230,17 +235,6 @@ let chainPayout: ChainPayout | null = null;
 
 /** Set when the chain runs: how the treasury pays a wallet what the ledger owed it. */
 export function useChainPayout(fn: ChainPayout | null): void { chainPayout = fn; }
-
-/**
- * Payouts wait until the ledger write that owes them is kept: every write here is synchronous, so by the next
- * microtask any savepoint around it has been released or rolled back, and a rolled-back row pays nothing.
- */
-function afterCommit(db: DatabaseSync, entryId: string, fn: () => Promise<unknown>): void {
-  queueMicrotask(() => {
-    if (!db.prepare('SELECT 1 FROM ledger_entries WHERE id = ?').get(entryId)) return;
-    fn().catch((e: unknown) => console.log(`[chain] payout for ${entryId} failed: ${e instanceof Error ? e.message : e}`));
-  });
-}
 
 export function grantPlayerStartingPurse(
   accountId: string,

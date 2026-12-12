@@ -7,6 +7,9 @@ import { FeeCeilingError } from './chain.js';
 
 export type JobStatus = 'queued' | 'sent' | 'done' | 'failed';
 
+/** A payment the ledger already owes is tried this many times before it is given up and raised as an alert. */
+export const PAYMENT_TRIES = 6;
+
 export interface JobView {
   id: string;
   kind: string;
@@ -44,7 +47,7 @@ export interface QueueDeps {
   log?: (line: string) => void;
 }
 
-interface Row { id: string; account_id: string; sender: string; kind: string; call_to: string; call_data: string; pay_to: string | null; pay_amount: string | null; deadline: number | null; status: JobStatus; hash: string | null; error: string | null; created_at: number }
+interface Row { id: string; account_id: string; sender: string; kind: string; call_to: string; call_data: string; pay_to: string | null; pay_amount: string | null; deadline: number | null; status: JobStatus; hash: string | null; error: string | null; created_at: number; tries?: number }
 
 export class ChainQueue {
   private readonly lanes = new Map<string, Promise<unknown>>();
@@ -168,6 +171,13 @@ export class ChainQueue {
             await new Promise((r) => setTimeout(r, this.deps.recheckMs ?? 12_000));
             continue;
           }
+          // A payment the ledger already owes is not dropped on one failure: it is encrypted afresh and tried again.
+          if (row.pay_to && this.tryAgain(row, short(e))) {
+            await new Promise((r) => setTimeout(r, (this.deps.retryMs ?? 30_000) * (row.tries ?? 1)));
+            row = this.row(id)!;
+            rechecked = false;
+            continue;
+          }
           return done(this.finish(row, 'failed', null, short(e)));
         }
       }
@@ -175,19 +185,43 @@ export class ChainQueue {
     return { view: toView(row), settled: row.status === 'sent' ? this.watch(row) : Promise.resolve() };
   }
 
+  /**
+   * Counts one more try of a payment and readies it to be sent again (a fresh encryption); false once it has had
+   * all its tries, when it is left to fail with an alert.
+   */
+  private tryAgain(row: Row, error: string): boolean {
+    const tries = (row.tries ?? 0) + 1;
+    if (tries >= PAYMENT_TRIES) return false;
+    this.deps.db.prepare("UPDATE zama_jobs SET status = 'queued', call_to = '', call_data = '', tries = ?, error = ?, updated_at = ? WHERE id = ?")
+      .run(tries, `retrying: ${error}`, this.now(), row.id);
+    row.tries = tries;
+    return true;
+  }
+
   private async watch(row: Row): Promise<void> {
+    let error: string | null = null;
     try {
       const receipt = await this.deps.client.waitForTransactionReceipt({ hash: row.hash as Hex });
-      this.finish(row, receipt.status === 'success' ? 'done' : 'failed', row.hash, receipt.status === 'success' ? null : 'reverted');
+      if (receipt.status === 'success') { this.finish(row, 'done', row.hash, null); return; }
+      error = 'reverted';
     } catch (e) {
-      this.finish(row, 'failed', row.hash, short(e));
+      error = short(e);
     }
+    // A payment that reverted or was lost is sent again, after the lane's next jobs.
+    if (row.pay_to && this.tryAgain(row, error)) {
+      const wait = (this.deps.retryMs ?? 30_000) * (row.tries ?? 1);
+      setTimeout(() => { void this.schedule(row.id).catch(() => undefined); }, wait);
+      return;
+    }
+    this.finish(row, 'failed', row.hash, error);
   }
 
   private finish(row: Row, status: JobStatus, hash: string | null, error: string | null): JobView {
     this.update(row.id, status, hash, error);
     const view = toView(this.row(row.id)!);
-    if (status === 'failed') this.log(`${row.kind} ${row.id} failed: ${error}`);
+    if (status === 'failed') this.log(row.pay_to
+      ? `ALERT: ${row.kind} ${row.id} owed ${row.pay_amount} to ${row.pay_to} for ${row.account_id} and failed after ${(row.tries ?? 0) + 1} tries: ${error}`
+      : `${row.kind} ${row.id} failed: ${error}`);
     for (const fn of this.settled) fn({ ...view, accountId: row.account_id });
     return view;
   }

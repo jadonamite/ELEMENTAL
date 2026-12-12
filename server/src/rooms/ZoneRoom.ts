@@ -817,7 +817,10 @@ export class ZoneRoom extends Room {
     // Only the player whose wallet is short is asked to pay (in a trade the other may have sent the message).
     const short = found && (!found.accountId || found.accountId === asker) ? found : null;
     for (const ev of events) {
-      if (short && this.asking && ev.to === this.asking.sessionId && ev.body && typeof ev.body === 'object' && 'error' in ev.body) {
+      // Only the refusal that is this shortfall asks for coin: a shortfall caught and handled while the handler
+      // refused for another reason asks for nothing.
+      if (short && this.asking && ev.to === this.asking.sessionId && ev.body && typeof ev.body === 'object' && 'error' in ev.body
+        && (ev.body as { error?: unknown }).error === short.message) {
         ev.body = { ...ev.body, pay: short.owed, retry: { type: this.asking.type, message: this.asking.message } };
       }
       if (ev.to !== undefined) this.clients.find(c => c.sessionId === ev.to)?.send(ev.type, ev.body);

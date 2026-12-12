@@ -26,6 +26,8 @@ import { createAshfield, ASHFIELD_SPAWN, type FieldZone } from './world/ashfield
 import { FieldRoad, townArrival } from './travel/field-road.js';
 import { freePlotViews, samplePlots } from './world/plot-buildings.js';
 import { RecordPanel } from './ui/record-panel.js';
+import { payWithAsk } from './ui/pay-quietly.js';
+import { askToPay } from './ui/pay-ask.js';
 import { AllbornTrail } from './story/allborn-trail.js';
 import { AwakeningShrine } from './story/awakening-shrine.js';
 import { sampleMaps, TreasureMaps } from './story/treasure-maps.js';
@@ -328,11 +330,12 @@ async function main(): Promise<void> {
   // A guest walks the arrival on their own until the registrar signs them in and the page reloads online. ?offline keeps browser fights.
   const playingOnline = shouldPlayOnline(params);
   // A wallet player pays the town's charges (the coach, a meal) from the wallet when the world asks.
-  const payFromWallet = async (amount: number): Promise<void> => {
+  // Small sums go quietly; anything above PAY_QUIETLY is asked in the game first.
+  const payFromWallet = payWithAsk(async (amount: number): Promise<void> => {
     const session = await chainSession();
     if (!session) throw new Error('Your purse could not be reached. Try again.');
     await session.payTown(amount);
-  };
+  }, askToPay);
   if (playingOnline) { MissionApi.walletPayer = payFromWallet; RoomLink.payFromWallet = payFromWallet; useWalletPayer(payFromWallet); }
   const tier = Math.max(1, Math.min(7, Number(params.get('tier')) || 5));
   /** The element a Hush's shards carry; a Shaper's own element otherwise. */

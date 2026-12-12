@@ -67,6 +67,7 @@ export function migrateZama(db: DatabaseSync): void {
   for (const column of ['pay_to', 'pay_amount']) {
     if (!jobColumns.some((c) => c.name === column)) db.exec(`ALTER TABLE zama_jobs ADD COLUMN ${column} TEXT`);
   }
+  if (!jobColumns.some((c) => c.name === 'tries')) db.exec('ALTER TABLE zama_jobs ADD COLUMN tries INTEGER NOT NULL DEFAULT 0');
 }
 
 /** True when the account's coin lives on chain: the server ledger may no longer move it. */

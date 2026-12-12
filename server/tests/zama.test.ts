@@ -7,7 +7,7 @@ import { TREASURY_ACCOUNT_ID } from '@elements/shared';
 import { migrateDatabase, setDatabase } from '../src/db.js';
 import { getAccountBalance, recordTransaction } from '../src/economy/ledgerService.js';
 import { FeeCeilingError } from '../src/zama/chain.js';
-import { ChainQueue } from '../src/zama/queue.js';
+import { ChainQueue, PAYMENT_TRIES } from '../src/zama/queue.js';
 import { ChainAccountError } from '../src/zama/store.js';
 import { WalletBook } from '../src/zama/wallets.js';
 
@@ -171,4 +171,37 @@ test('a revert at estimation is checked once more a block later before the job f
   const always = new ChainQueue({ db, client: fakeChain().client, send: async () => { fails++; throw new Error('execution reverted'); }, log: () => {}, recheckMs: 1 });
   assert.equal((await always.enqueue({ accountId: 'alice', sender: relayer, kind: 'loot.open', call: { to: WALLET_A, data: '0x02' } })).status, 'failed');
   assert.equal(fails, 2);
+});
+
+test('a payment the ledger owes is tried again when sending fails or it reverts, and raised as an alert when it never goes', async () => {
+  const db = freshDb();
+  const prepare = async (_s: unknown, pay: { amount: bigint }) => ({ to: WALLET_A as `0x${string}`, data: `0x${pay.amount.toString(16).padStart(2, '0')}` as `0x${string}` });
+  let sends = 0;
+  let receipts = 0;
+  const queue = new ChainQueue({
+    db, retryMs: 1, recheckMs: 1, log: () => {}, preparePay: prepare,
+    client: { waitForTransactionReceipt: async () => ({ status: receipts++ === 0 ? 'reverted' : 'success' }) as any },
+    send: async () => { if (++sends <= 2) throw new Error('nonce too low'); return `0x${sends.toString(16).padStart(64, '0')}`; },
+  });
+  const job = await queue.enqueue({ accountId: 'alice', sender: relayer, kind: 'town_payout', pay: { to: WALLET_B, amount: 40n } });
+  assert.equal(job.status, 'sent', 'two failed sends, then sent');
+  await until(() => queue.view(job.id)?.status === 'done');
+  assert.equal(sends, 4, 'the reverted one was sent again');
+
+  const lines: string[] = [];
+  const never = new ChainQueue({
+    db, retryMs: 1, recheckMs: 1, log: (l) => lines.push(l), preparePay: prepare,
+    client: { waitForTransactionReceipt: async () => ({ status: 'success' }) as any },
+    send: async () => { throw new Error('insufficient funds for gas'); },
+  });
+  const lost = await never.enqueue({ accountId: 'bob', sender: relayer, kind: 'town_payout', pay: { to: WALLET_B, amount: 7n } });
+  assert.equal(lost.status, 'failed');
+  assert.equal((db.prepare('SELECT tries FROM zama_jobs WHERE id = ?').get(lost.id) as { tries: number }).tries, PAYMENT_TRIES - 1);
+  assert.match(lines.join('\n'), /ALERT: town_payout .* owed 7 .* for bob and failed after 6 tries/);
+
+  // A player's own signed call is not retried: one failure is final.
+  let calls = 0;
+  const once = new ChainQueue({ db, retryMs: 1, recheckMs: 1, log: () => {}, client: { waitForTransactionReceipt: async () => ({ status: 'success' }) as any }, send: async () => { calls++; throw new Error('bad signature'); } });
+  assert.equal((await once.enqueue({ accountId: 'alice', sender: relayer, kind: 'loot.open', call: { to: WALLET_A, data: '0x02' } })).status, 'failed');
+  assert.equal(calls, 1);
 });
