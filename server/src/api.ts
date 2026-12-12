@@ -490,7 +490,8 @@ export function setupApi(app: Application): void {
       const bounty = pardonBounty({ bountyId, payerId: accountId });
       res.json({ success: true, bounty });
     } catch (err: unknown) {
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Bounty pardon failed' });
+      // A wallet player short of what they've paid in is told how much to pay from the wallet, then asks again.
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Bounty pardon failed', ...(err instanceof ChainShort ? { pay: err.owed } : {}) });
     }
   });
 

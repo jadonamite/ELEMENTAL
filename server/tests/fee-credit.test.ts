@@ -253,3 +253,14 @@ test('a wallet player buys a shop from the wallet, and its upkeep comes from wha
     assert.equal(getMerchant('sindr_supplies', db)!.balance, till - SHOPS_CONFIG.upkeepPerDay);
   } finally { useChainPayout(null); }
 });
+
+test('a wallet player pays off their own bounty from the wallet', async () => {
+  const { createBounty, pardonBounty } = await import('../src/economy/crimeService.js');
+  const db = fresh();
+  onChain('w', db);
+  const bounty = createBounty({ targetAccountId: 'w', rewardChroma: 20, reason: 'test', issuerId: TREASURY_ACCOUNT_ID }, db);
+  assert.throws(() => pardonBounty({ bountyId: bounty.id, payerId: 'w' }, db), (e: unknown) => e instanceof FeeShort && e.owed === 20);
+  addFeeCredit('w', H(94), 20, db);
+  assert.equal(pardonBounty({ bountyId: bounty.id, payerId: 'w' }, db).status, 'pardoned');
+  assert.equal(feeCredit('w', db), 0);
+});
