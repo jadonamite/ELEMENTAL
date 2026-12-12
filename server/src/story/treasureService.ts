@@ -35,8 +35,14 @@ const track = <T>(p: Promise<T>): Promise<T> => {
   return p;
 };
 
-/** From here on, caches for players with a wallet are buried and dug on Maps.sol. */
-export function useMapChain(c: MapChain | null): void { chain = c; }
+/**
+ * From here on, caches for players with a wallet are buried and dug on Maps.sol. A burial cut off by a
+ * restart goes back to the ledger, whose spot was kept until the contract had sealed its own.
+ */
+export function useMapChain(c: MapChain | null, db?: DatabaseSync): void {
+  chain = c;
+  if (c) (db ?? getDatabase()).prepare('UPDATE caches SET chain = ? WHERE chain = ?').run(LEDGER, BURYING);
+}
 
 /** Waits for every burial still going out to the chain (tests and shutdown). */
 export async function mapChainSettled(): Promise<void> {
@@ -49,13 +55,14 @@ export async function mapChainSettled(): Promise<void> {
  */
 function sealOnChain(cacheId: number, mapId: number, holder: string, square: DigSquare, fallback: { x: number; z: number }, db: DatabaseSync): void {
   const c = chain!;
-  db.prepare('UPDATE caches SET spot_x = -1, spot_z = -1, chain = ? WHERE id = ?').run(BURYING, cacheId);
+  // The ledger's spot is kept (and never shown) until the contract has sealed its own; then it goes.
+  db.prepare('UPDATE caches SET spot_x = ?, spot_z = ?, chain = ? WHERE id = ?').run(fallback.x, fallback.z, BURYING, cacheId);
   void track((async () => {
     await c.bury(cacheId, square);
     await c.drawMap(mapId, cacheId, holder);
-    db.prepare('UPDATE caches SET chain = ? WHERE id = ? AND chain = ?').run(SEALED, cacheId, BURYING);
+    db.prepare('UPDATE caches SET spot_x = -1, spot_z = -1, chain = ? WHERE id = ? AND chain = ?').run(SEALED, cacheId, BURYING);
   })().catch(() => {
-    db.prepare('UPDATE caches SET spot_x = ?, spot_z = ?, chain = ? WHERE id = ? AND chain = ?').run(fallback.x, fallback.z, LEDGER, cacheId, BURYING);
+    db.prepare('UPDATE caches SET chain = ? WHERE id = ? AND chain = ?').run(LEDGER, cacheId, BURYING);
   }));
 }
 

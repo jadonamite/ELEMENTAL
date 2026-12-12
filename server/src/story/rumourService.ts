@@ -38,6 +38,11 @@ const track = (key: string, work: () => Promise<void>): void => {
   const p = work().catch((e) => { console.log(`[rumours] ${key}: ${e instanceof Error ? e.message : e}`); }).finally(() => inFlight.delete(key));
   inFlight.set(key, p);
 };
+/** A rumour on chain that would not open long after its time: taken down, freeing its place on the board. */
+export const WITHDRAWN = 2;
+/** How long past its latest time the director keeps trying to open a rumour on chain. */
+export const CHAIN_OPEN_GRACE_MS = 2 * 60 * 60 * 1000;
+
 /** The seal a board shows for a rumour Rumours.sol holds: where to check it. */
 export const CHAIN_SEAL = 'Sealed under the board\'s wax';
 
@@ -117,7 +122,13 @@ export function tickRumours(now: number = Date.now(), db: DatabaseSync = getData
     const opener = chain;
     for (const r of db.prepare('SELECT * FROM rumours WHERE opened_at IS NULL AND chain = 1 AND opens_by <= ?').all(now) as unknown as RumourRow[]) {
       track(`open:${r.id}`, async () => {
-        const o = await opener.openRumour(r.id);
+        const o = await opener.openRumour(r.id).catch((e: unknown) => {
+          // Sealing may never have reached the chain (a restart mid-seal): past the grace it comes down.
+          if (now > r.opens_by + CHAIN_OPEN_GRACE_MS) {
+            db.prepare('UPDATE rumours SET chain = ?, opened_at = ?, applied_at = ? WHERE id = ? AND opened_at IS NULL').run(WITHDRAWN, now, now, r.id);
+          }
+          throw e;
+        });
         if (!rumourKind(o.kind) || !rumourTarget(o.target)) throw new Error(`rumour ${r.id} opened outside the table`);
         db.prepare('UPDATE rumours SET kind = ?, target = ?, at = ?, opened_at = ? WHERE id = ? AND opened_at IS NULL').run(o.kind, o.target, o.at, Math.max(now, Date.now()), r.id);
         const opened = db.prepare('SELECT * FROM rumours WHERE id = ?').get(r.id) as unknown as RumourRow;
@@ -148,7 +159,7 @@ export function boardRumours(accountId: string | null, now: number = Date.now(),
     const d = decode(r);
     return { id: r.id, seal: r.seal, sealedAt: r.sealed_at, price: RUMOURS.price, read: read.has(r.id) ? { words: rumourWords(d.kind, d.nation), at: r.at, when: rumourWhen(r.at, now) } : null };
   });
-  const opened = (db.prepare('SELECT * FROM rumours WHERE opened_at IS NOT NULL ORDER BY id DESC LIMIT ?').all(RUMOURS.boardOpened) as unknown as RumourRow[]).map((r): OpenedView => {
+  const opened = (db.prepare(`SELECT * FROM rumours WHERE opened_at IS NOT NULL AND chain != ${WITHDRAWN} ORDER BY id DESC LIMIT ?`).all(RUMOURS.boardOpened) as unknown as RumourRow[]).map((r): OpenedView => {
     const d = decode(r);
     return { id: r.id, seal: r.seal, sealedAt: r.sealed_at, words: rumourWords(d.kind, d.nation), at: r.at, when: rumourWhen(r.at, now), holding: rumourHolds(r.at, now), proof: { kind: r.kind, target: r.target, at: r.at, salt: r.salt }, ...(r.chain ? { onChain: true } : {}) };
   });

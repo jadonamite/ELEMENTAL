@@ -145,3 +145,22 @@ test('a cache dug up on chain is listed among the digger\'s chests, under the ch
   assert.equal(chestOfPile('cache:4'), cacheChestIdOf(4));
   db.close();
 });
+
+test('a burial cut off by a restart goes back to the ledger, with the spot it kept', async () => {
+  const db = new DatabaseSync(':memory:');
+  migrateDatabase(db);
+  setDatabase(db);
+  let release!: () => void;
+  useMapChain({ canHold: () => true, bury: () => new Promise<void>((r) => { release = r; }), drawMap: async () => {}, dig: async () => ({ found: false, claimed: false }) });
+  try {
+    const out = buryCache({ source: 'chest', holder: 'walleted', now: T0 }, db, fixed(4))!;
+    assert.equal(mapsOf('walleted', db)[0]!.spot, null, 'hidden while it is being sealed');
+    // The server restarts: the new process takes up the chain again.
+    useMapChain({ canHold: () => true, bury: async () => {}, drawMap: async () => {}, dig: async () => ({ found: false, claimed: false }) }, db);
+    assert.deepEqual(mapsOf('walleted', db)[0]!.spot, { x: 4, z: 4 });
+    const at = { x: out.square.cornerX + 4.5, z: out.square.cornerZ + 4.5 };
+    assert.equal(dig('walleted', at, T0 + 1, db).found, true);
+    release();
+    await mapChainSettled();
+  } finally { useMapChain(null); db.close(); }
+});

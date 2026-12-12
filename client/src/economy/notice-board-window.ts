@@ -220,7 +220,7 @@ export class NoticeBoardWindow {
         <span class="notice-board-reason">${escape(r.words)}</span>
         ${r.onChain
           ? `<span class="notice-board-proof" title="Sealed and opened with a proof">Sealed under wax ${escape(sealedOn(r.sealedAt ?? 0))}, opened with its proof</span>`
-          : `<span class="notice-board-proof" title="sha256 of id:kind:target:time:salt">Sealed ${escape(r.seal.slice(0, 12))}, opened with salt ${escape(r.proof.salt.slice(0, 12))}</span>`}
+          : `<span class="notice-board-proof" title="sha256 of id:kind:target:time:salt">Sealed ${r.sealedAt ? `${escape(sealedOn(r.sealedAt))} as ` : ''}${escape(r.seal.slice(0, 12))}, opened with salt ${escape(r.proof.salt.slice(0, 12))}</span>`}
       </li>`).join('');
     const map = board.pinnedMaps > 0
       ? `<p class="notice-board-marked">A treasure map is pinned here.${guest ? ' Sign in to take it.' : ''}</p>

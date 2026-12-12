@@ -115,3 +115,28 @@ test('when the chain will not seal, the director rolls the rumour itself so the 
     db.close();
   }
 });
+
+test('a rumour on chain that never opens comes down after a grace, freeing its place on the board', async () => {
+  const { CHAIN_OPEN_GRACE_MS } = await import('../src/story/rumourService.js');
+  const db = new DatabaseSync(':memory:');
+  migrateDatabase(db);
+  setDatabase(db);
+  useRumourChain({ seal: async () => {}, openRumour: async () => { throw new Error('NoRumour'); } });
+  try {
+    const t0 = 100_000_000;
+    tickRumours(t0, db);
+    await rumourChainSettled();
+    const due = rumourOpensBy(t0);
+    tickRumours(due + 1, db);
+    await rumourChainSettled();
+    assert.equal(boardRumours(null, due + 2, db).sealed.length >= 1, true, 'within the grace it waits');
+    const before = boardRumours(null, due + 2, db).sealed.map((r) => r.id);
+    assert.ok(before.includes(1));
+    await rumourChainSettled();
+    tickRumours(due + CHAIN_OPEN_GRACE_MS + 1, db);
+    await rumourChainSettled();
+    const board = boardRumours(null, due + CHAIN_OPEN_GRACE_MS + 2, db);
+    assert.ok(!board.sealed.some((r) => r.id === 1), 'taken down');
+    assert.ok(!board.opened.some((r) => r.id === 1), 'and never posted as if it had happened');
+  } finally { useRumourChain(null as any); db.close(); }
+});
