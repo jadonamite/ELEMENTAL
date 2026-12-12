@@ -1,7 +1,7 @@
 import { CHROMARA_CITY, CHROMARA_SPAWN, CITY_Y, HOLLOW, HOME_TOWNS, LAND_FIELDS, SINDR_SPAWN } from '@elements/shared';
 import { nationalRegion } from './coordinates.js';
 
-export type EnemyKind = 'hound' | 'brawler' | 'armed' | 'robber' | 'deserter' | 'bender' | 'boss' | 'rival';
+export type EnemyKind = 'hound' | 'brawler' | 'armed' | 'robber' | 'deserter' | 'bender' | 'boss' | 'rival' | 'serpent';
 
 export interface EnemySpawn {
   id: string;

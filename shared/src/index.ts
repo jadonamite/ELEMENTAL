@@ -35,4 +35,5 @@ export {
   type WalkScene,
 } from './world/atlas/ground.js';
 export { wildEncounters, wildEncounterSpawns, wildEncounterNotice, type WildEncounter } from './world/atlas/wild-encounters.js';
-export { CHROMARA_CITY, ZONE_ORIGINS, IGNIS_OFFSET, WORLD as WORLD_BOUNDS } from './world/atlas/world.js';
+export { CHROMARA_CITY, ZONE_ORIGINS, IGNIS_OFFSET, WORLD as WORLD_BOUNDS, worldLand } from './world/atlas/world.js';
+export { SERPENT_TUNING, serpentScale, serpentExposed, serpentSwims, type SerpentState } from './world/atlas/serpent.js';

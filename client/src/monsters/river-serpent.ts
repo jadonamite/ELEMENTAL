@@ -12,6 +12,7 @@ import {
   Vector3,
 } from 'three';
 import type { HoundDamageResult, HoundQuarry } from './hound.js';
+import { SERPENT_TUNING, serpentScale, type SerpentState } from '../../../shared/src/world/atlas/serpent.js';
 
 /**
  * The river serpent of AQUES (docs/LORE.md: "river serpents near AQUES"): unnamed power in the shape of the delta's
@@ -21,38 +22,15 @@ import type { HoundDamageResult, HoundQuarry } from './hound.js';
  * Under the water it takes little harm. TERRA's stone hurts it most, AQUES's own element barely at all.
  */
 
-export type SerpentState = 'lurk' | 'rise' | 'strike' | 'lash-windup' | 'lash' | 'recover' | 'sink' | 'death';
+export { SERPENT_TUNING, type SerpentState };
 
 /** Answers whether (x, z) is water deep enough to swim in. */
 export type SwimTest = (x: number, z: number) => boolean;
 
-export const SERPENT_TUNING = {
-  maxHealth: 380,
-  /** How far from its lair it ever swims. */
-  range: 26,
-  /** It rears when its head is this near the quarry. */
-  riseReach: 7.5,
-  /** It lashes instead when the quarry is this near. */
-  lashReach: 3.6,
-  strikeReach: 6.2,
-  strikeDamage: 32,
-  lashDamage: 22,
-  swimSpeed: 3.2,
-  riseSeconds: 1.0,
-  strikeSeconds: 0.38,
-  lashWindupSeconds: 0.8,
-  lashSeconds: 0.5,
-  recoverSeconds: 2.6,
-  sinkSeconds: 0.6,
-} as const;
-
 /** What a blow does to a serpent: element, where it lands, and whether its head is up and its gills open. */
 export function serpentDamage(base: number, opts: { element?: string | undefined; state: SerpentState; nearGills: boolean }): HoundDamageResult {
-  const element = opts.element === 'TERRA' ? 1.4 : opts.element === 'AQUES' ? 0.3 : opts.element === 'IGNIS' ? 0.7 : 1;
-  const weak = opts.state === 'recover' && opts.nearGills;
-  const exposed = opts.state === 'recover' || opts.state === 'rise' || opts.state === 'strike' || opts.state === 'lash-windup' || opts.state === 'lash';
-  const scale = weak ? 2.5 : exposed ? 0.7 : 0.3;
-  return { damage: Math.max(0, Math.round(base * element * scale)), isWeakSpot: weak, stagger: false, staggerDuration: 0 };
+  const { scale, weak } = serpentScale(opts);
+  return { damage: Math.max(0, Math.round(base * scale)), isWeakSpot: weak, stagger: false, staggerDuration: 0 };
 }
 
 const SEGMENTS = 18;
@@ -265,6 +243,34 @@ export class RiverSerpent {
     }
     this.pose(dt);
   }
+
+  /**
+   * Drawn as the game server plays it: its head on the water at (x, z), turned to `facing`, in the server's state.
+   * The body follows the path the head swims, as when the browser plays it alone. `toward` is the one it strikes at,
+   * when the browser knows (its own walker); otherwise the strike is thrown its full reach ahead.
+   */
+  follow(dt: number, x: number, z: number, facing: number, state: SerpentState, health: number, toward: Vector3 | null): void {
+    if (this.disposed) return;
+    this.timer += dt; this.clock += dt; this.flash = Math.max(0, this.flash - dt);
+    if (state !== this.state) {
+      if (state === 'strike') {
+        const front = this.trail[0]!;
+        const near = toward ? Math.hypot(toward.x - front.x, toward.z - front.z) : Infinity;
+        const reach = Math.min(SERPENT_TUNING.strikeReach, near + 0.6);
+        this.strikeFrom.copy(this.headGroup.position);
+        this.strikeTo.set(front.x + Math.sin(facing) * reach, (toward && near < 9 ? toward.y : this.waterY) + 0.9, front.z + Math.cos(facing) * reach);
+      }
+      this.enter(state);
+    }
+    this.health = health;
+    this.facing = facing;
+    const front = this.trail[0]!;
+    if (Math.hypot(x - front.x, z - front.z) > 0.05) this.advance(x, z);
+    this.pose(dt);
+  }
+
+  /** A blow the server judged landed: its frills flash. */
+  flashHit(): void { this.flash = 0.12; }
 
   /** Moves the head on and drags the body along the path it swam. */
   private advance(x: number, z: number): void {

@@ -3,6 +3,7 @@ import {
   type DayNightConfig,
   type RoadEncounter,
   RoadEncounterDecider,
+  serpentSwims,
   groundHeight,
   nightnessAt,
   regionFor,
@@ -15,6 +16,7 @@ import {
 import { balance } from './balance.js';
 import { nationalRegion, networkPosition } from './coordinates.js';
 import { ServerEnemy } from './enemies.js';
+import { ServerSerpent } from './serpent.js';
 import type { ZoneWorld } from './world.js';
 
 /**
@@ -100,8 +102,15 @@ export class ServerRoadEncounters {
         this.lastAt = { x: player.x, z: player.z };
 
         for (const spawn of candidate.spawns) {
-          // IGNIS's roads have no serpents; a river serpent is drawn and fought by the client alone.
-          if (spawn.kind === 'serpent') continue;
+          // A river serpent rises at its lair in the open world's waters; IGNIS's own roads have none.
+          if (spawn.kind === 'serpent') {
+            if (!this.wilds) continue;
+            const serpent = new ServerSerpent({ id: spawn.id, x: spawn.x, z: spawn.z }, spawn.y, serpentSwims, rng);
+            serpent.target = player.id;
+            world.enemies.set(serpent.id, serpent);
+            this.activeEnemies.add(serpent.id);
+            continue;
+          }
           const local = region ? networkPosition(world.zone, spawn) : spawn;
           const enemy = new ServerEnemy({
             id: spawn.id,

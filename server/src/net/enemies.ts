@@ -1,4 +1,4 @@
-import { BOSS_RADIUS, bossMaxHealth, SURGE_MONSTER, surgingElement } from '@elements/shared';
+import { BOSS_RADIUS, bossMaxHealth, SERPENT_TUNING, SURGE_MONSTER, surgingElement } from '@elements/shared';
 import { balance } from './balance.js';
 import { PoseHistory } from './history.js';
 import type { EnemyKind, EnemySpawn } from './zones.js';
@@ -12,6 +12,8 @@ export interface Quarry {
   x: number;
   z: number;
   alive: boolean;
+  /** Height of their feet, where the room knows it (a river serpent reaches only those near its water). */
+  y?: number;
 }
 
 /** An enemy's blow that reached a player this tick. */
@@ -96,6 +98,12 @@ export const KINDS: Record<EnemyKind, KindTuning> = {
   },
   // The rival guild's fighters: they fight the boss, never the players.
   rival: { ...villainKind('bender'), notice: 0, respawn: 12 },
+  // A river serpent in the open world's waters: it plays its own phases (see serpent.ts); these are its body and bar.
+  serpent: {
+    maxHealth: SERPENT_TUNING.maxHealth, radius: SERPENT_TUNING.radius, element: 'AQUES', notice: SERPENT_TUNING.range, walk: SERPENT_TUNING.swimSpeed,
+    run: SERPENT_TUNING.swimSpeed, reach: SERPENT_TUNING.strikeReach, damage: SERPENT_TUNING.strikeDamage, strikeTime: SERPENT_TUNING.strikeSeconds,
+    strikeAt: 0.45, cooldown: SERPENT_TUNING.recoverSeconds, stagger: 0, respawn: Infinity, attacks: ['strike'],
+  },
 };
 
 /** While the world boss sleeps, monsters of the element it will wake in hit harder. Tests keep this still. */

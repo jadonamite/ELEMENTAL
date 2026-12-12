@@ -8,6 +8,7 @@ import {
   type Killer,
   type LootPile,
   TREASURY_ACCOUNT_ID,
+  worldLand,
 } from '@elements/shared';
 import { armour } from './balance.js';
 import { getDatabase, getRising } from '../db.js';
@@ -84,16 +85,32 @@ export function isOutsider(accountId: string, merchantNation: string, db: Databa
   return rising.element.toUpperCase() !== merchantNation.toUpperCase();
 }
 
+/** Beasts drop as monsters do and carry nothing of anyone's: hounds, and the river serpents of the open world. */
+const isBeast = (kind: string): boolean => kind === 'hound' || kind === 'serpent';
+
+/**
+ * Whose shards a kill drops: a serpent's are AQUES's; in the open world, the nation whose land it fell on (the
+ * capital's wards and the wild isles count as IGNIS's, as the arena does); otherwise the room's own nation.
+ */
+function killNation(kill: KillReport): string {
+  if (kill.kind === 'serpent') return 'AQUES';
+  if (kill.zone === 'wilds') {
+    const land = worldLand(kill.x, kill.z).nation;
+    return land === 'AQUES' || land === 'TERRA' || land === 'AURA' ? land : 'IGNIS';
+  }
+  return ZONE_NATION[kill.zone] ?? 'IGNIS';
+}
+
 /** The drop for a kill the room judged. Guests' kills drop nothing. */
 export function dropForKill(kill: KillReport, rng: () => number = Math.random, db: DatabaseSync = getDatabase()): LootPile | null {
   if (isGuest(kill.killerAccountId)) return null;
-  const nation = ZONE_NATION[kill.zone] ?? 'IGNIS';
+  const nation = killNation(kill);
   const position = persistentPosition(kill.zone, { x: kill.x, y: 0, z: kill.z });
   // A player on chain wins a sealed chest the contract rolls, from the same odds.
   const chest = chestsFor(kill.killerAccountId, db)
-    ? lootTableKey(kill.kind === 'hound' ? 'monster' : 'villain', LOOT_KIND[kill.kind] ?? kill.kind, nation)
+    ? lootTableKey(isBeast(kill.kind) ? 'monster' : 'villain', LOOT_KIND[kill.kind] ?? kill.kind, nation)
     : undefined;
-  if (kill.kind === 'hound') {
+  if (isBeast(kill.kind)) {
     return createLootPileFromFight(
       { x: position.x, z: position.z, zone: kill.zone, source: 'monster', nation, zoneKind: 'nation', winnerId: kill.killerAccountId, rng, chest },
       db,
@@ -132,7 +149,7 @@ export const killerFor = (zone: string, enemy: { id: string; kind: string } | un
 
 /** An outlaw the room saw killed gives up what he carried, where he fell, to whoever killed him. */
 export function releaseForKill(kill: KillReport, now = Date.now(), db: DatabaseSync = getDatabase()): LootPile[] {
-  if (kill.kind === 'hound') return [];
+  if (isBeast(kill.kind)) return [];
   const position = persistentPosition(kill.zone, { x: kill.x, y: 0, z: kill.z });
   return releaseOutlawHold(outlawKey(kill.zone, kill.enemyId), position, kill.killerAccountId, now, db);
 }

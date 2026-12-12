@@ -504,7 +504,7 @@ export class ZoneWorld {
       const report = p.staminaReport(dt);
       if (report) events.push({ type: 'stamina', to: p.id, ...report });
     }
-    const quarry = [...this.players.values()].map(p => ({ id: p.id, x: p.x, z: p.z, alive: p.alive }));
+    const quarry = [...this.players.values()].map(p => ({ id: p.id, x: p.x, z: p.z, y: p.y, alive: p.alive }));
     for (const e of this.enemies.values()) {
       const wasAlive = e.alive;
       for (const s of e.step(dt, now, e.storyOwner ? quarry.filter(q => this.players.get(q.id)?.accountId === e.storyOwner && (e.storyY === null || Math.abs(this.players.get(q.id)!.y - e.storyY) <= 3)) : quarry)) {

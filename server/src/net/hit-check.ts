@@ -1,7 +1,8 @@
-import { isBendMove, MOVE_IDS, type ActionState, type Element, type MoveId, type Weapon } from '@elements/shared';
+import { isBendMove, MOVE_IDS, serpentScale, type ActionState, type Element, type MoveId, type Weapon } from '@elements/shared';
 import { balance, rules } from './balance.js';
 import type { ServerEnemy } from './enemies.js';
 import type { PoseHistory } from './history.js';
+import { ServerSerpent } from './serpent.js';
 
 /** How far back a hit may be judged, seconds. Matches the client's MAX_REWIND plus one snapshot of slack. */
 export const REWIND_LIMIT = 0.35 + 0.1;
@@ -63,6 +64,15 @@ export function houndScale(enemy: ServerEnemy, ax: number, az: number, element: 
     else if (element === 'AQUES') scale *= t.waterVulnerability;
   }
   return scale;
+}
+
+/**
+ * Extra scale a river serpent takes: little under the water, more with its head up, most at its open gills while it
+ * lies stunned (the blow must come at its head, from in front of it). Bending counts its element; a blade, none.
+ */
+export function serpentHitScale(enemy: ServerSerpent, ax: number, az: number, element: Element, move: string): number {
+  const facingYou = Math.abs(wrap(Math.atan2(ax - enemy.x, az - enemy.z) - enemy.facing)) <= Math.PI / 3;
+  return serpentScale({ element: isBendMove(move) ? element : undefined, state: enemy.phase, nearGills: facingYou }).scale;
 }
 
 /**
@@ -130,6 +140,7 @@ export function judgeHit(attacker: Attacker, enemy: ServerEnemy | undefined, cla
 
   let damage = result.damage;
   if (enemy.kind === 'hound') damage *= houndScale(enemy, me.x, me.z, attacker.element, move);
+  if (enemy instanceof ServerSerpent) damage *= serpentHitScale(enemy, me.x, me.z, attacker.element, move);
   damage = Math.min(enemy.hp, Math.max(1, Math.round(damage)));
   if (seen) seen.struck.add(enemy.id);
   else {

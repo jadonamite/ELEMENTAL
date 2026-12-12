@@ -12,6 +12,7 @@ import type { EnemyTemplate } from '../enemy.js';
 import type { HeroInstance } from '../hero.js';
 import type { HoundTemplate } from '../monsters/hound.js';
 import { NetEnemy, RemotePlayer, type PuppetTemplate } from './puppets.js';
+import { NetSerpent } from './serpent-puppet.js';
 import { NetBoss, NetRival } from './boss-puppet.js';
 import { RoomLink } from './wire.js';
 import { adjacentNetworkRegions, finitePoint, networkRegion } from './regions.js';
@@ -557,6 +558,8 @@ export class OnlineSession {
           const boss = new NetBoss(v, this.game.scene, this.hudRoot);
           boss.onLand = (move) => this.onBossLand?.(move, boss);
           e = boss;
+        } else if (v.kind === 'serpent') {
+          e = new NetSerpent(v, this.game.scene, this.hudRoot, () => this.game.controller.position);
         } else {
           // The rival guild are benders: they wear the bender's body, with their names over them.
           const template = v.kind === 'hound' ? this.houndTemplate
