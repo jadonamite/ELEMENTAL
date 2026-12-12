@@ -185,6 +185,7 @@ test('a guild founds, gathers, pools a purse, holds a plot, and passes it on whe
   assert.equal(getAccountBalance('m1', db), coin + purse);
   assert.equal(getPlot('ignis_05', db)!.owner, 'm1');
   assert.equal(getPlot('ignis_05', db)!.guild, null);
+  assert.deepEqual(plotsOf('m1', db).map((x) => x.id).sort(), ['ignis_05', 'ignis_06'], 'both plots show as theirs');
   assert.equal(getGuild(g.id, db), null);
   assert.match(markOf('f'), /^[0-9A-F]{4}$/);
 });
@@ -294,6 +295,45 @@ test('Ashfield: a stall sells to a visitor standing on the plot, and its keeper 
   assert.equal(ofType(sold, 'land_reply')[0]!.ok, true);
   assert.equal(sold.filter((x) => x.type === 'land_sale' && x.to === 'E').length, 1);
   assert.equal(getItemCount('buyer', 'potion', db), 1);
+});
+
+test("a stall lot goes home to whoever put it out, and only they or the plot's keeper can take it down", () => {
+  const db = freshDb();
+  fund(db, 'f', 5000);
+  fund(db, 'a', 100, { potion: 4 });
+  fund(db, 'b', 100);
+  const g = foundGuild({ accountId: 'f', name: 'Lanterns' }, db);
+  joinGuild({ accountId: 'a', guildId: g.id }, db);
+  joinGuild({ accountId: 'b', guildId: g.id }, db);
+  depositToGuild({ accountId: 'f', amount: 3000 }, db);
+  buyPlot({ accountId: 'f', nation: 'IGNIS', plotId: 'ignis_07', forGuild: true }, db);
+  buildStructure({ accountId: 'f', plotId: 'ignis_07', kind: 'stall', i: 0, j: 0, turned: false }, db);
+  const lot = listAtStall({ accountId: 'a', plotId: 'ignis_07', item: 'potion', quantity: 3, price: 10 }, db);
+  assert.throws(() => unlist({ accountId: 'b', plotId: 'ignis_07', listingId: lot.id }, db), /not yours/);
+  dismissMember({ founder: 'f', member: 'a' }, db);
+  unlist({ accountId: 'f', plotId: 'ignis_07', listingId: lot.id }, db);
+  assert.equal(getItemCount('a', 'potion', db), 4, "the keeper's clearing sends the lot home to its lister");
+  assert.equal(getItemCount('f', 'potion', db), 0);
+});
+
+test("Ashfield: the starting purse can't be handed to another player through a stall, a dojo or a guild", () => {
+  const { db, land, join } = field();
+  fund(db, 'ember', 5000, { potion: 2 });
+  createOrGetAccount('fresh', db);
+  recordTransaction({ from: TREASURY_ACCOUNT_ID, to: 'fresh', amount: 1000, reason: 'player_starting_grant', timestamp: 0 }, db);
+  const e = join('E', 'ember');
+  land.buy('E', { plot: 'ignis_03' });
+  land.deposit('E', { plot: 'ignis_03', amount: 500 });
+  const site = plotSite('ignis_03')!;
+  e.x = site.x; e.z = site.z;
+  land.build('E', { plot: 'ignis_03', kind: 'stall', i: 0, j: 0 });
+  const listing = ofType(land.list('E', { plot: 'ignis_03', item: 'potion', quantity: 1, price: 900 }), 'land_reply')[0]!.listing as string;
+  const f = join('F', 'fresh');
+  f.x = site.x + 3; f.z = site.z;
+  assert.match(String(ofType(land.shop('F', { plot: 'ignis_03', listing, quantity: 1 }), 'land_reply')[0]!.error), /starting purse/);
+  assert.match(String(ofType(land.deposit('F', { plot: 'ignis_03', amount: 100 }), 'land_reply')[0]!.error), /starting purse|not yours/);
+  assert.equal(getAccountBalance('fresh', db), 1000);
+  assert.equal(getItemCount('fresh', 'potion', db), 0);
 });
 
 test('Guilds through the room: found, invite one standing near, accept, and the founder hears', () => {

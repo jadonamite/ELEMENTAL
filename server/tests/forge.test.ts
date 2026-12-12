@@ -243,6 +243,24 @@ test('Anvil: a Shaper asks a Hush at the forge to mend, the Hush takes it up and
   assert.ok(getAccountBalance('hush', db) > 0);
 });
 
+test('Anvil: a mend costs no more than the owner was shown, and a guest Hush takes no mending work', () => {
+  const { db, forge, join } = anvil();
+  fund(db, 'hush', 0);
+  fund(db, 'shaper', 100);
+  const piece = craft(db, 'hush', 'gear_forge_apron');
+  give(db, piece.item);
+  wearPiece(piece.piece.id, 20, db);
+  join('H', 'hush', 'Hush');
+  join('S', 'shaper', 'Shaper');
+  join('G', 'guest:y', 'Hush');
+  assert.match(String(ofType(forge.repair('S', { item: piece.item, mender: 'hush', hush: 'G' }), 'forge_reply')[0]!.error), /not at the forge/);
+  forge.repair('S', { item: piece.item, mender: 'hush', hush: 'H' });
+  wearPiece(piece.piece.id, 30, db);
+  const coin = getAccountBalance('shaper', db);
+  assert.match(String(ofType(forge.mend('H', { from: 'S' }), 'forge_reply')[0]!.error), /ask again/);
+  assert.equal(getAccountBalance('shaper', db), coin, 'nothing was taken for the dearer mend');
+});
+
 test('Anvil: blows wear forged gear, landed hits wear the relic, and the relic’s might reaches the fight', () => {
   const { db, world, forge, join } = anvil();
   const coat = craft(db, 'hush', 'gear_forge_apron');

@@ -9,7 +9,7 @@ import {
   piecesOf, relicMight, repairPiece, wearPiece, wornLook,
 } from '../economy/index.js';
 import { townPosition } from '../story/missionEncounter.js';
-import { isGuest } from './money.js';
+import { isGuest, tradeableChroma } from './money.js';
 import type { EconEvent } from './zone-economy.js';
 import type { ServerPlayer, ZoneWorld } from './world.js';
 
@@ -17,7 +17,7 @@ import type { ServerPlayer, ZoneWorld } from './world.js';
 interface Bench { recipe: string; trial: boolean; ref: string; beats: number[]; startedAt: number; strikes: number[] }
 
 /** A Hush asked to mend another player's piece, waiting for the Hush's word. */
-interface MendAsk { from: string; item: string; at: number }
+interface MendAsk { from: string; item: string; at: number; fee: number }
 
 /** A mend request lapses after this long. */
 const ASK_MS = 60_000;
@@ -207,14 +207,15 @@ export class ZoneForge {
     if (isGuest(p.accountId)) return fail('Sign in to work the forge');
     if (!this.placeOf(p)) return fail('Stand at the forge');
     const item = itemArg(m.item);
-    if (!ownedPiece(p.accountId, item, this.db)) return fail('You do not carry that piece');
+    const piece = ownedPiece(p.accountId, item, this.db);
+    if (!piece) return fail('You do not carry that piece');
     const mender = m.mender === 'self' || m.mender === 'hush' ? m.mender : 'smithy';
     if (mender === 'hush') {
       const hushId = typeof m.hush === 'string' ? m.hush : '';
       const hush = this.world.players.get(hushId);
-      if (!hush || hushId === id || hush.role !== 'Hush' || !this.placeOf(hush)) return fail('That Hush is not at the forge');
+      if (!hush || hushId === id || hush.role !== 'Hush' || !this.placeOf(hush) || isGuest(hush.accountId)) return fail('That Hush is not at the forge');
       const list = (this.asks.get(hushId) ?? []).filter((a) => a.from !== id && this.clock() - a.at <= ASK_MS);
-      const ask = { from: id, item, at: this.clock() };
+      const ask = { from: id, item, at: this.clock(), fee: repairCost(piece, 'hush') };
       list.push(ask);
       this.asks.set(hushId, list);
       return [this.reply(id, true, { action: 'repair', asked: hushId }), { to: hushId, type: 'forge_ask', body: this.askView(ask) ?? {} }];
@@ -241,6 +242,11 @@ export class ZoneForge {
     const owner = this.world.players.get(from);
     if (!owner) return fail('They have gone');
     if (!this.placeOf(hush) || !this.placeOf(owner)) return fail('You must both stand at the forge');
+    if (isGuest(hush.accountId)) return fail('Sign in to take mending work');
+    // The owner agreed to the fee they were shown; a piece that wore further since needs asking again.
+    const piece = ownedPiece(owner.accountId, ask.item, this.db);
+    if (piece && repairCost(piece, 'hush') > ask.fee) return fail('The piece has worn since they asked; they must ask again');
+    if (ask.fee > tradeableChroma(owner.accountId, this.clock(), this.db)) return fail('Their starting purse can only be spent at the smithy for now');
     try {
       const done = repairPiece({ ownerId: owner.accountId, itemId: ask.item, mender: 'hush', hushId: hush.accountId, role: owner.role, now: this.clock() }, this.db);
       return [

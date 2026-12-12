@@ -127,7 +127,8 @@ export class ZoneRoom extends Room {
     const zone = typeof options?.zone === 'string' ? options.zone : 'arena';
     this.world = new ZoneWorld(zone);
     this.economy = new ZoneEconomy(this.world);
-    this.forge = new ZoneForge(this.world, (id) => this.economy.purse(id), undefined, () => performance.now());
+    // The forge writes books and ledger rows, so it keeps the wall clock.
+    this.forge = new ZoneForge(this.world, (id) => this.economy.purse(id));
     this.land = new ZoneLand(this.world, (id) => this.economy.purse(id));
     this.forge.extraPlace = (p) => this.land?.forgeFor(p) ?? null;
     if (zone === BOSS_ZONE) {

@@ -565,6 +565,9 @@ export function migrateDatabase(database: DatabaseSync): void {
   migrateMissions(database);
   migrateMissionEncounters(database);
   migrateZama(database);
+  // A stall lot remembers who put it out, so it goes home to them and not to whoever clears the stall.
+  const listingColumns = database.prepare('PRAGMA table_info(plot_listings)').all() as Array<{ name: string }>;
+  if (!listingColumns.some((c) => c.name === 'lister')) database.exec('ALTER TABLE plot_listings ADD COLUMN lister TEXT');
 
   const ledgerCount = database
     .prepare('SELECT count(*) as count FROM ledger_entries')

@@ -60,7 +60,7 @@ export function plotsIn(field: LandField, db: DatabaseSync = getDatabase()): Plo
 export function plotsOf(accountId: string, db: DatabaseSync = getDatabase()): Plot[] {
   const guild = guildIdOf(accountId, db);
   const rows = [
-    db.prepare('SELECT * FROM plots WHERE owner = ? AND guild IS NULL').get(accountId),
+    ...db.prepare('SELECT * FROM plots WHERE owner = ? AND guild IS NULL ORDER BY bought_at').all(accountId),
     guild ? db.prepare('SELECT * FROM plots WHERE guild = ?').get(guild) : undefined,
   ].filter(Boolean) as unknown as PlotRow[];
   return rows.map((r) => toPlot(r, db));
@@ -264,15 +264,16 @@ export function trainAtDojo(
 /** Items on a stall are held by the lot itself on the item ledger, as a loot pile holds its contents. */
 export const lotAccount = (listingId: string): string => `lot_${listingId}`;
 
-interface ListingRow { id: string; plot_id: string; structure_id: string; item_id: string; quantity: number; price: number }
-const toListing = (r: ListingRow): Listing & { structure: string } => ({ id: r.id, plot: r.plot_id, structure: r.structure_id, item: r.item_id, quantity: r.quantity, price: r.price });
+interface ListingRow { id: string; plot_id: string; structure_id: string; item_id: string; quantity: number; price: number; lister: string | null }
+const toListing = (r: ListingRow): Listing & { structure: string; lister: string | null } => ({ id: r.id, plot: r.plot_id, structure: r.structure_id, item: r.item_id, quantity: r.quantity, price: r.price, lister: r.lister });
 
-export function listingsOf(plotId: string, db: DatabaseSync = getDatabase()): Array<Listing & { structure: string }> {
+export function listingsOf(plotId: string, db: DatabaseSync = getDatabase()): Array<Listing & { structure: string; lister: string | null }> {
   return (db.prepare('SELECT * FROM plot_listings WHERE plot_id = ? ORDER BY created_at').all(plotId) as unknown as ListingRow[]).map(toListing);
 }
 
-function returnListing(l: Listing, to: string, now: number, db: DatabaseSync): void {
-  addItems({ accountId: to, from: lotAccount(l.id), stacks: [{ itemId: l.item, quantity: l.quantity }], reason: 'stall_stock', refId: l.id, now }, db);
+/** A lot goes home to whoever put it out; lots from before that was written down go to `fallback`. */
+function returnListing(l: Listing & { lister?: string | null }, fallback: string, now: number, db: DatabaseSync): void {
+  addItems({ accountId: l.lister ?? fallback, from: lotAccount(l.id), stacks: [{ itemId: l.item, quantity: l.quantity }], reason: 'stall_stock', refId: l.id, now }, db);
   db.prepare('DELETE FROM plot_listings WHERE id = ?').run(l.id);
 }
 
@@ -297,8 +298,8 @@ export function listAtStall(
   const id = randomUUID().replace(/-/g, '').slice(0, 12);
   withSavepoint(db, () => {
     removeItems({ accountId: params.accountId, to: lotAccount(id), stacks: [{ itemId: params.item, quantity }], reason: 'stall_stock', refId: id, now }, db);
-    db.prepare('INSERT INTO plot_listings (id, plot_id, structure_id, item_id, quantity, price, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(id, plot.id, stall.id, params.item, quantity, price, now);
+    db.prepare('INSERT INTO plot_listings (id, plot_id, structure_id, item_id, quantity, price, created_at, lister) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, plot.id, stall.id, params.item, quantity, price, now, params.accountId);
   });
   return { id, plot: plot.id, item: params.item, quantity, price };
 }
@@ -306,9 +307,12 @@ export function listAtStall(
 /** Takes a lot back off the stall into the satchel. */
 export function unlist(params: { accountId: string; plotId: string; listingId: string; now?: number }, db: DatabaseSync = getDatabase()): void {
   const plot = getPlot(params.plotId, db);
-  if (!plot || !works(plot, params.accountId, db)) throw new Error('That stall is not yours');
+  if (!plot) throw new Error('That stall is not yours');
   const l = listingsOf(plot.id, db).find((x) => x.id === params.listingId);
   if (!l) throw new Error('That lot is gone');
+  // The one who put a lot out takes it back; whoever runs the plot can clear it, and it still goes home to them.
+  const mine = l.lister === params.accountId && works(plot, params.accountId, db);
+  if (!mine && !manages(plot, params.accountId, db) && !(!l.lister && works(plot, params.accountId, db))) throw new Error('That lot is not yours');
   withSavepoint(db, () => returnListing(l, params.accountId, params.now ?? Date.now(), db));
 }
 

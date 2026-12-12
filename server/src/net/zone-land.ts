@@ -9,7 +9,7 @@ import {
   getGuild, getPlot, guildOf, joinGuild, leaveGuild, listAtStall, listingsOf, manages, markOf, plotPurse, plotsIn, plotsOf, priceFor,
   repairStructure, setDojoFee, trainAtDojo, unlist, withdrawFromGuild, withdrawFromPlot, works, type Plot,
 } from '../economy/index.js';
-import { isGuest } from './money.js';
+import { isGuest, tradeableChroma } from './money.js';
 import type { EconEvent } from './zone-economy.js';
 import type { ServerPlayer, ZoneWorld } from './world.js';
 
@@ -160,6 +160,19 @@ export class ZoneLand {
     }
   }
 
+  /** Coin that reaches another player's purse can't come out of the starting purse in its first hour. */
+  private mayHandOver(p: ServerPlayer, amount: number): void {
+    if (amount > 0 && amount > tradeableChroma(p.accountId, this.clock(), this.db)) {
+      throw new Error('Your starting purse can only be spent at the town\'s own merchants for now');
+    }
+  }
+
+  /** A purse only this player draws from: their own plot outside any guild. */
+  private ownPurse(p: ServerPlayer, plotId: string): boolean {
+    const plot = getPlot(plotId, this.db);
+    return !!plot && plot.owner === p.accountId && !plot.guild;
+  }
+
   private mustStandOn(p: ServerPlayer, plotId: string, what: string): void {
     if (this.standingOn(p) !== plotId) throw new Error(`Stand on the plot to ${what}`);
   }
@@ -175,7 +188,10 @@ export class ZoneLand {
 
   deposit(id: string, raw: unknown): EconEvent[] {
     const m = asRecord(raw);
-    return this.act(id, 'deposit', (p) => ({ purse: depositToPlot({ accountId: p.accountId, plotId: text(m.plot), amount: num(m.amount), now: this.clock() }, this.db) }), false);
+    return this.act(id, 'deposit', (p) => {
+      if (!this.ownPurse(p, text(m.plot))) this.mayHandOver(p, Math.floor(num(m.amount)));
+      return { purse: depositToPlot({ accountId: p.accountId, plotId: text(m.plot), amount: num(m.amount), now: this.clock() }, this.db) };
+    }, false);
   }
 
   withdraw(id: string, raw: unknown): EconEvent[] {
@@ -232,6 +248,8 @@ export class ZoneLand {
       const plot = text(m.plot);
       this.mustStandOn(p, plot, 'train at its dojo');
       if (p.inFight) throw new Error('Finish your fight first');
+      const held = getPlot(plot, this.db);
+      if (held && !works(held, p.accountId, this.db)) this.mayHandOver(p, held.dojoFee);
       return trainAtDojo({ accountId: p.accountId, role: p.role, plotId: plot, now: this.clock() }, this.db);
     });
   }
@@ -260,6 +278,8 @@ export class ZoneLand {
     const plotId = text(m.plot);
     const out: EconEvent[] = this.act(id, 'shop', (p) => {
       this.mustStandOn(p, plotId, 'buy from its stall');
+      const lot = listingsOf(plotId, this.db).find((l) => l.id === text(m.listing));
+      if (lot && !this.ownPurse(p, plotId)) this.mayHandOver(p, lot.price * Math.floor(num(m.quantity)));
       return buyFromStall({ accountId: p.accountId, plotId, listingId: text(m.listing), quantity: num(m.quantity), now: this.clock() }, this.db);
     }, true, true);
     // The stall's keepers see the sale come in.
@@ -349,7 +369,7 @@ export class ZoneLand {
 
   give(id: string, raw: unknown): EconEvent[] {
     const m = asRecord(raw);
-    return this.guildAct(id, 'deposit', (p) => { depositToGuild({ accountId: p.accountId, amount: num(m.amount), now: this.clock() }, this.db); });
+    return this.guildAct(id, 'deposit', (p) => { this.mayHandOver(p, Math.floor(num(m.amount))); depositToGuild({ accountId: p.accountId, amount: num(m.amount), now: this.clock() }, this.db); });
   }
 
   draw(id: string, raw: unknown): EconEvent[] {
