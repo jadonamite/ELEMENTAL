@@ -139,3 +139,14 @@ test('a map is handed to the player beside the hero; a map under wax goes throug
   assert.match(notices.at(-1), /beside you hands you a map: Ashen Rise\. Press M/);
   t.dispose();
 });
+
+test('a map warns when its ink is fading, in its last three days', async () => {
+  fakePage();
+  const { fadeWords } = await import('../src/story/treasure-maps.ts');
+  const day = 24 * 60 * 60 * 1000;
+  assert.equal(fadeWords(undefined, 0), null);
+  assert.equal(fadeWords(10 * day, 0), null);
+  assert.match(fadeWords(2.5 * day, 0), /within 3 days/);
+  assert.match(fadeWords(0.5 * day, 0), /today/);
+  assert.match(fadeWords(0, 1), /all but gone/);
+});

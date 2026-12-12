@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { TREASURE } from '@elements/shared';
 import { createOrGetAccount, migrateDatabase, setDatabase } from '../src/db.js';
-import { buryCache, confirmHandedMap, handMap, mapChainSettled, mapsOf, useMapChain, type MapChain } from '../src/story/treasureService.js';
+import { buryCache, confirmHandedMap, fadeCaches, FADED, handMap, mapChainSettled, mapsOf, useMapChain, type MapChain } from '../src/story/treasureService.js';
 import { ZoneWorld, type Identity } from '../src/net/world.js';
 import { ZoneEconomy, type EconEvent } from '../src/net/zone-economy.js';
 
@@ -106,4 +106,20 @@ test('a ledger map handed to a player with a wallet is sealed for them', async (
     assert.deepEqual(log, [`bury ${out.cacheId}`, `draw ${out.mapId} ${out.cacheId} taker`]);
     assert.equal(mapsOf('taker', db)[0]!.onChain, true);
   } finally { useMapChain(null); db.close(); }
+});
+
+test('a board map nobody takes in a day comes down, and a cache nobody digs in two weeks washes out', () => {
+  const db = fresh();
+  const pinned = buryCache({ source: 'board', now: T0 }, db, fixed(0))!;
+  const held = buryCache({ source: 'chest', holder: 'keeper', now: T0 }, db, fixed(1))!;
+  assert.equal(mapsOf('keeper', db)[0]!.fadesAt, T0 + TREASURE.heldForMs);
+  assert.equal(fadeCaches(T0 + TREASURE.pinnedForMs - 1, db), 0);
+  assert.equal(fadeCaches(T0 + TREASURE.pinnedForMs, db), 1, 'only the pinned one');
+  const row = (id: number) => db.prepare('SELECT claimed_by FROM caches WHERE id = ?').get(id) as { claimed_by: string | null };
+  assert.equal(row(pinned.cacheId).claimed_by, FADED);
+  assert.equal(row(held.cacheId).claimed_by, null);
+  assert.equal(mapsOf('keeper', db).length, 1);
+  assert.equal(fadeCaches(T0 + TREASURE.heldForMs, db), 1);
+  assert.equal(mapsOf('keeper', db).length, 0, 'the washed-out map leaves the satchel');
+  db.close();
 });

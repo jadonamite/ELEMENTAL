@@ -11,7 +11,7 @@ import {
 } from '@elements/shared';
 import { getDatabase } from '../db.js';
 import { getAccountBalance, recordTransaction } from '../economy/ledgerService.js';
-import { buryCache } from './treasureService.js';
+import { buryCache, fadeCaches } from './treasureService.js';
 import { requireCoin } from '../economy/feeCredit.js';
 
 interface RumourRow {
@@ -117,6 +117,7 @@ function apply(r: RumourRow, now: number, db: DatabaseSync): void {
  * apply them. Safe to call as often as one likes.
  */
 export function tickRumours(now: number = Date.now(), db: DatabaseSync = getDatabase(), roll: Roll = secureRoll): void {
+  fadeCaches(now, db);
   if (sealedCount(db) < RUMOURS.keepSealed && now - lastSealed(db) >= RUMOURS.everyMs) sealRumour(now, db, roll);
   for (const r of db.prepare('SELECT * FROM rumours WHERE opened_at IS NULL AND chain = 0 AND at <= ?').all(now) as unknown as RumourRow[]) {
     db.prepare('UPDATE rumours SET opened_at = ? WHERE id = ?').run(now, r.id);

@@ -103,6 +103,22 @@ export function buryCache(
   return { cacheId, mapId, square };
 }
 
+/** Who a cache that washed out is marked as claimed by: no account, so nobody can dig it or be paid for it. */
+export const FADED = 'faded:';
+
+/**
+ * Takes down board maps nobody took in a day and washes out caches nobody dug in two weeks, so idle maps
+ * don't hold the world's share of caches (TREASURE.openCaches) for ever. A cache still being sealed on
+ * chain waits for its burial to finish.
+ */
+export function fadeCaches(now: number = Date.now(), db: DatabaseSync = getDatabase()): number {
+  const pinned = db.prepare(`UPDATE caches SET claimed_by = ?, claimed_at = ? WHERE claimed_by IS NULL AND chain != ? AND buried_at <= ?
+    AND id IN (SELECT cache_id FROM treasure_maps WHERE holder IS NULL)`).run(FADED, now, BURYING, now - TREASURE.pinnedForMs);
+  const held = db.prepare('UPDATE caches SET claimed_by = ?, claimed_at = ? WHERE claimed_by IS NULL AND chain != ? AND buried_at <= ?')
+    .run(FADED, now, BURYING, now - TREASURE.heldForMs);
+  return Number(pinned.changes) + Number(held.changes);
+}
+
 /** When this player may next buy a surveyor's map, or 0 if they may now. */
 export function nextMapSale(accountId: string, now: number, db: DatabaseSync = getDatabase()): number {
   const last = db.prepare("SELECT MAX(drawn_at) AS at FROM treasure_maps WHERE holder = ? AND source = 'keeper'").get(accountId) as { at: number | null };
@@ -141,12 +157,14 @@ export function mapFromChest(accountId: string, now: number, db: DatabaseSync = 
 export interface MapView {
   id: number; cacheId: number; square: string; name: string; near: string; cornerX: number; cornerZ: number; size: number;
   spot: { x: number; z: number } | null; onChain: boolean; pending: boolean; drawnAt: number;
+  /** When the mark washes out if nobody has dug the cache up. */
+  fadesAt: number;
 }
 
 /** The unfound maps a player carries, with the spot each marks: the map is the right to read it. */
 export function mapsOf(accountId: string, db: DatabaseSync = getDatabase()): MapView[] {
-  const rows = db.prepare(`SELECT m.id, m.cache_id, m.drawn_at, c.square, c.spot_x, c.spot_z, c.chain FROM treasure_maps m JOIN caches c ON c.id = m.cache_id
-    WHERE m.holder = ? AND c.claimed_by IS NULL ORDER BY m.id`).all(accountId) as { id: number; cache_id: number; drawn_at: number; square: string; spot_x: number; spot_z: number; chain: number }[];
+  const rows = db.prepare(`SELECT m.id, m.cache_id, m.drawn_at, c.square, c.spot_x, c.spot_z, c.chain, c.buried_at FROM treasure_maps m JOIN caches c ON c.id = m.cache_id
+    WHERE m.holder = ? AND c.claimed_by IS NULL ORDER BY m.id`).all(accountId) as { id: number; cache_id: number; drawn_at: number; square: string; spot_x: number; spot_z: number; chain: number; buried_at: number }[];
   return rows.flatMap((r) => {
     const s = digSquare(r.square);
     if (!s) return [];
@@ -154,6 +172,7 @@ export function mapsOf(accountId: string, db: DatabaseSync = getDatabase()): Map
     return [{
       id: r.id, cacheId: r.cache_id, square: s.id, name: s.name, near: s.near, cornerX: s.cornerX, cornerZ: s.cornerZ, size: s.size,
       spot: onChain ? null : { x: r.spot_x, z: r.spot_z }, onChain, pending: r.chain === BURYING, drawnAt: r.drawn_at,
+      fadesAt: r.buried_at + TREASURE.heldForMs,
     }];
   });
 }

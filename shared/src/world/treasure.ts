@@ -49,6 +49,10 @@ export const TREASURE = {
   mapPrice: 60,
   /** A player may buy one surveyor's map a day. */
   mapsSoldEveryMs: 24 * 60 * 60 * 1000,
+  /** A map pinned to the notice board that nobody takes in a day is taken down, and its cache with it. */
+  pinnedForMs: 24 * 60 * 60 * 1000,
+  /** A cache nobody digs up in two weeks is lost: its mark washes out of the map. Keeps the world's share free. */
+  heldForMs: 14 * 24 * 60 * 60 * 1000,
 } as const;
 
 export const digSquare = (id: string): DigSquare | undefined => DIG_SQUARES.find((s) => s.id === id);

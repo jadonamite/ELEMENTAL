@@ -12,6 +12,8 @@ export interface HeldMap {
   id: number; cacheId?: number; square: string; name: string; near: string;
   cornerX: number; cornerZ: number; size: number; spot: { x: number; z: number } | null; drawnAt: number;
   onChain?: boolean; pending?: boolean;
+  /** When the mark washes out if the cache is still in the ground. */
+  fadesAt?: number;
 }
 
 /** What the treasure maps need from the player's chain session, when the world is on chain. */
@@ -57,6 +59,18 @@ export function sketch(map: Pick<HeldMap, 'cornerX' | 'cornerZ' | 'size' | 'spot
     shade: h.map((v) => (hi - lo < 0.5 ? 0.5 : (v - lo) / (hi - lo))),
     mark: map.spot ? { i: Math.min(cells - 1, Math.floor(map.spot.x / step)), j: Math.min(cells - 1, Math.floor(map.spot.z / step)) } : null,
   };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Words for a map whose ink is running out (within three days), or null while it is fresh. */
+export function fadeWords(fadesAt: number | undefined, now: number): string | null {
+  if (fadesAt === undefined) return null;
+  const left = fadesAt - now;
+  if (left > 3 * DAY_MS) return null;
+  if (left <= 0) return 'The ink has all but gone.';
+  const days = Math.ceil(left / DAY_MS);
+  return days <= 1 ? 'The ink is fading: dig it up today.' : `The ink is fading: dig it up within ${days} days.`;
 }
 
 /** The settlement a square lies beside, for the words under the map. */
@@ -384,6 +398,13 @@ export class TreasureMaps {
       : m.pending ? 'The surveyor\'s ink is still drying on this map.'
       : 'The mark is under wax. It shows once the wax gives way.';
     cap.append(name, where, how);
+    const fading = fadeWords(m.fadesAt, Date.now());
+    if (fading) {
+      const fade = document.createElement('span');
+      fade.className = 'treasure-map-fading';
+      fade.textContent = fading;
+      cap.appendChild(fade);
+    }
     const beside = this.o.nearby?.();
     if (beside && this.room && !m.pending) {
       const give = document.createElement('button');
