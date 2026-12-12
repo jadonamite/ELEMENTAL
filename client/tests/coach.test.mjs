@@ -91,8 +91,11 @@ test('each home town keeps its arrival, master, stall keeper, arch and coach sto
     clear(stall.keeper.x, stall.keeper.z, 'the stall keeper');
     const stop = COACH_STOPS[town.zone];
     clear(stop.alight.x, stop.alight.z, 'the coach alight');
-    // The street from the arrival to the coach stays walkable.
-    for (let x = town.spawn.x; x <= stop.x; x += 1) if (Math.abs(x) > 2) clear(x, 0, 'the main street');
+    // The way from the arrival to the coach stays walkable, along the town's own route.
+    for (let i = 0; i < town.route.length - 1; i++) {
+      const a = town.route[i], b2 = town.route[i + 1], n = Math.ceil(Math.hypot(b2.x - a.x, b2.z - a.z));
+      for (let k = 0; k <= n; k++) clear(a.x + (b2.x - a.x) * k / n, a.z + (b2.z - a.z) * k / n, 'the way to the coach');
+    }
   }
 });
 

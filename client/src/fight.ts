@@ -13,8 +13,11 @@ import { afflictionFor, bendArc } from './element-moves.js';
 import type { WeaponSlotData } from './weapon.js';
 import { EmberHound, HoundPack, type HoundTemplate } from './monsters/hound.js';
 import { SlagBull } from './monsters/slag-bull.js';
+import { RiverSerpent, type SwimTest } from './monsters/river-serpent.js';
 
-type Monster = EmberHound | SlagBull;
+/** A lone beast with its own body and brain (not a pack hound). */
+type Beast = SlagBull | RiverSerpent;
+type Monster = EmberHound | Beast;
 function isMonster(target: Enemy | Monster): target is Monster { return !(target instanceof Enemy); }
 
 const rules = createCombatRules(balance.combat as unknown as CombatBalance);
@@ -137,7 +140,7 @@ export class Fight {
   private readonly houndSwings = new WeakMap<Monster, number>();
   private readonly houndBurns = new WeakMap<Monster, number>();
 
-  private readonly bulls: Array<{ bull: SlagBull; deadFor: number }> = [];
+  private readonly bulls: Array<{ bull: Beast; deadFor: number }> = [];
 
   get monsters(): Monster[] { return [...this.hounds, ...this.bulls.map(entry => entry.bull)]; }
 
@@ -146,6 +149,14 @@ export class Fight {
     this.scene.add(bull.model);
     this.bulls.push({ bull, deadFor: 0 });
     return bull;
+  }
+
+  /** A river serpent rising from deep water at `point`; it never leaves the water `swim` answers for. */
+  spawnRiverSerpent(point: { x: number; y: number; z: number }, waterY: number, swim: SwimTest): RiverSerpent {
+    const serpent = new RiverSerpent(point, waterY, swim);
+    this.scene.add(serpent.model);
+    this.bulls.push({ bull: serpent, deadFor: 0 });
+    return serpent;
   }
 
   get hounds(): EmberHound[] { return this.packs.flatMap(entry => entry.pack.hounds); }
@@ -179,7 +190,7 @@ export class Fight {
   }
 
   private targetBody(target: Enemy | Monster): { feet: Vector3; height: number; radius: number } {
-    if (target instanceof SlagBull) return { feet: target.position, height: target.height, radius: target.radius };
+    if (target instanceof SlagBull || target instanceof RiverSerpent) return { feet: target.position, height: target.height, radius: target.radius };
     return target instanceof EmberHound
       ? { feet: target.position, height: 1.05, radius: 0.6 }
       : target.body;
@@ -557,7 +568,7 @@ export class Fight {
         position: hero.position, alive: this.heroAlive,
         takeHit: (damage, source) => {
           if (this.space.clear(chest(source), chest(hero.position), 0.15)) {
-            this.strikeHero(source, damage, undefined, combat, hero, null, { kind: 'bull' });
+            this.strikeHero(source, damage, entry.bull instanceof RiverSerpent ? 'AQUES' : undefined, combat, hero, null, { kind: entry.bull instanceof RiverSerpent ? 'serpent' : 'bull' });
           }
         },
       });

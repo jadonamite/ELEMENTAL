@@ -565,7 +565,9 @@ async function main(): Promise<void> {
       else bending.spawnImpact(at, sword.armed);
       fightHud.showDamage(at, damage, weakSpot);
       if (killed) {
-        townEconomy?.enemyKilled('kind' in hound ? hound.kind : 'ember_hound', hound.position.clone(), 'IGNIS');
+        // A river serpent drops as any monster does, with its nation's shards.
+        const beast = 'kind' in hound ? hound.kind : 'ember_hound';
+        townEconomy?.enemyKilled(beast === 'river_serpent' ? 'monster' : beast, hound.position.clone(), beast === 'river_serpent' ? 'AQUES' : 'IGNIS');
         markKill(fight.allDead);
       }
     },
