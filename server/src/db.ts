@@ -403,6 +403,25 @@ export function migrateDatabase(database: DatabaseSync): void {
       updated_at INTEGER NOT NULL
     );
 
+    -- The world boss's one shared health bar, and how many times it has fallen this season.
+    CREATE TABLE IF NOT EXISTS world_boss (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      generation INTEGER NOT NULL,
+      hp INTEGER NOT NULL,
+      max_hp INTEGER NOT NULL,
+      fell_at INTEGER,
+      final_blow TEXT,
+      updated_at INTEGER NOT NULL
+    );
+
+    -- Damage each account has dealt the boss in its current return; paid out and kept when it falls.
+    CREATE TABLE IF NOT EXISTS world_boss_damage (
+      generation INTEGER NOT NULL,
+      account_id TEXT NOT NULL,
+      damage INTEGER NOT NULL,
+      PRIMARY KEY (generation, account_id)
+    );
+
     CREATE TABLE IF NOT EXISTS world_director_events (
       id TEXT PRIMARY KEY,
       nation TEXT NOT NULL,

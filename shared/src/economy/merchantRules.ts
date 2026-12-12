@@ -371,6 +371,9 @@ export interface QuoteEvaluationParams {
   nation?: string;
   ownerMultiplier?: number | undefined;
   firestormMultiplier?: number | undefined;
+  /** While the world boss sleeps, the element it will wake in: that element's shards cost more. */
+  surgeElement?: string | null | undefined;
+  surgeMultiplier?: number | undefined;
 }
 
 export function evaluateMerchantQuote(params: QuoteEvaluationParams): Quote {
@@ -509,6 +512,17 @@ export function evaluateMerchantQuote(params: QuoteEvaluationParams): Quote {
       rule: 'world_director_firestorm',
       effect: fireMult - 1,
       words: fireWords,
+    });
+  }
+
+  // Rule 6b: the world boss's coming element leaks into the world; its shards climb.
+  if (params.surgeElement && itemType.startsWith('shard') && typeof params.surgeMultiplier === 'number'
+    && getElementFromItemType(itemType, nation) === params.surgeElement) {
+    runningPrice = Math.round(runningPrice * params.surgeMultiplier);
+    steps.push({
+      rule: 'boss_surge',
+      effect: params.surgeMultiplier - 1,
+      words: 'Something stirs under the Hollow and the shards of its coming colour are scarce.',
     });
   }
 

@@ -18,6 +18,9 @@ import { closeZone, enterRoom, leaveRoom, openZone } from '../net/presence.js';
 import { OPEN_TIER, ServerPlayer, ZoneWorld, type Identity, type WorldEvent } from '../net/world.js';
 import { ZoneEconomy, type EconEvent } from '../net/zone-economy.js';
 import { ZoneForge } from '../net/zone-forge.js';
+import { ZoneBoss } from '../net/zone-boss.js';
+import { bossAwake, readBar, returnFromHollow, takeReturn } from '../net/boss-hub.js';
+import { BOSS_ZONE, HOLLOW, HOLLOW_GATE } from '@elements/shared';
 import { relicMight } from '../economy/forgeService.js';
 import { ServerGateWatch } from '../net/gate-watch.js';
 import { litShrinesOf, reachShrine, resumeOf, travelCheck } from '../net/shrines.js';
@@ -91,6 +94,8 @@ export class ZoneRoom extends Room {
   world!: ZoneWorld;
   economy!: ZoneEconomy;
   forge?: ZoneForge;
+  /** The Hollow only: the world boss, the rival guild and the phase's hazards in this copy of the arena. */
+  boss?: ZoneBoss;
   outlaws?: ServerRobberGang;
   deserters?: ServerDeserterBand;
   streetChallenges?: ServerStreetChallenges;
@@ -117,6 +122,11 @@ export class ZoneRoom extends Room {
     this.world = new ZoneWorld(zone);
     this.economy = new ZoneEconomy(this.world);
     this.forge = new ZoneForge(this.world, (id) => this.economy.purse(id), undefined, () => performance.now());
+    if (zone === BOSS_ZONE) {
+      // Each copy of the arena holds a group; a full copy sends the next fighter to a new one.
+      this.maxClients = HOLLOW.copySize;
+      this.boss = new ZoneBoss(this.world, (id) => this.economy.purse(id));
+    }
     if (zone === 'sindr' || zone === SPAWN_REGION) {
       this.outlaws = new ServerRobberGang();
       this.deserters = new ServerDeserterBand();
@@ -158,6 +168,12 @@ export class ZoneRoom extends Room {
       this.deliver(this.world.step(dt, this.now()));
       this.pay(this.economy.drain());
       this.pay(this.forge?.step() ?? []);
+      if (this.boss) {
+        const out = this.boss.step(dt, this.now());
+        this.deliver(out.world);
+        this.pay(out.econ);
+        for (const id of out.evict) this.toChromara(id);
+      }
       this.economy.missionEncounter.reap();
       if (this.outlaws) {
         const notices = this.outlaws.update(dt, this.now(), this.world, this.economy, this.clockMinute);
@@ -394,6 +410,16 @@ export class ZoneRoom extends Room {
 
     // The Lord's coach between Sindr's East Gate and Chromara's coach yard.
     this.onMessage('coach', (client: Client) => this.rideCoach(client));
+
+    // Chromara's road gate down to the Hollow while the boss is up, and the causeway back.
+    this.onMessage('hollow_enter', (client: Client) => this.toHollow(client));
+    this.onMessage('hollow_leave', (client: Client) => {
+      const p = this.world.players.get(client.sessionId);
+      if (!this.boss || !p) return;
+      if (Math.hypot(p.x - HOLLOW.exit.x, p.z - HOLLOW.exit.z) > HOLLOW.exit.reach + 1) { client.send('hollow_refused', { error: 'Walk back up the causeway to the road' }); return; }
+      this.toChromara(client.sessionId);
+    });
+    this.onMessage('boss_open', (client: Client) => this.pay(this.boss?.view(client.sessionId) ?? []));
   }
 
   override async onAuth(_client: Client, options: Record<string, unknown>, context: { token?: string }): Promise<Identity> {
@@ -404,7 +430,12 @@ export class ZoneRoom extends Room {
     if (!isGuest(who.accountId)) {
       const home = residenceOf(who.accountId)?.town;
       if (this.world.zone === 'chromara' && home !== 'chromara') throw new Error("Take the coach from Sindr's East Gate to reach Chromara");
+      if (this.world.zone === BOSS_ZONE && home !== 'chromara') throw new Error("The Hollow is reached from Chromara's road gate");
       if ((this.world.zone === 'sindr' || nationalRegion(this.world.zone)) && home === 'chromara') throw new Error('Resume in chromara');
+    }
+    if (this.world.zone === BOSS_ZONE) {
+      if (isGuest(who.accountId)) throw new Error('Sign in to fight in the Hollow');
+      if (!bossAwake(readBar())) throw new Error('The road gate is shut: nothing stirs in the Hollow now');
     }
     if (nationalRegion(this.world.zone)) {
       if (isGuest(who.accountId)) throw new Error('Sign in to enter the nation');
@@ -455,6 +486,14 @@ export class ZoneRoom extends Room {
         player.allowWarp(0);
         unsettle(who.accountId);
       }
+      // Back up the causeway from the Hollow: inside Chromara's road gate. Down it: at the causeway's foot.
+      const stand = (at: { x: number; z: number; facing: number }): void => {
+        player.x = at.x; player.z = at.z; player.facing = at.facing;
+        player.history.clear(); player.history.push(this.now(), player.x, player.z, player.facing);
+        player.allowWarp(0);
+      };
+      if (this.world.zone === 'chromara' && !isGuest(who.accountId) && takeReturn(who.accountId)) stand(HOLLOW_GATE.inside);
+      if (this.world.zone === BOSS_ZONE) stand(HOLLOW.entry);
       const gate = !isGuest(who.accountId) && !arriving ? missionGateCheckpoint(who.accountId) : null;
       if (gate && (region || this.world.zone === 'sindr')) {
         const checkpoint = roomPosition(this.world.zone, gate);
@@ -481,6 +520,7 @@ export class ZoneRoom extends Room {
       client.send('snap', this.world.snapshot(this.now()));
       this.pay(this.economy.join(client.sessionId));
     }
+    this.pay(this.boss?.view(client.sessionId) ?? []);
   }
 
   /**
@@ -531,6 +571,28 @@ export class ZoneRoom extends Room {
     client.send('coach_depart', { to: ride.to, zone, fare: ride.fare, stop: COACH_STOPS[ride.to].name });
   }
 
+  /** Down Chromara's road gate into the Hollow, while the boss is up. The browser then joins a copy of the arena. */
+  private toHollow(client: Client): void {
+    const p = this.world.players.get(client.sessionId);
+    if (!p || this.world.zone !== 'chromara') return;
+    const refuse = (error: string): void => { client.send('hollow_refused', { error }); };
+    if (isGuest(p.accountId)) return refuse('Sign in to fight in the Hollow');
+    if (!p.alive) return refuse('You cannot go down like this');
+    if (Math.hypot(p.x - HOLLOW_GATE.x, p.z - HOLLOW_GATE.z) > HOLLOW_GATE.reach + 1) return refuse('Stand at the road gate');
+    if (!bossAwake(readBar())) return refuse('The road gate is shut: nothing stirs in the Hollow now');
+    this.detach(client.sessionId);
+    client.send('hollow_depart', { zone: BOSS_ZONE });
+  }
+
+  /** Back up the causeway: the browser rejoins Chromara and stands inside its road gate. */
+  private toChromara(id: string): void {
+    const client = this.clients.find((c) => c.sessionId === id);
+    const p = this.world.players.get(id);
+    if (p && !isGuest(p.accountId)) returnFromHollow(p.accountId);
+    this.detach(id);
+    client?.send('hollow_depart', { zone: 'chromara' });
+  }
+
   override onLeave(client: Client): void {
     this.chainNews.get(client.sessionId)?.();
     this.chainNews.delete(client.sessionId);
@@ -571,6 +633,7 @@ export class ZoneRoom extends Room {
     this.sparringYard?.despawn(this.world);
     this.roadEncounters?.despawn(this.world);
     this.economy.dispose();
+    this.boss?.dispose();
     closeZone(this.world.zone);
   }
 
@@ -610,8 +673,12 @@ export class ZoneRoom extends Room {
     for (const ev of events) {
       // A fall the room saw drops what the player carries where the room has them, held for whoever caused it.
       if (ev.type === 'fell') {
-        this.pay(this.forge?.fell(ev.to) ?? []);
-        this.pay(this.economy.death(ev.to, ev.by));
+        // Knocked out in the Hollow: back at the causeway after a short wait, having lost nothing.
+        if (this.boss) this.boss.fell(ev.to);
+        else {
+          this.pay(this.forge?.fell(ev.to) ?? []);
+          this.pay(this.economy.death(ev.to, ev.by));
+        }
       }
       if (ev.type === 'kit_wear') {
         this.pay(this.forge?.wear(ev.to, ev.part) ?? []);

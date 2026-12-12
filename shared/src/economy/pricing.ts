@@ -35,6 +35,8 @@ export interface QuoteParams {
   now?: number;
   nation?: string;
   firestormMultiplier?: number | undefined;
+  surgeElement?: string | null | undefined;
+  surgeMultiplier?: number | undefined;
 }
 
 export function calculateQuote(params: QuoteParams): Quote {

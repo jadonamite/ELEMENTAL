@@ -1,7 +1,7 @@
-import { CHROMARA_SPAWN, SINDR_SPAWN } from '@elements/shared';
+import { CHROMARA_SPAWN, HOLLOW, SINDR_SPAWN } from '@elements/shared';
 import { nationalRegion } from './coordinates.js';
 
-export type EnemyKind = 'hound' | 'brawler' | 'armed' | 'robber' | 'deserter' | 'bender';
+export type EnemyKind = 'hound' | 'brawler' | 'armed' | 'robber' | 'deserter' | 'bender' | 'boss' | 'rival';
 
 export interface EnemySpawn {
   id: string;
@@ -29,6 +29,11 @@ export const ZONES: Record<string, ZoneLayout> = {
   // The Lord's capital: the Sentries keep its peace, so nothing hunts in its streets.
   chromara: {
     respawn: { x: CHROMARA_SPAWN.x, z: CHROMARA_SPAWN.z },
+    enemies: [],
+  },
+  // The Hollow outside Chromara's south gate: the world boss and the rival guild are put in by the room (zone-boss.ts).
+  hollow: {
+    respawn: { x: HOLLOW.entry.x, z: HOLLOW.entry.z },
     enemies: [],
   },
   arena: {

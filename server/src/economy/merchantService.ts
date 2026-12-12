@@ -24,6 +24,10 @@ import { getNpcMemory } from './npcMemoryService.js';
 import { addItems, getLedgerItemBalance, recordItemMove, removeItems, withSavepoint } from './satchelService.js';
 import { reportMerchantTrade } from './agents/events/worldEvents.js';
 import { getActiveFirestorm } from './worldDirectorService.js';
+import { SURGE_SHARD_PRICE, surgingElement } from '@elements/shared';
+
+/** The boss's coming element, unless prices are pinned (tests set ELEMENTS_BOSS_SURGE=off to keep prices still). */
+export const bossSurge = (now: number): string | null => (process.env.ELEMENTS_BOSS_SURGE === 'off' ? null : surgingElement(now));
 
 interface RawMerchantRow {
   id: string;
@@ -319,6 +323,8 @@ export function quoteMerchantTrade(
     nation: merchant.nation,
     ownerMultiplier,
     firestormMultiplier,
+    surgeElement: bossSurge(now),
+    surgeMultiplier: SURGE_SHARD_PRICE,
   });
 
   if (!quote.canExecute) {

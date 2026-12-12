@@ -22,3 +22,4 @@ export * from './haggle.js';
 export * from './roads.js';
 export * from './gate.js';
 export * from './forge.js';
+export * from './world-boss.js';

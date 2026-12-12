@@ -1,3 +1,4 @@
+import { BOSS_RADIUS, bossMaxHealth, SURGE_MONSTER, surgingElement } from '@elements/shared';
 import { balance } from './balance.js';
 import { PoseHistory } from './history.js';
 import type { EnemyKind, EnemySpawn } from './zones.js';
@@ -88,7 +89,20 @@ export const KINDS: Record<EnemyKind, KindTuning> = {
   robber: villainKind('robber', 100),
   deserter: villainKind('deserter', deserterTuning?.deserterBands?.baseHealth ?? 140),
   bender: villainKind('bender'),
+  // The world boss: rooted at the Hollow's heart, huge, its health the world's one shared bar (see boss.ts).
+  boss: {
+    maxHealth: bossMaxHealth(0), radius: BOSS_RADIUS, element: 'IGNIS', notice: 60, walk: 0, run: 0, reach: 13, damage: 0,
+    strikeTime: 2, strikeAt: 0.75, cooldown: 2, stagger: 0, respawn: Infinity, attacks: ['slam', 'sweep'],
+  },
+  // The rival guild's fighters: they fight the boss, never the players.
+  rival: { ...villainKind('bender'), notice: 0, respawn: 12 },
 };
+
+/** While the world boss sleeps, monsters of the element it will wake in hit harder. Tests keep this still. */
+export function surge(element: string, now = Date.now()): number {
+  if (process.env.ELEMENTS_BOSS_SURGE === 'off') return 1;
+  return surgingElement(now) === element ? SURGE_MONSTER : 1;
+}
 
 /** How far an enemy follows a player from where it lives before it gives up. */
 const LEASH = 30;
@@ -116,14 +130,14 @@ export class ServerEnemy {
   storyOwner: string | null = null;
   storyY: number | null = null;
   readonly history = new PoseHistory(1);
-  private timer = 0;
-  private length = 0;
+  protected timer = 0;
+  protected length = 0;
   private cooldown = 0;
   private struck = false;
   /** Side the hound circles to while it stalks. */
   private readonly flank: number;
 
-  constructor(spawn: EnemySpawn, private readonly rand: () => number = Math.random) {
+  constructor(spawn: EnemySpawn, protected readonly rand: () => number = Math.random) {
     this.id = spawn.id;
     this.kind = spawn.kind;
     this.tune = KINDS[spawn.kind];
@@ -135,6 +149,9 @@ export class ServerEnemy {
   }
 
   get alive(): boolean { return this.state !== 'dead'; }
+
+  /** The top of its health bar. The world boss's is the shared bar's. */
+  get maxHp(): number { return this.tune.maxHealth; }
 
   /** Takes a hit the server already judged. Returns true when it kills. */
   wound(damage: number, from: string): boolean {
@@ -157,7 +174,7 @@ export class ServerEnemy {
     return false;
   }
 
-  private enter(state: EnemyState, length = 0): void {
+  protected enter(state: EnemyState, length = 0): void {
     this.state = state;
     this.timer = 0;
     this.length = length;
@@ -299,7 +316,7 @@ export class ServerEnemy {
           this.struck = true;
           const facingOk = Math.abs(wrap(Math.atan2(dx, dz) - this.facing)) < 1.2;
           if (quarry && dist <= tune.reach + 0.4 && facingOk) {
-            strikes.push({ enemy: this.id, target: quarry.id, damage: tune.damage, fromX: this.x, fromZ: this.z });
+            strikes.push({ enemy: this.id, target: quarry.id, damage: tune.damage * surge(tune.element), fromX: this.x, fromZ: this.z });
           }
         }
         if (this.timer >= this.length) {

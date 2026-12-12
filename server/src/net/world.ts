@@ -1,5 +1,6 @@
 import { townPosition } from '../story/missionEncounter.js';
 import { FIRST_SHRINE, wakeShrine, withinLocalBounds } from '@elements/shared';
+import { ServerBoss } from './boss.js';
 import type { ActionState, Element, Weapon } from '@elements/shared';
 import { armourOf, outfitOf, isForgedItem, GEAR_BLOWS, RELIC_HITS, standClear, Stamina, actStaminaCost, moveStaminaCost, MOVE_IDS, type MoveId, type StaminaTuning } from '@elements/shared';
 import { armour, balance, rules } from './balance.js';
@@ -146,6 +147,15 @@ export class ServerPlayer implements Attacker {
   }
 
   get alive(): boolean { return this.hp > 0; }
+
+  /** Harm from the ground itself (a burning floor, a stone rising under them): no guard or dodge turns it. */
+  scorch(damage: number): number {
+    if (!this.alive || damage <= 0) return 0;
+    const d = Math.min(this.hp, damage);
+    this.hp -= d;
+    if (this.hp === 0) this.downFor = balance.hero.respawnSeconds;
+    return d;
+  }
 
   /** The outfit this fighter draws in, from the armour worn. */
   get outfit(): string { return this.forgedLook ? this.forgedLook.outfit : outfitOf(armour, this.worn); }
@@ -343,6 +353,8 @@ export class ZoneWorld {
   readonly players = new Map<string, ServerPlayer>();
   readonly enemies = new Map<string, ServerEnemy>();
   readonly layout;
+  /** Set by the Hollow's room: counts a judged blow on the world boss and says what it dealt. */
+  onBossHit?: (p: ServerPlayer, boss: ServerBoss, damage: number, move: string) => { dealt: number; events: WorldEvent[] };
   /** Damage each player dealt to each enemy since it last stood up, for shared kills. */
   private readonly damageBy = new Map<string, Map<string, number>>();
 
@@ -383,6 +395,8 @@ export class ZoneWorld {
     const claim = parseHit(raw);
     if (!p || p.transferUntil > now || !claim) return [{ type: 'hit_result', to: id, e: '', sw: -1, ok: false, reason: 'invalid_input' }];
     const enemy = this.enemies.get(claim.e);
+    // The rival guild fights the boss, not the players; they cannot be struck.
+    if (enemy?.kind === 'rival') return [{ type: 'hit_result', to: id, e: claim.e, sw: claim.sw, ok: false, reason: 'not_hostile' }];
     if (enemy?.storyOwner && (enemy.storyOwner !== p.accountId || (enemy.storyY !== null && Math.abs(p.y - enemy.storyY) > 3))) {
       return [{ type: 'hit_result', to: id, e: claim.e, sw: claim.sw, ok: false, reason: 'story_reserved' }];
     }
@@ -397,6 +411,16 @@ export class ZoneWorld {
     p.action = verdict.action;
     // A held relic bites deeper: its share is added to every blow that lands.
     const damage = p.might > 0 ? verdict.damage * (1 + p.might) : verdict.damage;
+    // The world boss: the blow is counted on the world's one bar, not on this body.
+    if (enemy instanceof ServerBoss && this.onBossHit) {
+      const { dealt, events: more } = this.onBossHit(p, enemy, damage, claim.m);
+      const out: WorldEvent[] = [
+        { type: 'hit_result', to: id, e: enemy.id, sw: claim.sw, ok: true, damage: dealt },
+        { type: 'enemy_hit', e: enemy.id, d: dealt, hp: enemy.hp, by: id },
+      ];
+      if (p.relicLanded()) out.push({ type: 'kit_wear', to: id, part: 'relic' });
+      return [...out, ...more];
+    }
     const killed = enemy.wound(damage, id);
     const tally = this.damageBy.get(enemy.id) ?? new Map<string, number>();
     tally.set(p.accountId, (tally.get(p.accountId) ?? 0) + damage);
@@ -473,7 +497,7 @@ export class ZoneWorld {
       pl.id, r(pl.x), r(pl.y), r(pl.z), r(pl.vx), r(pl.vz), r(pl.facing), pl.clip, r(pl.rate), r(pl.sampledAt), Math.ceil(pl.hp), pl.maxHp, pl.outfit,
     ]);
     const e = [...this.enemies.values()].map(en => [
-      en.id, en.kind, r(en.x), r(en.z), r(en.vx), r(en.vz), r(en.facing), en.shownState, Math.ceil(en.hp), en.tune.maxHealth,
+      en.id, en.kind, r(en.x), r(en.z), r(en.vx), r(en.vz), r(en.facing), en.shownState, Math.ceil(en.hp), en.maxHp,
     ]);
     return { t: r(now * 10) / 10, p, e };
   }
