@@ -18,7 +18,9 @@ export const feeCredit = (accountId: string, db: DatabaseSync = getDatabase()): 
 export function addFeeCredit(accountId: string, hash: string, amount: number, db: DatabaseSync = getDatabase(), now = Date.now()): number {
   const seen = db.prepare('SELECT account_id FROM chain_fees WHERE hash = ?').get(hash.toLowerCase());
   if (seen) throw new Error('That payment was counted already');
-  db.prepare('INSERT INTO chain_fees (hash, account_id, amount, at) VALUES (?, ?, ?, ?)').run(hash.toLowerCase(), accountId, amount, now);
+  // Two confirmations of one payment can race past the check above: the key still counts it once.
+  const added = db.prepare('INSERT OR IGNORE INTO chain_fees (hash, account_id, amount, at) VALUES (?, ?, ?, ?)').run(hash.toLowerCase(), accountId, amount, now);
+  if (Number(added.changes) === 0) throw new Error('That payment was counted already');
   adjustChainCredit(accountId, amount, db, now);
   return feeCredit(accountId, db);
 }

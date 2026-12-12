@@ -10,6 +10,16 @@ const ERROR = 11;
 const ROOM_DATA = 13;
 const LEAVE_ROOM = 12;
 const packr = new Packr({ useRecords: false });
+
+/** The text of a room's error frame (after its code byte): a msgpack number, then a msgpack string. */
+export function errorText(body: Uint8Array): string {
+  try {
+    const parts = packr.unpackMultiple(body) as unknown[];
+    const text = parts.find((p) => typeof p === 'string');
+    if (typeof text === 'string') return text;
+  } catch { /* fall through */ }
+  return 'Join refused';
+}
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -133,7 +143,8 @@ export class RoomLink {
       this.outbox = [];
       this.emit('__joined', null);
     } else if (code === ERROR) {
-      this.emit('__error', { message: decoder.decode(bytes.subarray(3)) });
+      // The frame holds a numeric code then the message, both msgpack: read them as such, whatever their widths.
+      this.emit('__error', { message: errorText(bytes.subarray(1)) });
     } else if (code === ROOM_DATA) {
       let at = 1;
       const prefix = bytes[at++]!;
