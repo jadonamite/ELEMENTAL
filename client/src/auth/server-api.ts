@@ -230,14 +230,19 @@ export async function postRising(token?: string, guestTicket?: string | null): P
   return toDrawing(data.rising ?? data);
 }
 
+/** The towns a player can live in besides Sindr and the nation: the capital and the three home towns. */
+export type TravelTown = 'chromara' | 'varda' | 'halda' | 'naust';
+const TRAVEL_TOWNS: readonly string[] = ['chromara', 'varda', 'halda', 'naust'];
+
 /**
- * Where the Lord's coach last left this player: 'chromara' when they live in the capital now, otherwise null
- * (Sindr and the national world). Read before the world is built, so the page raises the right town.
+ * Where this player lives: 'chromara' when the coach left them in the capital, a home town's zone when they live
+ * there, otherwise null (Sindr and the national world). Read before the world is built, so the page raises the right
+ * town.
  */
-export async function fetchTravelWhere(token: string | null = getStoredAuthToken()): Promise<'chromara' | null> {
+export async function fetchTravelWhere(token: string | null = getStoredAuthToken()): Promise<TravelTown | null> {
   if (!hasGameServer() || !token) return null;
   const response = await fetch(`${getServerUrl()}/api/travel/where`, { headers: { Authorization: `Bearer ${token}` } });
   if (!response.ok) return null;
   const body = await response.json() as { zone?: string | null };
-  return body.zone === 'chromara' ? 'chromara' : null;
+  return body.zone && TRAVEL_TOWNS.includes(body.zone) ? body.zone as TravelTown : null;
 }

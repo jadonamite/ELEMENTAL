@@ -1,5 +1,5 @@
 import { MissionEncounter, townPosition } from '../story/missionEncounter.js';
-import { advanceMission, coachBoarding, edictRuling, roadBand, TREASURY_ACCOUNT_ID, type CoachTown, type RoadBand } from '@elements/shared';
+import { advanceMission, coachBoarding, coachRoutes, edictRuling, isHomeZone, roadBand, TREASURY_ACCOUNT_ID, type CoachTown, type RoadBand } from '@elements/shared';
 import { payFare } from '../economy/coachService.js';
 import { recordTransaction } from '../economy/ledgerService.js';
 import { hasActiveBounty } from '../economy/crimeService.js';
@@ -195,6 +195,7 @@ export class ZoneEconomy {
   /** The coach's town this zone holds: Chromara itself, or Sindr (the old room or the nation's region). */
   coachTown(): CoachTown | null {
     if (this.world.zone === 'chromara') return 'chromara';
+    if (isHomeZone(this.world.zone)) return this.world.zone;
     if (this.world.zone === 'sindr' || nationalRegion(this.world.zone)) return 'sindr';
     return null;
   }
@@ -204,34 +205,39 @@ export class ZoneEconomy {
    * Gate, so the watch judges the rider there first; then the fare goes to the treasury. `ride` is set when the
    * coach leaves with them: the room then sends them on.
    */
-  boardCoach(id: string): { events: EconEvent[]; ride?: { from: CoachTown; to: CoachTown; fare: number } } {
+  boardCoach(id: string, asked?: unknown): { events: EconEvent[]; ride?: { from: CoachTown; to: CoachTown; fare: number } } {
     const p = this.world.players.get(id);
     const town = this.coachTown();
+    const to = town && coachRoutes(town).includes(asked as CoachTown) ? asked as CoachTown : undefined;
     const refuse = (error: string): { events: EconEvent[] } => ({ events: [{ to: id, type: 'coach', body: { ok: false, error } }] });
     if (!p || !town) return refuse('There is no coach here');
+    if (asked !== undefined && !to) return refuse('No coach runs there from here');
     const at = town === 'sindr' ? toSindrLocal(this.world.zone, p) : p;
     const guest = isGuest(p.accountId);
+    const story = guest ? null : getMission(p.accountId, this.db);
     const check = coachBoarding(town, at.x, at.z, {
       alive: p.alive, inFight: p.inFight, guest,
       bounty: !guest && hasActiveBounty(p.accountId, this.db),
       coin: guest ? 0 : getAccountBalance(p.accountId, this.db),
-    });
+      newcomer: !story?.flags.mission_1_complete,
+    }, undefined, to);
     if (!check.ok) return refuse(check.error);
     // The coach carries registered travellers only; and while hunters watch the coach road for the invitation, it waits.
-    const story = guest ? null : getMission(p.accountId, this.db);
-    if (!story?.flags.mission_1_complete) return refuse('The coachman carries only travellers signed in at the gate');
-    if (story.flags.chromara_lead && !story.flags.hunters_survived) {
+    // A home town's post coach is the exception: it carries its newcomers to Sindr, to sign in at the gate.
+    const newcomerToSindr = isHomeZone(town) && check.to === 'sindr';
+    if (!newcomerToSindr && (!story || !story.flags.mission_1_complete)) return refuse('The coachman carries only travellers signed in at the gate');
+    if (town === 'sindr' && story && story.flags.chromara_lead && !story.flags.hunters_survived) {
       return refuse(this.missionEncounter.fighting(p.accountId) ? 'The coachman will not leave while the hunters are on the road' : 'Hunters are watching the coach road. Deal with them first.');
     }
     // Leaving Sindr the coach goes out by the East Gate, so the watch judges a rider still inside the walls.
     const events: EconEvent[] = town === 'sindr' && gateSide(at.x, at.z) === 'inside' ? this.passGate(id, 'east_gate') : [];
     try {
-      payFare(p.accountId, town, check.to, check.fare, this.db, this.clock());
+      if (!guest) payFare(p.accountId, town, check.to, check.fare, this.db, this.clock());
     } catch (err) {
       return { events: [...events, ...refuse(err instanceof Error ? err.message : 'The coachman turned you away').events] };
     }
     // Mission 2: the first ride to the capital with the invitation.
-    if (check.to === 'chromara' && story.flags.hunters_survived && !story.flags.reached_chromara) {
+    if (story && check.to === 'chromara' && story.flags.hunters_survived && !story.flags.reached_chromara) {
       saveMission(p.accountId, advanceMission(story, 'reach_chromara', false), this.db);
     }
     events.push({ to: id, type: 'coach', body: { ok: true, from: town, to: check.to, fare: check.fare, stop: check.stop.name } }, ...this.purse(id));

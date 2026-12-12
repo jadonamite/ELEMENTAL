@@ -1,4 +1,4 @@
-import { CHROMARA_SPAWN, HOLLOW, LAND_FIELDS, SINDR_SPAWN } from '@elements/shared';
+import { CHROMARA_SPAWN, HOLLOW, HOME_TOWNS, LAND_FIELDS, SINDR_SPAWN } from '@elements/shared';
 import { nationalRegion } from './coordinates.js';
 
 export type EnemyKind = 'hound' | 'brawler' | 'armed' | 'robber' | 'deserter' | 'bender' | 'boss' | 'rival';
@@ -41,6 +41,8 @@ export const ZONES: Record<string, ZoneLayout> = {
     respawn: { x: LAND_FIELDS.IGNIS!.entry.x, z: LAND_FIELDS.IGNIS!.entry.z },
     enemies: [],
   },
+  // The home towns of AQUES, TERRA and AURA: small walled towns under their own master, quiet in their streets.
+  ...Object.fromEntries(Object.values(HOME_TOWNS).map(t => [t.zone, { respawn: { x: t.spawn.x, z: t.spawn.z }, enemies: [] }])),
   arena: {
     respawn: { x: 0, z: 0 },
     enemies: [

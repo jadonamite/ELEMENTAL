@@ -116,6 +116,18 @@ export const CHROMARA_STREETS: readonly StreetArea[] = [
 export const CHROMARA_WALK: { seeds: readonly Vector3[]; bounds: WalkBounds } = {
   seeds: [new Vector3(-84, 0, 0), new Vector3(0, 0, 12)], bounds: { x0: -110, x1: 110, z0: -72, z1: 122 },
 };
+/**
+ * A home town's open ground (Varda, Halda and Naust share one plan): the main street from the arrival to the coach,
+ * the square, and the lane north to the counting house. Its walk map starts on the square and at the arrival.
+ */
+export const HOME_STREETS: readonly StreetArea[] = [
+  { x0: -50, x1: 52, z0: -4.5, z1: 4.5, y: 0 },
+  { x0: -12, x1: 12, z0: -12, z1: 12, y: 0 },
+  { x0: -15, x1: -9, z0: -15, z1: -5, y: 0 },
+];
+export const HOME_WALK: { seeds: readonly Vector3[]; bounds: WalkBounds } = {
+  seeds: [new Vector3(0, 0, 8), new Vector3(-46, 0, 0)], bounds: { x0: -66, x1: 66, z0: -44, z1: 44 },
+};
 const GRID = 2.5;
 /** Sindr's walk map starts on the market square and Cinder Row and spreads over the whole town. */
 export const SINDR_WALK: { seeds: readonly Vector3[]; bounds: WalkBounds; water: WaterQuery } = {

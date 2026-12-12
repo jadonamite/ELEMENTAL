@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
   advanceMission, freshMission, normalizeMission, ARRIVAL_GRANT, HOME_MEAL_PRICE, MEAL_ITEM,
-  CHROMARA_MISSION, IGNIS_MISSION, TREASURY_ACCOUNT_ID, type MissionEvent, type MissionState,
+  CHROMARA_MISSION, IGNIS_MISSION, isHomeZone, TREASURY_ACCOUNT_ID, type MissionEvent, type MissionState,
 } from '@elements/shared';
 import { getDatabase, getRising } from '../db.js';
 import { getAccountBalance, recordTransaction } from '../economy/ledgerService.js';
@@ -63,7 +63,9 @@ export function missionChoice(
     if (state.zone !== 'sindr') throw new Error('This mission is not available in Sindr');
     // Mission 2's last steps are taken in Chromara; everything else in Sindr. Reading the invitation works anywhere.
     const town = event === 'hear_edict' || event === 'register_arena' || event === 'read_arena_book' ? 'chromara' : 'sindr';
-    if ((context.zone !== town && event !== 'inspect_invitation') || ![context.x, context.y, context.z].every(Number.isFinite)) throw new Error('A town position is required');
+    // Training is done with the nation's master: in Sindr, or in a home town for a newcomer the Drawing sent there.
+    const trainedAtHome = event === 'training_complete' && isHomeZone(context.zone);
+    if ((context.zone !== town && event !== 'inspect_invitation' && !trainedAtHome) || ![context.x, context.y, context.z].every(Number.isFinite)) throw new Error('A town position is required');
     const place = event === 'training_complete' || event === 'inspect_invitation' ? null
       : event === 'hear_edict' ? CHROMARA_MISSION.sentry
       : event === 'register_arena' || event === 'read_arena_book' ? CHROMARA_MISSION.desk

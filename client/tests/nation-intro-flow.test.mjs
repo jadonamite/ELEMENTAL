@@ -348,7 +348,7 @@ test('NationIntroFlow: modular across AURA and HUSH role', async (t) => {
 
     intro['dispatchFirstMission']();
     assert.equal(intro.step, 'active_mission');
-    assert.equal(mockWaypointMarker.activeLead.id, 'first_mission_aura_arch');
+    assert.equal(mockWaypointMarker.activeLead.id, 'first_mission_aura_sindr');
 
     // Every nation lands in Sindr: the first mission ends at the registrar's desk.
     mockController.position.set(GATE.x, GATE.y, GATE.z);
@@ -458,4 +458,50 @@ test('NationIntroFlow: saved training resumes the gate objective without replayi
     assert.equal(trained, true);
     assert.equal(marker.lead.id, 'first_mission_ignis_gate');
   } finally { intro?.dispose(); restoreDom(); }
+});
+
+test('NationIntroFlow: at home the first walk ends at the post coach, with no level granted', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const restoreDom = setupDom();
+  try {
+    const { getNationIntroConfig } = await import('../../shared/src/story/nation-intro.ts');
+    const home = getNationIntroConfig('AQUES').homeMission;
+    assert.ok(home, 'AQUES has a walk in Varda');
+    let currentTier = -1;
+    let handedOff = 0;
+    let signedIn = 0;
+    const controller = { position: new Vector3(-48, 0, 0), facing: Math.PI / 2, grounded: true };
+    const mockWaypointMarker = { activeLead: null, setLead(lead) { this.activeLead = lead; } };
+    const intro = new NationIntroFlow({
+      nation: 'AQUES',
+      isDim: () => false,
+      controller,
+      shoulderCamera: { yaw: 0, pitch: 0, distance: 3.5 },
+      input: { read: () => ({ forward: 0, right: 0, running: false }) },
+      combat: { current: 'idle', fightingStyle: 'weapon', blocking: false },
+      fight: { heroAlive: true, tier: 0 },
+      sound: { speak: async () => true },
+      voices: { speak: async () => true },
+      leadManager: new LeadManager([]),
+      waypointMarker: mockWaypointMarker,
+      applyTier: (tier) => { currentTier = tier; },
+      arrival: arrival(), restrictControls: () => {}, weapon: { assetPath: '' }, heroPalm: () => null, heroReach: () => {},
+      receiveWeapon: () => {},
+      beforeUnlock: async () => { signedIn++; },
+      home: { mission: home, handOff: () => { handedOff++; } },
+    });
+    intro.resumeAtGate();
+    assert.equal(mockWaypointMarker.activeLead.id, home.id);
+    controller.position.set(home.target.x, home.target.y, home.target.z);
+    intro.update(0.016);
+    for (let k = 0; k < 12; k++) await Promise.resolve();
+    assert.equal(intro.step, 'completed');
+    assert.equal(handedOff, 1, 'the newcomer is handed on to the coach');
+    assert.equal(signedIn, 0, 'the sign-in waits for Sindr\'s gate');
+    assert.ok(currentTier <= 0, 'no level granted at home');
+    assert.equal(mockWaypointMarker.activeLead, null);
+    intro.dispose();
+  } finally {
+    restoreDom();
+  }
 });

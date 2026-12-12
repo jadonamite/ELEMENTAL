@@ -1,12 +1,35 @@
 import type { Element } from '../combat/types.js';
 import dialogue from '../../dialogue.json' with { type: 'json' };
 import { IGNIS_MISSION } from './missions.js';
+import { HOME_TOWNS, type HomeNation } from '../world/home/hometowns.js';
 
 /**
- * Every nation lands in Sindr, the only town built, so every first mission ends at the registrar's desk by its West
- * Gate; how close a traveller must come, metres.
+ * Every nation's newcomers sign in with the Lord at the registrar's desk by Sindr's West Gate, so every first mission
+ * ends there; how close a traveller must come, metres.
  */
 const REGISTRAR_REACH = 2.5;
+
+/** The registrar's desk at Sindr's West Gate, the end of every nation's first mission. */
+const SINDR_GATE_MISSION = (id: string, from: string): NationFirstMission => ({
+  id,
+  title: 'Sign in at Sindr',
+  description: `The post coach from ${from} sets you down inside Sindr's East Gate. Walk the town to the registrar's desk by the West Gate.`,
+  objective: 'Reach the West Gate of Sindr',
+  target: { x: IGNIS_MISSION.gate.x, y: IGNIS_MISSION.gate.y, z: IGNIS_MISSION.gate.z, radius: REGISTRAR_REACH, name: 'West Gate', locationName: 'West Gate of Sindr' },
+  rewardChroma: 0,
+});
+
+/** The first walk in a home town: up the street to its east arch, where the post coach waits. */
+function homeWalk(nation: HomeNation, id: string, title: string, description: string): NationFirstMission {
+  const town = HOME_TOWNS[nation];
+  const arch = town.anchors.find(a => a.id === 'east_arch')!;
+  return {
+    id, title, description,
+    objective: `Reach the ${town.archName} and the post coach`,
+    target: { x: arch.x, y: 0, z: arch.z, radius: 6, name: town.archName, locationName: town.name },
+    rewardChroma: 0,
+  };
+}
 
 export interface NationMasterConfig {
   id: string;
@@ -58,7 +81,13 @@ export interface NationIntroConfig {
   dialogue: NationIntroDialogue;
   /** What the master says once each training step is done, in step order, before the next instruction. */
   stepHeard: readonly string[];
+  /** The walk to Sindr's West Gate and its registrar, where every nation's newcomers sign in with the Lord. */
   firstMission: NationFirstMission;
+  /**
+   * For a nation with its own home town: the first walk there, from the arrival up the street to the east arch, where
+   * the post coach waits to take the newcomer to Sindr. Town metres of the home town.
+   */
+  homeMission?: NationFirstMission;
 }
 
 /** Where each intro line sits in the master's block of dialogue.json, which holds every spoken line and its recording. */
@@ -141,21 +170,8 @@ export const NATION_INTROS: Record<Element, NationIntroConfig> = {
     starterWeapon: 'sword',
     dialogue: introLines('master_aques'),
     stepHeard: heardLines('master_aques'),
-    firstMission: {
-      id: 'first_mission_aques_arch',
-      title: 'First Steps in Varda',
-      description: 'Follow the canal path to the Harbor Arch of Varda.',
-      objective: 'Reach the Harbor Arch',
-      target: {
-        x: IGNIS_MISSION.gate.x,
-        y: IGNIS_MISSION.gate.y,
-        z: IGNIS_MISSION.gate.z,
-        radius: REGISTRAR_REACH,
-        name: 'Harbor Arch',
-        locationName: 'Varda Harbor',
-      },
-      rewardChroma: 0,
-    },
+    firstMission: SINDR_GATE_MISSION('first_mission_aques_sindr', 'Varda'),
+    homeMission: homeWalk('AQUES', 'first_mission_aques_arch', 'First Steps in Varda', 'Follow the canal path to the Harbor Arch of Varda. The post coach to Sindr waits beyond it.'),
   },
 
   TERRA: {
@@ -173,21 +189,8 @@ export const NATION_INTROS: Record<Element, NationIntroConfig> = {
     starterWeapon: 'sword',
     dialogue: introLines('master_terra'),
     stepHeard: heardLines('master_terra'),
-    firstMission: {
-      id: 'first_mission_terra_bastion',
-      title: 'Ascent to the Bastion',
-      description: 'Climb the approach to the High Bastion Gate.',
-      objective: 'Reach the High Bastion Gate',
-      target: {
-        x: IGNIS_MISSION.gate.x,
-        y: IGNIS_MISSION.gate.y,
-        z: IGNIS_MISSION.gate.z,
-        radius: REGISTRAR_REACH,
-        name: 'High Bastion Gate',
-        locationName: 'Halda Crags',
-      },
-      rewardChroma: 0,
-    },
+    firstMission: SINDR_GATE_MISSION('first_mission_terra_sindr', 'Halda'),
+    homeMission: homeWalk('TERRA', 'first_mission_terra_bastion', 'Ascent to the Bastion', 'Climb the approach to the High Bastion Gate. The post coach to Sindr waits beyond it.'),
   },
 
   AURA: {
@@ -205,21 +208,8 @@ export const NATION_INTROS: Record<Element, NationIntroConfig> = {
     starterWeapon: 'staff',
     dialogue: introLines('master_aura'),
     stepHeard: heardLines('master_aura'),
-    firstMission: {
-      id: 'first_mission_aura_arch',
-      title: 'Span of the Spires',
-      description: 'Cross the high terrace path to the Sky Arch.',
-      objective: 'Reach the Sky Arch',
-      target: {
-        x: IGNIS_MISSION.gate.x,
-        y: IGNIS_MISSION.gate.y,
-        z: IGNIS_MISSION.gate.z,
-        radius: REGISTRAR_REACH,
-        name: 'Sky Arch',
-        locationName: 'Naust Spires',
-      },
-      rewardChroma: 0,
-    },
+    firstMission: SINDR_GATE_MISSION('first_mission_aura_sindr', 'Naust'),
+    homeMission: homeWalk('AURA', 'first_mission_aura_arch', 'Span of the Spires', 'Cross the high terrace path to the Sky Arch. The post coach to Sindr waits beyond it.'),
   },
 };
 

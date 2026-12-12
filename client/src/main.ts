@@ -1,5 +1,6 @@
 import { seatedPose } from './story/mission-actor.js';
 import { MissionFlow } from './story/mission-flow.js';
+import { MissionApi } from './story/mission-api.js';
 import './ui/tokens.css';
 import './ui/loader.css';
 import './style.css';
@@ -31,11 +32,14 @@ import './story/treasure-maps.css';
 import { LandStation } from './economy/land-station.js';
 import { LAND_FIELDS } from '../../shared/src/economy/land.js';
 import { HOLLOW, HOLLOW_GATE, riseWindow } from '../../shared/src/economy/world-boss.js';
-import { CoachRide } from './travel/coach.js';
+import { ABROAD_KEY, CoachRide } from './travel/coach.js';
+import './travel/coach.css';
+import { createHomeTown } from './world/home-town.js';
+import { homeAnchor, homeTownByZone, homeTownOf, isHomeZone, type HomeTown } from '../../shared/src/world/home/hometowns.js';
 import { CityMission } from './story/city-mission.js';
 import { ChatBox } from './ui/chat-box.js';
 import { CHROMARA_SPAWN } from '../../shared/src/world/chromara/chromara.js';
-import { COACH_STOPS } from '../../shared/src/net/coach.js';
+import { COACH_STOPS, type CoachTown } from '../../shared/src/net/coach.js';
 import { initPhysics } from './physics.js';
 import { FpsCounter } from './fps.js';
 import { loadHero, type HeroInstance } from './hero.js';
@@ -71,7 +75,7 @@ import { nightness } from './world/effects.js';
 import { NationalEncounterManager } from './world/national-encounters.js';
 import { HomeMenu } from './ui/home-menu.js';
 import { SindrLifeSystem } from './life/index.js';
-import { NationIntroFlow } from './story/nation-intro-flow.js';
+import { NationIntroFlow, type NationIntroOptions } from './story/nation-intro-flow.js';
 import { Airborne, AIR_CLIPS } from './anim/airborne.js';
 import { palmSocket } from './weapon-mount.js';
 import { MissionTracker } from './story/mission-tracker.js';
@@ -100,6 +104,24 @@ import { Loader } from './ui/loader.js';
 /** Shortest signed turn from one yaw to another, radians in (-PI, PI]. */
 const angleDelta = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
+/**
+ * The home town a Drawing opens in, played without the server's word: a nation with its own town (AQUES, TERRA,
+ * AURA) wakes its newcomers there, until they have ridden the post coach to Sindr (the coach remembers it).
+ */
+function homeOfDrawing(drawing: { element?: string | null } | null): HomeTown | null {
+  try { if (localStorage.getItem(ABROAD_KEY) === '1') return null; } catch { /* no storage: at home */ }
+  return homeTownOf(drawing?.element);
+}
+
+/** Set once a newcomer finishes their master's training at home, so Sindr sends them straight on to the registrar. */
+const HOME_TRAINED_KEY = (nation: string): string => `elements_home_trained:${nation}`;
+function trainedAtHome(nation: string): boolean {
+  try { return localStorage.getItem(HOME_TRAINED_KEY(nation)) === '1'; } catch { return false; }
+}
+function noteTrainedAtHome(nation: string): void {
+  try { localStorage.setItem(HOME_TRAINED_KEY(nation), '1'); } catch { /* no storage: Sindr trains them again */ }
+}
+
 let disposed = false;
 const cleanup: Array<() => void> = [];
 const dispose = (): void => {
@@ -121,12 +143,23 @@ async function main(): Promise<void> {
   // The Ashfield outside Sindr's East Gate, the field of plots players buy and build on: reached by the field road
   // from Sindr (?zone=ashfield), so not by one who lives in the capital.
   const fieldOfSindr = LAND_FIELDS.IGNIS!;
-  const inField = inTown && !inHollow && params.get('zone') === fieldOfSindr.zone && (shouldPlayOnline(params) ? residence !== 'chromara' : true);
-  const inCity = inTown && !inHollow && !inField && (shouldPlayOnline(params) ? residence === 'chromara' : params.get('zone') === 'chromara');
-  /** Sindr and its national lands: the home town, not the capital, the Hollow or the field. */
-  const inSindr = inTown && !inCity && !inHollow && !inField;
-  const townName = inHollow ? 'the Hollow' : inField ? fieldOfSindr.name : inCity ? 'Chromara' : 'Sindr';
-  const townSpawn = inHollow ? { ...HOLLOW_SPAWN, y: 0.1 } : inField ? { ...ASHFIELD_SPAWN, y: 0.1 } : inCity ? CHROMARA_SPAWN : SPAWN;
+  // A nation's home town (Varda, Halda, Naust): where its newcomers wake and train, before the post coach to Sindr.
+  // Online the server says who lives there; offline ?zone=varda walks it, and a Drawing of that nation opens there
+  // until its rider has taken the coach to Sindr (see `homeOfDrawing` below).
+  // ?drawn=1 is the page Sindr sends a fresh Drawing of a home nation to: the Draw is done, the master waits at home.
+  const homeTown = !inTown || inHollow ? null : shouldPlayOnline(params) && getStoredAuthToken()
+    ? (isHomeZone(residence) ? homeTownByZone(residence) : params.has('drawn') && isHomeZone(params.get('zone')) ? homeTownByZone(params.get('zone')!) : null)
+    : isHomeZone(params.get('zone')) ? homeTownByZone(params.get('zone')!)
+      : !params.has('zone') && !params.has('element') && !params.has('nation') ? homeOfDrawing(getStoredDrawing()) : null;
+  const inHome = homeTown !== null;
+  const inField = inTown && !inHollow && !inHome && params.get('zone') === fieldOfSindr.zone && (shouldPlayOnline(params) ? residence !== 'chromara' : true);
+  const inCity = inTown && !inHollow && !inField && !inHome && (shouldPlayOnline(params) ? residence === 'chromara' : params.get('zone') === 'chromara');
+  /** Sindr and its national lands: not the capital, the Hollow, the field or another nation's home town. */
+  const inSindr = inTown && !inCity && !inHollow && !inField && !inHome;
+  /** The coach town the page is in, for the coach and the street life. */
+  const coachTown: CoachTown = homeTown?.zone ?? (inCity ? 'chromara' : 'sindr');
+  const townName = inHollow ? 'the Hollow' : inField ? fieldOfSindr.name : homeTown ? homeTown.name : inCity ? 'Chromara' : 'Sindr';
+  const townSpawn = inHollow ? { ...HOLLOW_SPAWN, y: 0.1 } : inField ? { ...ASHFIELD_SPAWN, y: 0.1 } : homeTown ? homeTown.spawn : inCity ? CHROMARA_SPAWN : SPAWN;
   const canvas = document.querySelector<HTMLCanvasElement>('#game');
   if (!canvas) throw new Error('Game canvas is missing.');
   canvas.tabIndex = 0;
@@ -139,7 +172,7 @@ async function main(): Promise<void> {
   /** Settles when the opening (the Draw) has closed, or at once when there is none. */
   let openingClosed: Promise<void> = Promise.resolve();
   let opening: OpeningFlow | null = null;
-  if (!params.has('skipIntro')) {
+  if (!params.has('skipIntro') && !params.has('drawn')) {
     openingClosed = new Promise(resolve => {
       opening = new OpeningFlow((res) => { openingResult = res; resolve(); }, (character) => {
         chosenCharacter = character;
@@ -184,7 +217,8 @@ async function main(): Promise<void> {
 
   loader.setProgress(0.10, inTown ? `Raising ${townName}'s streets` : 'Shaping the arena');
   const zoneStart = performance.now();
-  const zone = inTown ? await (inHollow ? createHollow(canvas) : inField ? createAshfield(canvas) : inCity ? createChromara(canvas) : createZone(canvas)) : null;
+  const zone = inTown ? await (inHollow ? createHollow(canvas) : inField ? createAshfield(canvas) : homeTown ? createHomeTown(canvas, homeTown)
+    : inCity ? createChromara(canvas) : createZone(canvas)) : null;
   const fieldZone = inField ? zone as FieldZone : null;
   if (zone) (window as unknown as { zoneLoadMs?: number }).zoneLoadMs = performance.now() - zoneStart;
   const physics = zone ? zone.physics : await initPhysics(initialChoice);
@@ -204,6 +238,13 @@ async function main(): Promise<void> {
   // Off the coach in Sindr: set down at its stop inside the East Gate, facing into town.
   if (zone && inSindr && params.get('arrive') === 'coach') {
     const alight = COACH_STOPS.sindr.alight;
+    controller.place(alight.x, 0.1, alight.z);
+    controller.facing = alight.facing;
+    shoulderCamera.yaw = alight.facing + Math.PI;
+  }
+  // Off the post coach in a home town: by its stop inside the east wall, facing up the street.
+  if (zone && homeTown && params.get('arrive') === 'coach') {
+    const alight = COACH_STOPS[homeTown.zone].alight;
     controller.place(alight.x, 0.1, alight.z);
     controller.facing = alight.facing;
     shoulderCamera.yaw = alight.facing + Math.PI;
@@ -551,7 +592,7 @@ async function main(): Promise<void> {
   if (zone && !inHollow && !inField) {
     loader.setProgress(0.70, 'Waking the crowd');
     lifeSystem = new SindrLifeSystem({
-      town: inCity ? 'chromara' : 'sindr',
+      town: coachTown,
       scene,
       camera,
       controller,
@@ -583,7 +624,7 @@ async function main(): Promise<void> {
       mind: {
         // Named people and keepers by their id; someone from the crowd by their trade, name and zone.
         talk: async (npc, message, intent) => {
-          const crowd = /^(crowd|post)_\d+$/.test(npc.data.id) ? { role: npc.data.role, name: npc.data.name, place: inCity ? 'chromara' : 'sindr' } : undefined;
+          const crowd = /^(crowd|post)_\d+$/.test(npc.data.id) ? { role: npc.data.role, name: npc.data.name, place: coachTown } : undefined;
           const res = await talkToAgent(npc.data.id, message, { intent, ...(crowd ? { crowd } : {}) });
           return res.reply;
         },
@@ -597,7 +638,9 @@ async function main(): Promise<void> {
   let masterPost: MasterPost | null = null;
   // The Lord's coach between Sindr's East Gate and Chromara's coach yard.
   const coachRide = zone && !inHollow && !inField ? new CoachRide({
-    town: inCity ? 'chromara' : 'sindr',
+    town: coachTown,
+    // From Sindr the Lord's coach goes to the capital, and a rider of another nation can ride home by post coach.
+    routes: () => coachTown === 'sindr' ? ['chromara', ...(homeTownOf(kitElement) ? [homeTownOf(kitElement)!.zone] : [])] : ['sindr'],
     position: () => controller.position,
     notice: (msg) => notice(msg),
     free: () => fight.heroAlive && fight.nearestDistance(controller.position) >= balance.stance.engageRadius,
@@ -639,7 +682,7 @@ async function main(): Promise<void> {
   cleanup.push(() => bossFight?.dispose());
   // The town chat. In Chromara a Sentry fines a banished name spoken aloud.
   const chatBox = zone ? new ChatBox({
-    zone: inHollow ? 'hollow' : inField ? fieldOfSindr.zone : inCity ? 'chromara' : 'sindr',
+    zone: inHollow ? 'hollow' : inField ? fieldOfSindr.zone : homeTown ? homeTown.zone : inCity ? 'chromara' : 'sindr',
     done: () => canvas.focus({ preventScroll: true }),
     edict: (result) => {
       notice(result.flagged ? 'You could not pay the Edict fine: a red flag is set against your name.' : `The Sentries fined you ${result.fined ?? 0} CHROMA under the Edict.`);
@@ -968,7 +1011,8 @@ async function main(): Promise<void> {
   };
   // Loot, the market stalls and death drops, held by the server. Sindr is an IGNIS town.
   let knownFlags: number | null = null;
-  townEconomy = zone ? new TownEconomy(scene, physics.world, inHollow ? 'hollow' : inField ? fieldOfSindr.zone : inCity ? 'chromara' : 'sindr', inCity || inHollow ? 'CHROMARA' : 'IGNIS', {
+  townEconomy = zone ? new TownEconomy(scene, physics.world, inHollow ? 'hollow' : inField ? fieldOfSindr.zone : homeTown ? homeTown.zone : inCity ? 'chromara' : 'sindr',
+    homeTown ? homeTown.nation : inCity || inHollow ? 'CHROMARA' : 'IGNIS', {
     notice,
     standingChanged: (s) => {
       fightHud.setStanding(s.redFlags, s.hasBounty);
@@ -1107,32 +1151,14 @@ async function main(): Promise<void> {
     });
     cleanup.push(() => cityMission?.dispose());
   }
-  // The master walks up once the player can see the street: the loader has handed over and the Draw is closed.
-  // The Drawing is applied first (its handler was registered earlier), so the intro gets the drawn nation's master.
-  const startNationIntro = async (): Promise<void> => {
-    if (!zone || !lifeSystem || !storyMission || params.has('skipIntro')) return;
-    const life = lifeSystem, mission = storyMission;
-    await openingClosed;
-    await mission.ready;
-    if (disposed) return;
-    if (!mission.supported) { mission.showUnavailable(); return; }
-    if (mission.complete) {
-      missionAccess = true;
-      applyTier(mission.api.snapshot!.tier);
-      return;
-    }
-    // A new arrival has no weapon until the master hands it over, and fights bare-handed until told to draw it.
-    if (!mission.trainingReady) {
-      armedWith = 'hands';
-      applyStyle();
-      hero.setCarrying(false);
-    }
+  /** The nation's master and their training: in Sindr, or in a home town, where the first walk ends at the post coach. */
+  const buildIntro = (life: SindrLifeSystem, opts: Pick<NationIntroOptions, 'onTrainingComplete' | 'beforeUnlock' | 'home'>): NationIntroFlow => {
     const starter = heroWeaponFor({ element: kitElement, hush: isDim }) === 'staff' ? STAFF_WEAPON : SWORD_WEAPON;
-    nationIntro = new NationIntroFlow({
+    return new NationIntroFlow({
       scene, loaders: assets, nation: kitElement, isDim: () => isDim,
       controller, shoulderCamera, input, combat, fight, sound,
       leadManager: life.leadManager, waypointMarker: life.waypointMarker,
-      applyTier: t => applyTier(mission.api.snapshot?.tier ?? t),
+      applyTier: t => applyTier(storyMission?.api.snapshot?.tier ?? t),
       arrival: {
         drop: () => {
           const at = controller.position;
@@ -1152,17 +1178,88 @@ async function main(): Promise<void> {
         applyKit();
         hero.setCarrying(true);
       },
+      ...opts,
+    });
+  };
+  // The master walks up once the player can see the street: the loader has handed over and the Draw is closed.
+  // The Drawing is applied first (its handler was registered earlier), so the intro gets the drawn nation's master.
+  const startNationIntro = async (): Promise<void> => {
+    if (!zone || !lifeSystem || !storyMission || params.has('skipIntro')) return;
+    const life = lifeSystem, mission = storyMission;
+    await openingClosed;
+    await mission.ready;
+    if (disposed) return;
+    if (!mission.supported) { mission.showUnavailable(); return; }
+    if (mission.complete) {
+      missionAccess = true;
+      applyTier(mission.api.snapshot!.tier);
+      return;
+    }
+    // A fresh Drawing of a nation with its own town wakes there: its master trains them at home, and the post coach
+    // brings them back to this gate. Not when the URL picks the nation, nor once they have left home.
+    const home = homeOfDrawing({ element: kitElement });
+    if (home && !mission.trainingReady && !trainedAtHome(kitElement) && !forcedElement && !params.has('zone')) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('zone', home.zone);
+      url.searchParams.set('drawn', '1');
+      window.location.replace(url.toString());
+      return;
+    }
+    // A new arrival has no weapon until the master hands it over, and fights bare-handed until told to draw it.
+    if (!mission.trainingReady) {
+      armedWith = 'hands';
+      applyStyle();
+      hero.setCarrying(false);
+    }
+    nationIntro = buildIntro(life, {
       onTrainingComplete: () => { mission.trainingReady = true; },
       beforeUnlock: () => mission.gate(),
     });
-    if (mission.trainingReady) nationIntro.resumeAtGate();
+    // A newcomer who trained with their master at home walks straight on to the registrar.
+    if (mission.trainingReady || trainedAtHome(kitElement)) nationIntro.resumeAtGate();
     else nationIntro.start();
   };
-  const townMaster = getNationIntroConfig('IGNIS').master;
-  if (zone && lifeSystem && inSindr && townMaster.post) {
+  // A home town's newcomer: their own master trains them where they woke, and the first walk ends at the post coach.
+  const startHomeIntro = async (): Promise<void> => {
+    if (!zone || !lifeSystem || !homeTown || params.has('skipIntro')) return;
+    const life = lifeSystem, town = homeTown;
+    await openingClosed;
+    if (disposed) return;
+    const config = getNationIntroConfig(town.nation);
+    const api = new MissionApi();
+    cleanup.push(() => api.dispose());
+    const snapshot = await api.load().catch(() => null);
+    if (disposed) return;
+    if (snapshot?.state.flags.mission_1_complete) {
+      missionAccess = true;
+      applyTier(snapshot.tier);
+      return;
+    }
+    if (!config.homeMission) return;
+    const trained = trainedAtHome(town.nation) || !!snapshot?.state.flags.training_complete;
+    if (!trained) {
+      armedWith = 'hands';
+      applyStyle();
+      hero.setCarrying(false);
+    }
+    const saveTraining = (): void => {
+      noteTrainedAtHome(town.nation);
+      if (snapshot) void api.choose('training_complete').catch(() => undefined);
+    };
+    nationIntro = buildIntro(life, {
+      onTrainingComplete: saveTraining,
+      home: { mission: config.homeMission, handOff: saveTraining },
+    });
+    if (trained) nationIntro.resumeAtGate();
+    else nationIntro.start();
+  };
+  const townMaster = getNationIntroConfig(homeTown ? homeTown.nation : 'IGNIS').master;
+  const masterAt = homeTown ? homeAnchor(homeTown, 'master_post') : null;
+  const masterPostAt = masterAt ? { x: masterAt.x, z: masterAt.z, facing: masterAt.yaw ?? 0 } : townMaster.post;
+  if (zone && lifeSystem && (inSindr || inHome) && masterPostAt) {
     const life = lifeSystem;
     masterPost = new MasterPost({
-      scene, loaders: assets, nation: 'IGNIS', master: { ...townMaster, post: townMaster.post }, voices: life.voices, memory: life.dialogueMemory.speech,
+      scene, loaders: assets, nation: homeTown ? homeTown.nation : 'IGNIS', master: { ...townMaster, post: masterPostAt }, voices: life.voices, memory: life.dialogueMemory.speech,
       tierNames: balance.combat.tiers.names, reach: balance.speech.talk.reach,
       climb: { terms: fetchClimb, enrol: enrolClimb, trialWon: reportTrialWon },
       spawnTrial: (at, kind, health) => fight.spawnVillain(at, kind, health),
@@ -1602,7 +1699,7 @@ async function main(): Promise<void> {
       clock: zone?.clock,
     }, {
       server: getServerUrl(),
-      zone: inHollow ? 'hollow' : inField ? fieldOfSindr.zone : inCity ? 'chromara' : inTown && !params.has('legacyEast')
+      zone: inHollow ? 'hollow' : inField ? fieldOfSindr.zone : homeTown ? homeTown.zone : inCity ? 'chromara' : inTown && !params.has('legacyEast')
         ? regionFor(toGlobal({ x: SINDR_SPAWN.x, y: 0, z: SINDR_SPAWN.z }, LEGACY_SINDR_ORIGIN)).id
         : inTown ? 'sindr' : 'arena',
       token: getStoredAuthToken(),
@@ -1690,6 +1787,7 @@ async function main(): Promise<void> {
   }
 
   void startNationIntro();
+  void startHomeIntro();
 
   // The mission under way, on screen and in the menu's journal.
   const missionTracker = new MissionTracker({

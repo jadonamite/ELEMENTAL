@@ -4,7 +4,7 @@ import type { HeroController } from '../controller.js';
 import type { CombatSpace } from '../attacks/space.js';
 import type { SoundManager } from '../audio.js';
 import type { WorldClock } from '../world/clock.js';
-import { CHROMARA_STREETS, CHROMARA_WALK, SINDR_STREETS, SINDR_WALK, TownManager, type LiveTownsperson, type StreetArea } from './town-manager.js';
+import { CHROMARA_STREETS, CHROMARA_WALK, HOME_STREETS, HOME_WALK, SINDR_STREETS, SINDR_WALK, TownManager, type LiveTownsperson, type StreetArea } from './town-manager.js';
 import type { WalkBounds, WaterQuery } from './walk-map.js';
 import { LookBodies, ownLooks } from './townsfolk-bodies.js';
 import type { Look } from './crowd.js';
@@ -32,14 +32,19 @@ const { traffic: TRAFFIC, hearRadius: HEAR_RADIUS } = balance.speech;
 const CROWD_PEOPLE = 110;
 const CROWD_LOOKS = 30;
 /**
- * The towns that have a street life: Sindr with its named townsfolk, and the capital, Chromara, whose people are its
- * keepers, its Sentries and a crowd (Mission 2's Sentry and registrar are drawn by the city's mission).
+ * The towns that have a street life: Sindr with its named townsfolk; the capital, Chromara, whose people are its
+ * keepers, its Sentries and a crowd (Mission 2's Sentry and registrar are drawn by the city's mission); and the
+ * nations' home towns, with their keepers and a crowd.
  */
-export type LifeTown = 'sindr' | 'chromara';
+export type LifeTown = 'sindr' | 'chromara' | 'varda' | 'halda' | 'naust';
 const TOWNS: Record<LifeTown, { cast: readonly Townsperson[]; crowd: number; streets: readonly StreetArea[];
   walk: { seeds: readonly Vector3[]; bounds: WalkBounds; water?: WaterQuery } }> = {
   sindr: { cast: SINDR_TOWNSFOLK, crowd: CROWD_PEOPLE, streets: SINDR_STREETS, walk: SINDR_WALK },
   chromara: { cast: [], crowd: 90, streets: CHROMARA_STREETS, walk: CHROMARA_WALK },
+  // The home towns: small, so a smaller crowd beside the keepers, porters, guards and households of their posts.
+  varda: { cast: [], crowd: 40, streets: HOME_STREETS, walk: HOME_WALK },
+  halda: { cast: [], crowd: 40, streets: HOME_STREETS, walk: HOME_WALK },
+  naust: { cast: [], crowd: 40, streets: HOME_STREETS, walk: HOME_WALK },
 };
 /** Body files whose wearers are in the street before play; the rest of the crowd follows after. */
 const FIRST_FILES = 2;

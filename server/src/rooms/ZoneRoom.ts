@@ -1,6 +1,6 @@
 import { roomPosition } from '../story/missionEncounter.js';
 import { zama } from '../zama/index.js';
-import { missionGateCheckpoint, missionSnapshot } from '../story/missionService.js';
+import { getMission, missionGateCheckpoint, missionSnapshot } from '../story/missionService.js';
 import { Room, type Client } from '@colyseus/core';
 import { randomUUID } from 'node:crypto';
 import { cycleMinutes, ELEMENTS, type Element } from '@elements/shared';
@@ -27,9 +27,9 @@ import { BOSS_ZONE, HOLLOW, HOLLOW_GATE } from '@elements/shared';
 import { relicMight } from '../economy/forgeService.js';
 import { ServerGateWatch } from '../net/gate-watch.js';
 import { litShrinesOf, reachShrine, resumeOf, travelCheck } from '../net/shrines.js';
-import { AWAKENING, awakeningRefusalLine, COACH_STOPS, LEGACY_SINDR_ORIGIN, SHRINES, shrineById, toGlobal, type Shrine } from '@elements/shared';
+import { AWAKENING, awakeningRefusalLine, COACH_STOPS, homeTownByZone, homeTownOf, isHomeZone, LEGACY_SINDR_ORIGIN, SHRINES, shrineById, toGlobal, type Shrine } from '@elements/shared';
 import { awakeningTerms, tryAwakening } from '../economy/awakeningService.js';
-import { residenceOf, settle, unsettle } from '../economy/coachService.js';
+import { markCoachArrival, leftByCoach, residenceOf, settle, takeCoachArrival, unsettle } from '../economy/coachService.js';
 import { adjacentRegions, HANDOFF_SECONDS, nationalRegion, networkPosition, persistentPosition, REGION_OVERLAP, regionContains, RegionHandoffs, SPAWN_REGION, rememberNationalPosition, resumeAt } from '../net/coordinates.js';
 
 interface RegionTransfer {
@@ -449,7 +449,7 @@ export class ZoneRoom extends Room {
     });
 
     // The Lord's coach between Sindr's East Gate and Chromara's coach yard.
-    this.onMessage('coach', (client: Client) => this.rideCoach(client));
+    this.onMessage('coach', (client: Client, message: unknown) => this.rideCoach(client, (message as { to?: unknown } | undefined)?.to));
 
     // Chromara's road gate down to the Hollow while the boss is up, and the causeway back.
     this.onMessage('hollow_enter', (client: Client) => this.toHollow(client));
@@ -491,6 +491,14 @@ export class ZoneRoom extends Room {
       if (this.world.zone === 'chromara' && home !== 'chromara') throw new Error("Take the coach from Sindr's East Gate to reach Chromara");
       if (this.world.zone === BOSS_ZONE && home !== 'chromara') throw new Error("The Hollow is reached from Chromara's road gate");
       if ((this.world.zone === 'sindr' || nationalRegion(this.world.zone)) && home === 'chromara') throw new Error('Resume in chromara');
+      // A home town: its residents, and a newcomer of its nation who has not yet signed in at Sindr's gate (the
+      // Drawing sent them there). Anyone else rides the post coach from Sindr. Its residents resume there.
+      const town = homeTownByZone(this.world.zone);
+      if (town && home !== town.zone) {
+        const native = homeTownOf(getRising(who.accountId)?.element)?.zone === town.zone;
+        if (!native || home || leftByCoach(who.accountId, town.zone) || getMission(who.accountId).flags.mission_1_complete) throw new Error(`Take the post coach from Sindr's East Gate to reach ${town.name}`);
+      }
+      if ((this.world.zone === 'sindr' || nationalRegion(this.world.zone) || fieldOfZone(this.world.zone)) && isHomeZone(home)) throw new Error(`Resume in ${home}`);
     }
     if (fieldOfZone(this.world.zone)) {
       if (isGuest(who.accountId)) throw new Error('Sign in to walk out to the fields');
@@ -556,6 +564,11 @@ export class ZoneRoom extends Room {
         player.allowWarp(0);
       };
       if (this.world.zone === 'chromara' && !isGuest(who.accountId) && takeReturn(who.accountId)) stand(HOLLOW_GATE.inside);
+      // A home town: a newcomer of its nation lives there from now on; one off the post coach stands by it.
+      if (isHomeZone(this.world.zone) && !isGuest(who.accountId)) {
+        if (residenceOf(who.accountId)?.town !== this.world.zone) settle(who.accountId, this.world.zone, '');
+        if (takeCoachArrival(who.accountId, this.world.zone)) stand(COACH_STOPS[this.world.zone].alight);
+      }
       if (this.world.zone === BOSS_ZONE) stand(HOLLOW.entry);
       // Out along the field road: at the field's gate. Back from it: inside Sindr's East Gate by the road post.
       const field = fieldOfZone(this.world.zone);
@@ -617,15 +630,20 @@ export class ZoneRoom extends Room {
    * leave Sindr and takes the fare; the room then lets them go and tells the browser which room to join: Chromara,
    * or on the way back the zone they came from, set to stand them at Sindr's coach stop.
    */
-  private rideCoach(client: Client): void {
+  private rideCoach(client: Client, to?: unknown): void {
     const p = this.world.players.get(client.sessionId);
-    const { events, ride } = this.economy.boardCoach(client.sessionId);
+    const { events, ride } = this.economy.boardCoach(client.sessionId, to);
     this.pay(events);
     if (!p || !ride) return;
     let zone: string;
-    if (ride.to === 'chromara') {
-      settle(p.accountId, 'chromara', this.world.zone);
-      zone = 'chromara';
+    // To the capital or a home town: they live there until they ride back.
+    if (ride.to === 'chromara' || isHomeZone(ride.to)) {
+      settle(p.accountId, ride.to, this.world.zone);
+      if (isHomeZone(ride.to)) markCoachArrival(p.accountId, ride.to);
+      zone = ride.to;
+    } else if (isGuest(p.accountId)) {
+      // A guest newcomer off their home town's post coach: Sindr holds no record of them until the registrar.
+      zone = 'sindr';
     } else {
       const from = residenceOf(p.accountId)?.fromZone ?? '';
       const stop = COACH_STOPS.sindr.alight;

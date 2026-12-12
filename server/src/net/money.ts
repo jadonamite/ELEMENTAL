@@ -38,7 +38,7 @@ export const PURSE_LOCK_SECONDS = 3600;
 export const isGuest = (accountId: string): boolean => accountId.startsWith('guest:');
 
 /** The nation each zone belongs to, for its monsters' drops. */
-const ZONE_NATION: Record<string, string> = { sindr: 'IGNIS', arena: 'IGNIS' };
+const ZONE_NATION: Record<string, string> = { sindr: 'IGNIS', arena: 'IGNIS', varda: 'AQUES', halda: 'TERRA', naust: 'AURA' };
 
 /** What each server enemy counts as for the loot rules. */
 const LOOT_KIND: Record<string, string> = { brawler: 'miscreant', armed: 'robber', robber: 'robber', deserter: 'soldier', bender: 'soldier' };

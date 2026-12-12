@@ -54,7 +54,7 @@ import { allbornFound, readAllborn } from './story/allbornService.js';
 import { makeOffer } from './economy/haggleService.js';
 import { declarationOf, declareAtGate } from './economy/gateService.js';
 import { boardRumours } from './story/rumourService.js';
-import { residenceOf } from './economy/coachService.js';
+import { townOf } from './economy/coachService.js';
 
 function extractToken(req: Request): string | null {
   const authHeader = req.headers.authorization;
@@ -419,8 +419,7 @@ export function setupApi(app: Application): void {
   app.get('/api/travel/where', async (req: Request, res: Response) => {
     const accountId = await requireAccount(req, res);
     if (!accountId) return;
-    const home = residenceOf(accountId);
-    res.json({ zone: home?.town === 'chromara' ? 'chromara' : null });
+    res.json({ zone: townOf(accountId) });
   });
 
   app.get('/api/economy/gate/declaration', async (req: Request, res: Response) => {

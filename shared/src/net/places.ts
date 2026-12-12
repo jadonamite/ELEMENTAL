@@ -3,6 +3,7 @@ import { SINDR_ANCHORS, SINDR_MANIFEST } from '../world/ignis/sindr.js';
 import { LEGACY_SINDR_ORIGIN } from '../world/ignis/coordinates.js';
 import { SETTLEMENT_PRECINCTS } from '../world/ignis/settlements.js';
 import { CHROMARA_ANCHORS, CHROMARA_BOUNDS, CHROMARA_SPAWN } from '../world/chromara/chromara.js';
+import { homeTownByZone, type HomeTown } from '../world/home/hometowns.js';
 
 /**
  * Places in a zone that the server checks a player's position against, in the zone's own
@@ -164,12 +165,22 @@ export const CHROMARA_SENTRY_POSTS: Place[] = CHROMARA_ANCHORS.filter(a => a.kin
 export const inChromara = (x: number, z: number): boolean =>
   x >= CHROMARA_BOUNDS.x0 && x <= CHROMARA_BOUNDS.x1 && z >= CHROMARA_BOUNDS.z0 && z <= CHROMARA_BOUNDS.z1;
 
-export const placesFor = (zone: string): { stalls: Place[]; countingHouses: Place[]; noticeBoard: Place | null } =>
-  zone === 'sindr'
-    ? { stalls: SINDR_STALLS, countingHouses: SINDR_COUNTING_HOUSES, noticeBoard: SINDR_NOTICE_BOARD }
-    : zone === 'chromara'
-      ? { stalls: CHROMARA_STALLS, countingHouses: CHROMARA_COUNTING_HOUSES, noticeBoard: CHROMARA_NOTICE_BOARD }
-      : { stalls: [], countingHouses: [], noticeBoard: null };
+/** A home town's stall, counting house and notice board, from the anchors its streets are built on. */
+export function homePlaces(town: HomeTown): { stalls: Place[]; countingHouses: Place[]; noticeBoard: Place | null } {
+  const board = town.anchors.find(a => a.kind === 'notice_board');
+  return {
+    stalls: town.anchors.filter(a => a.merchant).map(a => ({ id: a.merchant!, x: a.x, z: a.z })),
+    countingHouses: town.anchors.filter(a => a.kind === 'counting_house' && a.institution && a.door).map(a => ({ id: a.institution!, x: a.door!.x, z: a.door!.z })),
+    noticeBoard: board ? { id: board.id, x: board.x, z: board.z } : null,
+  };
+}
+
+export const placesFor = (zone: string): { stalls: Place[]; countingHouses: Place[]; noticeBoard: Place | null } => {
+  if (zone === 'sindr') return { stalls: SINDR_STALLS, countingHouses: SINDR_COUNTING_HOUSES, noticeBoard: SINDR_NOTICE_BOARD };
+  if (zone === 'chromara') return { stalls: CHROMARA_STALLS, countingHouses: CHROMARA_COUNTING_HOUSES, noticeBoard: CHROMARA_NOTICE_BOARD };
+  const home = homeTownByZone(zone);
+  return home ? homePlaces(home) : { stalls: [], countingHouses: [], noticeBoard: null };
+};
 
 /** True when (x, z) is within reach of the place, with the server's slack. */
 export const atPlace = (place: Place, x: number, z: number, slack = PLACE_SLACK): boolean =>

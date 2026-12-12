@@ -34,3 +34,26 @@ export function payFare(accountId: string, from: CoachTown, to: CoachTown, fare:
   if (fare > 0) recordTransaction({ from: accountId, to: TREASURY_ACCOUNT_ID, amount: fare, reason: 'coach_fare', refId: `${from}->${to}`, timestamp: now }, db);
   db.prepare('INSERT INTO coach_rides (id, account_id, from_town, to_town, fare, at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), accountId, from, to, fare, now);
 }
+
+/** Riders on their way to a home town by coach, so the town's room stands them at its post coach rather than its arrival. */
+const coachArrivals = new Map<string, string>();
+export function markCoachArrival(accountId: string, zone: string): void { coachArrivals.set(accountId, zone); }
+export function takeCoachArrival(accountId: string, zone: string): boolean {
+  if (coachArrivals.get(accountId) !== zone) return false;
+  coachArrivals.delete(accountId);
+  return true;
+}
+
+/**
+ * Where an account's page should open: the capital or a home town they live in, or null for Sindr and the nation.
+ * A home-town newcomer is placed there by the page (the Drawing sends them), and the room makes it their residence.
+ */
+export function townOf(accountId: string, db: DatabaseSync = getDatabase()): string | null {
+  const town = residenceOf(accountId, db)?.town;
+  return town && town !== 'sindr' ? town : null;
+}
+
+/** True once the account has taken the post coach out of this town: a newcomer who has left home comes back by coach. */
+export function leftByCoach(accountId: string, town: string, db: DatabaseSync = getDatabase()): boolean {
+  return !!db.prepare('SELECT 1 FROM coach_rides WHERE account_id = ? AND from_town = ? LIMIT 1').get(accountId, town);
+}

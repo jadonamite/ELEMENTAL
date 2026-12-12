@@ -16,6 +16,7 @@ import { gripAligned, palmSocket, snapToSocket } from '../weapon-mount.js';
 import type { ControlAction } from '../controls/actions.js';
 import {
   getNationIntroConfig,
+  type NationFirstMission,
   type NationIntroConfig,
   type NationIntroDialogue,
 } from '../../../shared/src/story/nation-intro.js';
@@ -79,6 +80,11 @@ export interface NationIntroOptions {
   onMissionComplete?: (missionLead: Lead) => void;
   /** Runs at the gate before the level is granted: the sign-in that keeps the player's progress. */
   beforeUnlock?: () => Promise<void>;
+  /**
+   * In a home town: the first walk is the nation's own (up the street to the post coach) rather than Sindr's gate,
+   * and it ends by handing the newcomer on to the coach, with no level granted: that comes at Sindr's gate.
+   */
+  home?: { mission: NationFirstMission; handOff(): void };
 }
 
 /** One training step: the master's instruction, the prompt card, and the check that it has been done. */
@@ -717,7 +723,7 @@ export class NationIntroFlow {
     this.masterDispatched = true;
     this.playMasterPose('point', 'gesture', 'talk', 'idle');
     this.setStep('active_mission');
-    const mission = this.config.firstMission;
+    const mission = this.opts.home?.mission ?? this.config.firstMission;
 
     this.showDialogue(
       this.config.dialogue.missionBrief,
@@ -755,6 +761,15 @@ export class NationIntroFlow {
     this.setStep('awaiting_gate');
     this.hideStepPrompt();
     this.dialogueBox.style.display = 'none';
+    if (this.opts.home) {
+      // At the home town's arch: the walk is done, and the post coach carries the newcomer on to Sindr's gate.
+      lead.completed = true;
+      this.setStep('completed');
+      this.opts.waypointMarker.setLead(null);
+      this.showMissionBanner('The road to Sindr', 'Board the post coach', "The Lord's registrar signs in every newcomer at Sindr's West Gate.");
+      this.opts.home.handOff();
+      return;
+    }
     if (!this.opts.beforeUnlock) return;
     void this.opts.beforeUnlock().then(() => {
       if (this.disposed) return;

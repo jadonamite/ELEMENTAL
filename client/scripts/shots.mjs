@@ -55,6 +55,18 @@ const VIEWS = [
   { town: 'sindr', name: 'sindr-shrine-kneel', view: '-4,-6,0' },
   { town: 'sindr', name: 'treasure-maps-window', view: '-4,-6,0', extra: { maps: 'sample', mapsOpen: '' } },
   { town: 'sindr', name: 'dig-square-back-hills', view: '437,-380,0' },
+  // The other nations' home towns (step 8): arrival, master's post, square, market, bank, the east arch and its coach.
+  ...['varda', 'halda', 'naust'].flatMap((town) => [
+    { town, name: `${town}-arrival`, view: '-50,0,1.5708' },
+    { town, name: `${town}-master-post`, view: '-46,0,1.5708' },
+    { town, name: `${town}-square`, view: '-14,0,1.5708' },
+    { town, name: `${town}-market`, view: '12,4,1.5708' },
+    { town, name: `${town}-counting-house`, view: '-12,-8,3.1416' },
+    { town, name: `${town}-south-quarter`, view: '-20,8,0' },
+    { town, name: `${town}-east-arch`, view: '34,0,1.5708' },
+    { town, name: `${town}-coach-stop`, view: '42,0,1.5708', arrive: 'coach' },
+    { town, name: `${town}-looking-back`, view: '50,0,-1.5708' },
+  ]),
 ];
 const HOURS = [{ tag: 'day', night: 0 }, { tag: 'dusk', night: 0.5 }];
 

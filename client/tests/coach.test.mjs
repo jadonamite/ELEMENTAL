@@ -46,3 +46,52 @@ test('the chat log names this player as You and anyone else as a traveller', () 
   assert.equal(speakerName('abcd1234', 'abcd1234'), 'You');
   assert.equal(speakerName('wxyz9876', 'abcd1234'), 'Traveller wxyz');
 });
+
+test('the post coach runs between Sindr and each home town, and remembers a rider who left home', async () => {
+  const { noteRide, ABROAD_KEY } = await import('../src/travel/coach.ts');
+  const toVarda = new URL(coachUrl('varda', 'http://x.test/?town', true, 'sindr'));
+  assert.equal(toVarda.searchParams.get('zone'), 'varda');
+  assert.equal(toVarda.searchParams.has('skipIntro'), true);
+  const fromHome = new URL(coachUrl('sindr', 'http://x.test/?town&zone=halda&drawn=1', true, 'halda'));
+  assert.equal(fromHome.searchParams.has('zone'), false);
+  assert.equal(fromHome.searchParams.get('drawn'), '1', 'the Draw is skipped');
+  assert.equal(fromHome.searchParams.has('skipIntro'), false, 'the walk to the registrar is not');
+  const store = new Map();
+  const storage = { setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+  noteRide('naust', 'sindr', storage);
+  assert.equal(store.get(ABROAD_KEY), '1');
+  noteRide('sindr', 'chromara', storage);
+  assert.equal(store.get(ABROAD_KEY), '1', 'still abroad in the capital');
+  noteRide('sindr', 'naust', storage);
+  assert.equal(store.has(ABROAD_KEY), false, 'home again');
+});
+
+test('each home town keeps its arrival, master, stall keeper, arch and coach stop on open ground', async () => {
+  const { buildHomeTown } = await import('../src/world/home-town-city.ts');
+  const { HOME_TOWNS, homeAnchor } = await import('../../shared/src/world/home/hometowns.ts');
+  for (const town of Object.values(HOME_TOWNS)) {
+    const b = new WorldBuilder({ low: false });
+    buildHomeTown(b, town);
+    const clear = (x, z, label) => {
+      const hit = b.colliders.find((c) => {
+        if (c.q) return false;
+        const dx = x - c.x, dz = z - c.z;
+        const lx = dx * Math.cos(c.yaw) - dz * Math.sin(c.yaw);
+        const lz = dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw);
+        return Math.abs(1 - c.y) <= c.hy && Math.abs(lx) <= c.hx + 0.35 && Math.abs(lz) <= c.hz + 0.35;
+      });
+      assert.equal(hit, undefined, `${town.name}: ${label} at ${x},${z}`);
+    };
+    clear(town.spawn.x, town.spawn.z, 'the arrival');
+    for (const id of ['master_post', 'east_arch', 'coach_stop']) {
+      const a = homeAnchor(town, id);
+      clear(a.x, a.z, id);
+    }
+    const stall = homeAnchor(town, 'stall_home');
+    clear(stall.keeper.x, stall.keeper.z, 'the stall keeper');
+    const stop = COACH_STOPS[town.zone];
+    clear(stop.alight.x, stop.alight.z, 'the coach alight');
+    // The street from the arrival to the coach stays walkable.
+    for (let x = town.spawn.x; x <= stop.x; x += 1) if (Math.abs(x) > 2) clear(x, 0, 'the main street');
+  }
+});

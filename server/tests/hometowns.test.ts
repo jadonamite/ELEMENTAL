@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { advanceMission, COACH_FARE, COACH_STOPS, homeTownOf, TREASURY_ACCOUNT_ID } from '@elements/shared';
+import { createOrGetAccount, migrateDatabase, setDatabase, storeRising } from '../src/db.js';
+import { getMission, missionChoice, saveMission } from '../src/story/missionService.js';
+import { getAccountBalance, recordTransaction } from '../src/economy/index.js';
+import { residenceOf, townOf } from '../src/economy/coachService.js';
+import { ZoneWorld, type Identity } from '../src/net/world.js';
+import { ZoneEconomy } from '../src/net/zone-economy.js';
+import { layoutFor } from '../src/net/zones.js';
+import { ZoneRoom } from '../src/rooms/ZoneRoom.js';
+import { setTokenVerifier } from '../src/auth.js';
+import { resetPresence } from '../src/net/presence.js';
+
+const who = (accountId: string, element = 'AQUES'): Identity => ({ accountId, role: 'Shaper', element, tier: 0 });
+
+function fresh() {
+  const db = new DatabaseSync(':memory:');
+  migrateDatabase(db);
+  setDatabase(db);
+  return db;
+}
+
+test('each home town is a quiet zone of its own, with its arrival as the respawn', () => {
+  for (const nation of ['AQUES', 'TERRA', 'AURA'] as const) {
+    const town = homeTownOf(nation)!;
+    const layout = layoutFor(town.zone);
+    assert.deepEqual(layout.respawn, { x: town.spawn.x, z: town.spawn.z });
+    assert.equal(layout.enemies.length, 0);
+  }
+});
+
+test('the post coach carries a newcomer from Varda to Sindr for nothing, and nobody to the capital', () => {
+  const db = fresh();
+  storeRising('newbie', { role: 'Shaper', element: 'AQUES' }, db);
+  createOrGetAccount('newbie', db);
+  const world = new ZoneWorld('varda', () => 0.5);
+  const econ = new ZoneEconomy(world, db, () => 1_000, () => 0.99);
+  const p = world.join('N', who('newbie'), 0);
+  p.x = COACH_STOPS.varda.x; p.z = COACH_STOPS.varda.z;
+  const wrong = econ.boardCoach('N', 'chromara');
+  assert.equal(wrong.ride, undefined, 'Varda\'s coach runs to Sindr only');
+  const { ride } = econ.boardCoach('N', 'sindr');
+  assert.deepEqual(ride, { from: 'varda', to: 'sindr', fare: 0 });
+  assert.equal(getAccountBalance('newbie', db), 0);
+  const g = world.join('G', who('guest:g'), 0);
+  g.x = COACH_STOPS.varda.x; g.z = COACH_STOPS.varda.z;
+  assert.equal(econ.boardCoach('G').ride?.to, 'sindr', 'a guest newcomer rides too');
+  econ.dispose(); db.close();
+});
+
+test('a traveller signed in at the gate pays the fare from Sindr to a home town and back', () => {
+  const db = fresh();
+  createOrGetAccount('t', db);
+  recordTransaction({ from: TREASURY_ACCOUNT_ID, to: 't', amount: 20, reason: 'genesis' }, db);
+  storeRising('t', { role: 'Shaper', element: 'IGNIS' }, db);
+  let state = getMission('t', db);
+  for (const e of ['training_complete', 'register', 'take_pouch'] as const) state = advanceMission(state, e, false);
+  saveMission('t', state, db);
+  const before = getAccountBalance('t', db);
+  const world = new ZoneWorld('naust', () => 0.5);
+  const econ = new ZoneEconomy(world, db, () => 1_000, () => 0.99);
+  const p = world.join('T', who('t', 'IGNIS'), 0);
+  p.x = COACH_STOPS.naust.x; p.z = COACH_STOPS.naust.z;
+  assert.deepEqual(econ.boardCoach('T').ride, { from: 'naust', to: 'sindr', fare: COACH_FARE });
+  assert.equal(getAccountBalance('t', db), before - COACH_FARE);
+  econ.dispose(); db.close();
+});
+
+test('training with your own master counts at home', () => {
+  const db = fresh();
+  storeRising('h', { role: 'Shaper', element: 'TERRA' }, db);
+  const snap = missionChoice('h', 'training_complete', 'op-1', { zone: 'halda', x: 0, y: 0, z: 0 }, db);
+  assert.equal(snap.state.flags.training_complete, true);
+});
+
+test('Room: a newcomer wakes at home, lives there, and the post coach sets them down at Sindr', async () => {
+  const db = fresh();
+  resetPresence();
+  storeRising('aq', { role: 'Shaper', element: 'AQUES' }, db);
+  storeRising('fire', { role: 'Shaper', element: 'IGNIS' }, db);
+  createOrGetAccount('aq', db);
+  let token = 'aq';
+  setTokenVerifier(async () => ({ userId: token }));
+  const sent: Array<{ type: string; body: unknown }> = [];
+  const client = { sessionId: 'S', send(type: string, body: unknown) { sent.push({ type, body }); } } as unknown as Parameters<ZoneRoom['onJoin']>[0];
+  const varda = new ZoneRoom();
+  varda.world = new ZoneWorld('varda');
+  varda.economy = new ZoneEconomy(varda.world, db);
+  const halda = new ZoneRoom();
+  halda.world = new ZoneWorld('halda');
+  halda.economy = new ZoneEconomy(halda.world, db);
+  try {
+    await assert.rejects(halda.onAuth(client, { zone: 'halda' }, { token: 't' }), /post coach from Sindr/, 'not their nation\'s town');
+    await varda.onAuth(client, { zone: 'varda' }, { token: 't' });
+    varda.onJoin(client, {}, who('aq'));
+    assert.equal(residenceOf('aq', db)?.town, 'varda');
+    assert.equal(townOf('aq', db), 'varda');
+    const p = varda.world.players.get('S')!;
+    p.x = COACH_STOPS.varda.x; p.z = COACH_STOPS.varda.z;
+    (varda as unknown as { rideCoach(c: typeof client, to?: unknown): void }).rideCoach(client, 'sindr');
+    const depart = sent.find(m => m.type === 'coach_depart')?.body as { to: string; zone: string };
+    assert.equal(depart.to, 'sindr');
+    assert.equal(varda.world.players.has('S'), false);
+    assert.equal(residenceOf('aq', db), null, 'abroad: Sindr is where they resume');
+    await assert.rejects(varda.onAuth(client, { zone: 'varda' }, { token: 't' }), /post coach from Sindr/, 'no walking back home');
+    token = 'fire';
+    await assert.rejects(varda.onAuth(client, { zone: 'varda' }, { token: 't' }), /post coach from Sindr/);
+  } finally {
+    varda.economy.dispose(); halda.economy.dispose(); setTokenVerifier(null); resetPresence(); db.close();
+  }
+});
