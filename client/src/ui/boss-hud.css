@@ -1,0 +1,105 @@
+.boss-hud {
+  --boss-glow: var(--color-ignis-glow);
+  position: fixed;
+  top: var(--space-4);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  width: min(36rem, calc(100vw - var(--space-8)));
+  pointer-events: none;
+  font-family: var(--font-family-body);
+  color: var(--color-text-primary);
+  text-align: center;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.85);
+}
+.boss-hud[data-element='AQUES'] { --boss-glow: var(--color-aques-glow); }
+.boss-hud[data-element='TERRA'] { --boss-glow: var(--color-terra-glow); }
+.boss-hud[data-element='AURA'] { --boss-glow: var(--color-aura-glow, #dfe8ff); }
+
+.boss-hud header {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-1);
+}
+.boss-title {
+  margin: 0;
+  font-family: var(--font-family-display);
+  font-size: 1.35rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.boss-phase { font-size: 0.8rem; color: var(--boss-glow); }
+
+.boss-bar {
+  position: relative;
+  height: 14px;
+  background: rgb(12 10 8 / 0.72);
+  border: 1px solid rgb(240 220 190 / 0.25);
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+  box-shadow: 0 0 18px rgb(0 0 0 / 0.5);
+}
+.boss-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--boss-glow) 55%, black), var(--boss-glow));
+  box-shadow: inset 0 0 8px rgb(255 255 255 / 0.25);
+  transition: transform 0.35s var(--ease-out);
+}
+.boss-count {
+  position: relative;
+  font-size: 0.7rem;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.boss-hud.asleep .boss-fill { filter: saturate(0.25) brightness(0.6); }
+
+.boss-lines {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-1) 0 0;
+  font-size: 0.75rem;
+  color: var(--color-text-secondary);
+}
+.boss-lines span:empty { display: none; }
+.boss-hazard {
+  margin: var(--space-2) 0 0;
+  min-height: 1.2em;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--boss-glow);
+}
+.boss-hazard[data-phase='warn'] { animation: boss-warn 0.6s ease-in-out infinite alternate; }
+@keyframes boss-warn { from { opacity: 0.55; } to { opacity: 1; } }
+.boss-rivals { margin: var(--space-1) 0 0; font-size: 0.75rem; color: var(--color-text-secondary); }
+.boss-rivals:empty, .boss-hazard:empty { display: none; }
+.boss-closing {
+  margin: var(--space-3) 0 0;
+  font-family: var(--font-family-display);
+  font-size: 1.1rem;
+}
+
+.rival-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 11;
+  padding: 1px 6px;
+  font-family: var(--font-family-body);
+  font-size: 0.7rem;
+  white-space: nowrap;
+  color: #f2e6d8;
+  background: rgb(20 14 12 / 0.6);
+  border-left: 2px solid var(--color-ignis-glow);
+  border-radius: var(--radius-xs);
+  pointer-events: none;
+}
+.rival-tag[data-element='AQUES'] { border-left-color: var(--color-aques-glow); }
+.rival-tag[data-element='TERRA'] { border-left-color: var(--color-terra-glow); }
+.rival-tag[data-element='AURA'] { border-left-color: var(--color-aura-glow, #dfe8ff); }
+.rival-tag[data-stance='push']::after { content: ' • pressing'; color: #ffb070; }

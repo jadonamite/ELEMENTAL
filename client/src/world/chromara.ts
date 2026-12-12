@@ -16,6 +16,8 @@ import {
   Vector3,
   WebGLRenderer,
   WebGLRenderTarget,
+  BoxGeometry,
+  Mesh as DrawnMesh,
   type Material,
   type Mesh,
   type Object3D,
@@ -32,7 +34,7 @@ import { CHROMARA_SPAWN } from '../../../shared/src/world/chromara/chromara.js';
 import { SANITIZE_SHADER, SHADOW_RADIUS, SharpenPass } from '../env/postprocessing.js';
 import { installSpecularAA } from '../env/specular-aa.js';
 import { createAoMaterial, WorldBuilder, type Bucket } from './builder.js';
-import { buildChromara } from './chromara-city.js';
+import { buildChromara, PORTCULLIS } from './chromara-city.js';
 import { skyUniforms, WorldClock } from './clock.js';
 import { createEmbers, createFires, createForgeMaterial, createLavaMaterial, createPaperMaterial, createSmoke, createWaterMaterial, createWetMaterial, createWindowMaterial, LightPool, nightness, STEAM, worldTime } from './effects.js';
 import { installHaze } from './haze.js';
@@ -169,6 +171,19 @@ export async function createChromara(canvas: HTMLCanvasElement): Promise<Zone> {
     return inTurn(() => warm(renderer, into, camera, object, composer.renderTarget1, onProgress));
   };
 
+  // The road gate's portcullis: down (and solid) unless the Unnamed is up, then it winds up into the arch.
+  const iron = lib.get('blackened_rusted_iron');
+  const portcullis = new Group();
+  const bar = new BoxGeometry(0.18, PORTCULLIS.h, 0.18), rail = new BoxGeometry(PORTCULLIS.w / 2 + 0.6, 0.18, 0.18);
+  for (let i = -4; i <= 4; i++) {
+    const m = new DrawnMesh(bar, iron); m.position.set(i * 0.75, PORTCULLIS.h / 2, 0); m.castShadow = true; portcullis.add(m);
+  }
+  for (const y of [2, 5, 8]) { const m = new DrawnMesh(rail, iron); m.position.set(0, y, 0); m.castShadow = true; portcullis.add(m); }
+  portcullis.position.set(PORTCULLIS.x, 0, PORTCULLIS.z);
+  scene.add(portcullis);
+  const gateSolid = world.createCollider(RAPIER.ColliderDesc.cuboid(PORTCULLIS.w / 2, 6, 1.5).setTranslation(PORTCULLIS.x, 6, PORTCULLIS.z));
+  let gateOpen = false, gateLift = 0;
+
   const focus = new Vector3(CHROMARA_SPAWN.x, 0, CHROMARA_SPAWN.z);
   let followed: Vector3 | null = null;
   let last = performance.now();
@@ -185,6 +200,8 @@ export async function createChromara(canvas: HTMLCanvasElement): Promise<Zone> {
     },
     surfaceAt: (x, y, z) => builder.treads.at(x, y, z) ?? 'worn_flagstones',
     warm: warmUp,
+    surface: (name) => lib.get(name),
+    hollowGate: { setOpen(open) { gateOpen = open; gateSolid.setEnabled(!open); } },
     follow(point) { followed = point; },
     groundStep: () => true,
     setSize(w, h) { resolution.resize(w, h); },
@@ -197,6 +214,8 @@ export async function createChromara(canvas: HTMLCanvasElement): Promise<Zone> {
       clock.update(dt);
       applyHour();
       rebakeEnv();
+      gateLift += ((gateOpen ? PORTCULLIS.lift : 0) - gateLift) * Math.min(1, dt * 0.8);
+      portcullis.position.y = gateLift;
       if (followed) focus.copy(followed);
       const texel = (span * 2) / sun.shadow.mapSize.x;
       const fx = Math.round(focus.x / texel) * texel, fz = Math.round(focus.z / texel) * texel;

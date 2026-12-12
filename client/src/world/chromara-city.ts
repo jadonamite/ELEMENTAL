@@ -499,13 +499,37 @@ function bossGate(b: WorldBuilder, rand: () => number): void {
   b.box('ashlar_stone_blocks', 0, 11.5, z, 12, 5, 4);
   b.box('red_lacquer', 0, 11, z - 2.05, 8, 1.6, 0.1);
   b.box('gold_trim', 0, 11, z - 2.11, 7.2, 0.1, 0.03);
-  // The portcullis is down: the boss grounds are closed for now.
-  for (let i = -4; i <= 4; i++) b.box('blackened_rusted_iron', i * 0.75, 4.5, z, 0.18, 9, 0.18);
-  for (const y of [2, 5, 8]) b.box('blackened_rusted_iron', 0, y, z, 6.4, 0.18, 0.18);
-  b.solid(0, 6, z, 12, 12, 3);
+  // The portcullis hangs in the arch (see `portcullis`, raised in play while the Unnamed is up); its groove:
+  for (const s of [-1, 1]) b.box('blackened_rusted_iron', s * 3.35, 4.6, z, 0.3, 9.2, 0.4);
+  // Beyond the arch the road runs on a few paces to the head of the stair down to the Hollow. The Sentries'
+  // chain closes it there; the road itself takes a fighter on down.
+  const out = z + WALL_T / 2;
+  b.box('packed_dirt_road', 0, 0.02, out + 6, 7, 0.04, 12);
+  b.box('basalt_cobblestone', 0, 0.015, out + 6, 9, 0.03, 12);
+  b.solid(0, -0.5, out + 7, 14, 1, 16);
+  for (const s of [-1, 1]) {
+    b.box('ashlar_stone_blocks', s * 4.8, 0.5, out + 6, 0.6, 1, 12);
+    b.box('pale_stone', s * 4.8, 1.04, out + 6, 0.72, 0.08, 12.1);
+    b.solid(s * 4.8, 1, out + 6, 0.6, 2, 12);
+  }
+  // The stair falling away into the haze, and the drop on either side of it.
+  for (let i = 0; i < 12; i++) b.box('ashlar_stone_blocks', 0, -0.36 - i * 0.72, out + 12.45 + i * 0.9, 6.4, 0.72, 0.95);
+  // The chain: two iron posts and a sagging chain between them, across the head of the stair.
+  for (const s of [-1, 1]) {
+    b.box('blackened_rusted_iron', s * 3.1, 0.6, out + 10.5, 0.26, 1.2, 0.26);
+    b.box('blackened_rusted_iron', s * 3.1, 1.25, out + 10.5, 0.38, 0.1, 0.38);
+  }
+  for (let i = 0; i < 12; i++) {
+    const t = (i + 0.5) / 12, x = -3 + t * 6, y = 1.05 - Math.sin(t * Math.PI) * 0.35;
+    b.box('blackened_rusted_iron', x, y, out + 10.5, 0.5, i % 2 ? 0.07 : 0.16, i % 2 ? 0.16 : 0.07);
+  }
+  b.solid(0, 1, out + 10.6, 7, 2, 0.4);
   brazier(b, -5, z1 - 6, 0);
   brazier(b, 5, z1 - 6, 0);
 }
+
+/** Where Chromara's road-gate portcullis hangs: its centre when down, and its size. */
+export const PORTCULLIS = { x: 0, z: CHROMARA_BOUNDS.z1 + WALL_T / 2, w: 12, h: 9, lift: 8.6 } as const;
 
 function streets(b: WorldBuilder, rand: () => number): void {
   // The west avenue, arch to plaza: guild and noble houses.

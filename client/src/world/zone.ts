@@ -107,6 +107,10 @@ export interface Zone {
   land?: LandMap;
   /** The point the shadows and the nearest lights follow, usually the hero. */
   follow(point: Vector3): void;
+  /** The zone's own textured surface, for pieces raised during play (a portcullis, a pillar of stone). */
+  surface?(name: Surface): Material;
+  /** Chromara's road gate to the Hollow: its portcullis rises while the Unnamed is up. */
+  hollowGate?: { setOpen(open: boolean): void };
   groundStep(controller: { position: Vector3; place(x: number, y: number, z: number): void }): boolean;
   setSize(width: number, height: number): void;
   render(): void;

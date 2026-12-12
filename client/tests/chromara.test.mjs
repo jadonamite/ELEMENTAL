@@ -68,13 +68,15 @@ test('From the coach yard a traveller can walk to every place the city serves', 
   for (const [name, points] of Object.entries(routes)) assert.equal(walk(points), null, `${name} is walkable`);
 });
 
-test('The sealed statue, the shut Arena and the closed road gate keep the traveller out for now', () => {
+test('The sealed statue, the shut Arena and the chain on the road keep the traveller out', () => {
   const statue = chromaraAnchor('allborn_statue');
   assert.ok(blocked(statue.x, 1, statue.z), 'the statue is fenced and walled');
   const arena = chromaraAnchor('arena').door;
   assert.notEqual(walk([[arena.x, arena.z], [arena.x + 6, arena.z]]), null, 'the Arena grate is down');
   const gate = chromaraAnchor('boss_gate');
-  assert.notEqual(walk([[gate.x, gate.z], [gate.x, gate.z + 16]]), null, 'the road gate is shut');
+  // The portcullis in the arch rises and falls in play (see the Hollow's tests); past it, the Sentries' chain
+  // closes the head of the stair, and the road itself takes a fighter down.
+  assert.notEqual(walk([[gate.x, gate.z], [gate.x, gate.z + 30]]), null, 'the chain closes the stair');
 });
 
 test("The Arena registrar's desk stands before the grate, with her seat behind it", () => {

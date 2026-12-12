@@ -3,6 +3,7 @@ import { Group, type MeshStandardMaterial, type Mesh, type Object3D, type Scene,
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import balance from '../../../shared/balance.json';
 import { RemoteTrack, type EnemyView, type PlayerView, type TrackDelay } from '../../../shared/src/net/index.js';
+import { BOSS_RADIUS } from '../../../shared/src/economy/world-boss.js';
 import { AnimationPlayer } from '../anim/index.js';
 import { parseOutfit, type OutfitId } from '../body.js';
 import type { HeroInstance } from '../hero.js';
@@ -139,7 +140,7 @@ export class NetEnemy {
   readonly barHeight: number;
 
   get alive(): boolean { return this.view.state !== 'dead'; }
-  get radius(): number { return this.view.kind === 'hound' ? 0.6 : 0.38; }
+  get radius(): number { return this.view.kind === 'hound' ? 0.6 : this.view.kind === 'boss' ? BOSS_RADIUS : 0.38; }
 
   push(v: EnemyView, at?: number, now?: number): void {
     const wasDead = this.view.state === 'dead';

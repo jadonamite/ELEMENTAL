@@ -12,6 +12,7 @@ import type { EnemyTemplate } from '../enemy.js';
 import type { HeroInstance } from '../hero.js';
 import type { HoundTemplate } from '../monsters/hound.js';
 import { NetEnemy, RemotePlayer, type PuppetTemplate } from './puppets.js';
+import { NetBoss, NetRival } from './boss-puppet.js';
 import { RoomLink } from './wire.js';
 import { adjacentNetworkRegions, finitePoint, networkRegion } from './regions.js';
 
@@ -86,6 +87,15 @@ export class OnlineSession {
   readonly clock = new ServerClock();
   readonly players = new Map<string, RemotePlayer>();
   readonly enemies = new Map<string, NetEnemy>();
+  /** The world boss's blow landed, for the sound and the shake. */
+  onBossLand: ((move: 'slam' | 'sweep', boss: NetBoss) => void) | null = null;
+  /** The world boss in this zone, when there is one. */
+  get boss(): NetBoss | null {
+    for (const e of this.enemies.values()) if (e instanceof NetBoss) return e;
+    return null;
+  }
+  /** The rival guild's fighters in this zone. */
+  rivals(): NetRival[] { return [...this.enemies.values()].filter((e): e is NetRival => e instanceof NetRival); }
   you = '';
   /** How far in the past other players are drawn; see RemoteTrack. */
   trackDelay: TrackDelay = 'auto';
@@ -540,9 +550,19 @@ export class OnlineSession {
       seenEnemies.add(v.id);
       let e = this.enemies.get(v.id);
       if (!e) {
-        const template = v.kind === 'hound' ? this.houndTemplate : (this.villainTemplates.get(v.kind) ?? this.villainTemplate);
-        if (!template) continue;
-        e = new NetEnemy(v, template, this.game.scene, this.hudRoot, this.game.controller.position.y);
+        if (v.kind === 'boss') {
+          const boss = new NetBoss(v, this.game.scene, this.hudRoot);
+          boss.onLand = (move) => this.onBossLand?.(move, boss);
+          e = boss;
+        } else {
+          // The rival guild are benders: they wear the bender's body, with their names over them.
+          const template = v.kind === 'hound' ? this.houndTemplate
+            : (this.villainTemplates.get(v.kind === 'rival' ? 'bender' : v.kind) ?? this.villainTemplate);
+          if (!template) continue;
+          e = v.kind === 'rival'
+            ? new NetRival(v, template, this.game.scene, this.hudRoot, this.game.controller.position.y)
+            : new NetEnemy(v, template, this.game.scene, this.hudRoot, this.game.controller.position.y);
+        }
         this.enemies.set(v.id, e);
       }
       e.push(v, s.t, arrived);
@@ -640,7 +660,8 @@ export class OnlineSession {
     if (limb === 'blade') reach = Math.max(reach, combat.weaponReach);
     const c = this.game.controller;
     for (const e of this.enemies.values()) {
-      if (!e.alive || e.lastSwing === combat.swing) continue;
+      // The rival guild fight the boss beside you; a swing passes them by.
+      if (!e.alive || e.lastSwing === combat.swing || e instanceof NetRival) continue;
       const dx = e.model.position.x - c.position.x;
       const dz = e.model.position.z - c.position.z;
       const dist = Math.hypot(dx, dz);

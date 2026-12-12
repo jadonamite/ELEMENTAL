@@ -30,6 +30,13 @@ const VIEWS = [
   { town: 'chromara', name: 'chromara-allborn-statue', view: '8,34,0' },
   { town: 'chromara', name: 'chromara-lantern-lane', view: '14,40,1.5708' },
   { town: 'chromara', name: 'chromara-road-gate', view: '0,96,0' },
+  { town: 'chromara', name: 'chromara-road-gate-open', view: '0,104,0', extra: { bossRisen: '' } },
+  { town: 'hollow', name: 'hollow-causeway', view: '0,-56,0', extra: { bossElement: 'IGNIS' } },
+  { town: 'hollow', name: 'hollow-floor-ignis', view: '0,-30,0', extra: { bossElement: 'IGNIS' } },
+  { town: 'hollow', name: 'hollow-floor-aques', view: '18,-18,-0.785', extra: { bossElement: 'AQUES' } },
+  { town: 'hollow', name: 'hollow-floor-terra', view: '-20,14,2.3', extra: { bossElement: 'TERRA' } },
+  { town: 'hollow', name: 'hollow-floor-aura', view: '22,10,-2.0', extra: { bossElement: 'AURA' } },
+  { town: 'hollow', name: 'hollow-rim-to-city', view: '0,-20,3.1416', extra: { bossElement: 'IGNIS' } },
 ];
 const HOURS = [{ tag: 'day', night: 0 }, { tag: 'dusk', night: 0.5 }];
 
@@ -56,7 +63,8 @@ async function main() {
   try {
     for (const v of VIEWS) for (const h of HOURS) {
       const q = new URLSearchParams({ offline: '', skipIntro: '', night: String(h.night) });
-      if (v.town === 'chromara') q.set('zone', 'chromara');
+      if (v.town !== 'sindr') q.set('zone', v.town);
+      for (const [k, val] of Object.entries(v.extra ?? {})) q.set(k, val);
       if (v.view) q.set('view', v.view);
       if (v.arrive) q.set('arrive', v.arrive);
       await page.goto(`${base}?${q.toString().replace(/=(?=&|$)/g, '')}`);
