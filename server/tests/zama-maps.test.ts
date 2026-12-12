@@ -44,7 +44,7 @@ test('the map desk buries from the cache table, draws for the wallet, and settle
     return hash;
   } });
   const settings = { relayers: [privateKeyToAccount(generatePrivateKey())], deployment: { chainId: 11155111, maps: MAPS_AT, chroma: MAPS_AT, items: MAPS_AT, notes: MAPS_AT, carried: MAPS_AT } } as any;
-  const wallets = { of: (a: string) => a === 'holder' ? { accountId: a, address: WALLET, relayer: 0 } as any : null };
+  const wallets = { of: (a: string) => a === 'holder' ? { accountId: a, address: WALLET, relayer: 0 } as any : null, byAddress: () => null };
   const desk = new MapDesk({ settings, queue, client: client as any, fhe: () => ({ publicDecrypt: async () => ({ value: 1n, proof: '0xab' as Hex }) }) }, wallets);
   assert.equal(desk.canHold('holder'), true);
   assert.equal(desk.canHold('nobody'), false);
@@ -100,6 +100,26 @@ test('a chest map for a player with a wallet is sealed on chain: the server forg
     assert.equal(v.found, true);
     assert.ok(log.at(-1)!.startsWith(`dig ${out.cacheId} walleted 5 9`));
     assert.deepEqual(mapsOf('walleted', db), [], 'the claimed cache leaves the satchel');
+  } finally { useMapChain(null); db.close(); }
+});
+
+test('a sealed map the digger\'s wallet handed elsewhere is not dug for them, and the ledger moves it to the holder on chain', async () => {
+  const { db, log } = chainSetup({ finds: true });
+  let holder = 'walleted';
+  const c = { canHold: (a: string) => a === 'walleted' || a === 'friend', bury: async () => {}, drawMap: async () => {},
+    dig: async (cacheId: number, a: string) => { log.push(`dig ${cacheId} ${a}`); return { found: true, claimed: true }; },
+    holderOf: async () => holder } satisfies MapChain;
+  useMapChain(c);
+  try {
+    const out = buryCache({ source: 'chest', holder: 'walleted', now: T0 }, db, fixed(0))!;
+    await mapChainSettled();
+    holder = 'wallet:0x00000000000000000000000000000000000000ee';
+    const at = { x: out.square.cornerX + 5.5, z: out.square.cornerZ + 9.2 };
+    const v = await digOnChain('walleted', out.square, [out.cacheId], offsetIn(out.square, at.x, at.z), T0 + 1, db);
+    assert.equal(v.found, false);
+    assert.equal(log.filter((l) => l.startsWith('dig')).length, 0, 'nothing is dug on chain for a map they no longer hold');
+    assert.deepEqual(mapsOf('walleted', db), []);
+    assert.equal((db.prepare('SELECT holder FROM treasure_maps WHERE id = ?').get(out.mapId) as { holder: string }).holder, holder);
   } finally { useMapChain(null); db.close(); }
 });
 

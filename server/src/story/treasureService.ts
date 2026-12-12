@@ -31,6 +31,8 @@ export interface MapChain {
   walletOf?(accountId: string): string | null;
   /** True when Maps.sol has map `mapId` in this player's wallet. */
   holderIs?(mapId: number, accountId: string): Promise<boolean>;
+  /** Who Maps.sol has holding map `mapId`: the account bound to that wallet, or `wallet:<address>` for one no player has. */
+  holderOf?(mapId: number): Promise<string>;
 }
 
 let chain: MapChain | null = null;
@@ -281,6 +283,18 @@ export async function digOnChain(accountId: string, square: DigSquare, cacheIds:
   const c = chain;
   if (!c) return { found: false, square };
   for (const cacheId of cacheIds) {
+    // The chain decides who holds a sealed map: one the digger's wallet handed elsewhere is no longer theirs to dig
+    // with, and the ledger moves it to match.
+    if (c.holderOf) {
+      const map = db.prepare('SELECT id FROM treasure_maps WHERE cache_id = ? AND holder = ?').get(cacheId, accountId) as { id: number } | undefined;
+      if (map) {
+        const holder = await c.holderOf(map.id);
+        if (holder !== accountId) {
+          db.prepare('UPDATE treasure_maps SET holder = ? WHERE id = ? AND holder = ?').run(holder, map.id, accountId);
+          continue;
+        }
+      }
+    }
     const verdict = await track(c.dig(cacheId, accountId, here.x, here.z, `${cacheId}:${accountId}:${now}`));
     if (!verdict.found) continue;
     if (verdict.claimed) {

@@ -14,7 +14,7 @@ export const CACHE_TABLE: Hex = lootTableId(TREASURE.lootTable);
 export interface DigVerdict { found: boolean; claimed: boolean }
 
 export class MapDesk extends Desk {
-  constructor(d: DeskDeps, private readonly wallets: Pick<WalletBook, 'of'>) { super(d); }
+  constructor(d: DeskDeps, private readonly wallets: Pick<WalletBook, 'of' | 'byAddress'>) { super(d); }
 
   private get address(): Address {
     const a = this.d.settings.deployment.maps;
@@ -44,6 +44,12 @@ export class MapDesk extends Desk {
     if (!w) return false;
     const holder = await this.d.client.readContract({ address: this.address, abi: mapsAbi, functionName: 'holderOf', args: [BigInt(mapId)] }) as Address;
     return holder.toLowerCase() === w.address.toLowerCase();
+  }
+
+  /** Who the contract has holding map `mapId`: the player bound to that wallet, or `wallet:<address>`. */
+  async holderOf(mapId: number): Promise<string> {
+    const holder = await this.d.client.readContract({ address: this.address, abi: mapsAbi, functionName: 'holderOf', args: [BigInt(mapId)] }) as Address;
+    return this.wallets.byAddress(holder)?.accountId ?? `wallet:${holder.toLowerCase()}`;
   }
 
   /** Buries cache `cacheId` in `square`: the contract rolls the spot. */

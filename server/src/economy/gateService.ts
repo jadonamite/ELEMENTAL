@@ -89,12 +89,31 @@ function passGateNow(accountId: string, gate: string, inspect: boolean, db: Data
 }
 
 /** A passage settled on chain: the opened verdict, when there was one. Answers whether the traveller was flagged. */
-export function recordChainPassage(accountId: string, gate: string, action: 'wave' | 'inspect', verdict: GateVerdict | null, db: DatabaseSync = getDatabase(), now = Date.now()): boolean {
+export function recordChainPassage(accountId: string, gate: string, action: 'wave' | 'inspect', verdict: GateVerdict | null, db: DatabaseSync = getDatabase(), now = Date.now(), id: string = randomUUID()): boolean {
   return withSavepoint(db, () => {
-    db.prepare('INSERT INTO gate_passages (id, account_id, gate, action, verdict, paid, on_chain, at) VALUES (?, ?, ?, ?, ?, NULL, 1, ?)')
-      .run(randomUUID(), accountId, gate, action, verdict, now);
-    return flagIfUnpaid(accountId, verdict, db);
+    const added = db.prepare('INSERT OR IGNORE INTO gate_passages (id, account_id, gate, action, verdict, paid, on_chain, at) VALUES (?, ?, ?, ?, ?, NULL, 1, ?)')
+      .run(id, accountId, gate, action, verdict, now);
+    return Number(added.changes) > 0 && flagIfUnpaid(accountId, verdict, db);
   });
+}
+
+/** The passage id of an inspection on chain: the record is written once its call is mined, before the verdict opens. */
+export const chainInspectionPassage = (inspectionId: bigint | number | string): string => `chain:inspect:${inspectionId}`;
+
+/** An inspection whose verdict has now opened. Answers whether the traveller was flagged (once only). */
+export function openChainPassage(id: string, verdict: GateVerdict, db: DatabaseSync = getDatabase()): boolean {
+  return withSavepoint(db, () => {
+    const row = db.prepare('SELECT account_id FROM gate_passages WHERE id = ? AND verdict IS NULL').get(id) as { account_id: string } | undefined;
+    if (!row) return false;
+    db.prepare('UPDATE gate_passages SET verdict = ? WHERE id = ?').run(verdict, id);
+    return flagIfUnpaid(row.account_id, verdict, db);
+  });
+}
+
+/** Inspections on chain whose verdict has not opened yet (the decryption or its proof failed), oldest first. */
+export function unopenedChainPassages(db: DatabaseSync = getDatabase()): Array<{ id: string; accountId: string; inspectionId: bigint }> {
+  const rows = db.prepare("SELECT id, account_id FROM gate_passages WHERE on_chain = 1 AND action = 'inspect' AND verdict IS NULL AND id LIKE 'chain:inspect:%' ORDER BY at").all() as Array<{ id: string; account_id: string }>;
+  return rows.map((r) => ({ id: r.id, accountId: r.account_id, inspectionId: BigInt(r.id.slice('chain:inspect:'.length)) }));
 }
 
 /** The road's band for a traveller, as scanned on leaving a gate (on chain, the opened band). */

@@ -169,5 +169,12 @@ export function startZama(): void {
   if (z.maps) useMapChain(z.maps);
   // Coin the ledger owes a wallet player (a plot's takings, a guild's purse) is paid from the treasury on chain.
   useChainPayout((accountId, amount, onceKey) => z.payFromTreasury(accountId, BigInt(amount), 'town_payout', onceKey));
+  // Gate verdicts that could not be read when the traveller passed are read again every few minutes.
+  if (z.gate) {
+    const gate = z.gate;
+    const sweep = () => { void gate.reopen().catch(() => undefined); };
+    setTimeout(sweep, 30_000).unref();
+    setInterval(sweep, 5 * 60_000).unref();
+  }
   console.log(`[chain] on: ${z.settings.relayers.length} relayers, treasury ${z.settings.treasury.address}`);
 }
