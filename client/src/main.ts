@@ -1770,6 +1770,14 @@ async function main(): Promise<void> {
       // The Hollow turned this page away (the boss has sunk, or the pass down from the road gate ran out):
       // back up to Chromara's road gate, rather than a page that would be refused again on every reload.
       if (inHollow && /road gate/.test(message)) { status(message); window.location.replace(hollowUrl('chromara', window.location.href, false)); return; }
+      // A guest who opened the field's address directly: the fields are for those who have signed in.
+      if (inField && /Sign in to walk out/.test(message)) {
+        status(message);
+        const back = new URL(window.location.href);
+        back.searchParams.delete('zone');
+        window.location.replace(back.toString());
+        return;
+      }
       status(`World connection failed. Reload to retry: ${message}`);
     });
   }
