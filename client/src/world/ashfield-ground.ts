@@ -1,4 +1,5 @@
-import { seeded, type WorldBuilder } from './builder.js';
+import { seeded, type Bucket, type WorldBuilder } from './builder.js';
+import type { Surface } from './materials.js';
 import { LAND_FIELDS, PLOT_SIZE, type LandField, type PlotSite } from '../../../shared/src/economy/land.js';
 import { brazier, noticeBoard, registrarDesk, roofedGate, well } from './style-kit.js';
 import { handCart, lampPost, timberStack } from './street.js';
@@ -26,22 +27,51 @@ export const GATE_Z = ASHFIELD.bounds.z0;
 /** The field's boundary wall: its height, and how far outside the bounds it runs. */
 const WALL_H = 1.1;
 
+/**
+ * What a nation's field is made of. The surveyor lays every field out alike (the Lord's surveyors work to one
+ * plan), so only the stone, the banners and what grows in the margins change from nation to nation.
+ */
+export interface FieldLook {
+  /** The band of ground under the walls, and the scars in the earth. */
+  crust: Surface;
+  /** The road's crown and the plots' paths. */
+  setts: Surface;
+  /** The field wall's stone, and its coping. */
+  wall: Surface; cap: Surface;
+  /** The Lord's banners and the plots' number plaques. */
+  banner: Surface;
+  /** The glow in the stone at the head of the road, and its light. */
+  glow: Bucket; light: number;
+  /** One thing standing in the margin between the plots and the wall. */
+  margin(b: WorldBuilder, x: number, z: number, rand: () => number): void;
+}
+
+/** The Ashfield's own look: Sindr's ashlar and red lacquer, cooled crust, burnt trees and a lava stone. */
+export const IGNIS_FIELD: FieldLook = {
+  crust: 'cooled_lava_crust', setts: 'basalt_cobblestone', wall: 'ashlar_stone_blocks', cap: 'pale_stone', banner: 'red_lacquer',
+  glow: 'lava', light: 0xff6a20,
+  margin(b, x, z, rand) {
+    b.prop('dead_burnt_tree', x, z, rand() * 6.3, 0.9 + rand() * 0.4);
+    b.solid(x, 2, z, 0.8, 4, 0.8);
+  },
+};
+
 /** The plot's road-side edge, in x: where its path meets it and where its gate stands. */
 export function plotFront(site: PlotSite): number {
   return site.x + site.face * (PLOT_SIZE / 2);
 }
 
 /** A run of the field's dry-stone wall from (ax, az) to (bx, bz): ashlar on a basalt footing, a pale coping. */
-function fieldWall(b: WorldBuilder, ax: number, az: number, bx: number, bz: number, rand: () => number): void {
+function fieldWall(b: WorldBuilder, ax: number, az: number, bx: number, bz: number, rand: () => number, look: FieldLook): void {
   const len = Math.hypot(bx - ax, bz - az);
   b.at((ax + bx) / 2, (az + bz) / 2, Math.atan2(bx - ax, bz - az));
   b.box('basalt_rock_face', 0, 0.18, 0, 1.0, 0.36, len);
-  b.box('ashlar_stone_blocks', 0, 0.36 + (WALL_H - 0.36) / 2, 0, 0.74, WALL_H - 0.36, len);
-  b.box('pale_stone', 0, WALL_H + 0.05, 0, 0.86, 0.1, len + 0.1);
+  b.box(look.wall, 0, 0.36 + (WALL_H - 0.36) / 2, 0, 0.74, WALL_H - 0.36, len);
+  b.box(look.cap, 0, WALL_H + 0.05, 0, 0.86, 0.1, len + 0.1);
   // Coping stones gone here and there, and a few fallen beside the wall.
   for (let s = -len / 2 + 2; s < len / 2 - 2; s += 5 + rand() * 6) {
     if (rand() < 0.5) continue;
-    b.box('ashlar_stone_blocks', 0.9, 0.18, s, 0.6, 0.36, 0.7, { y: rand() * 0.8 });
+    b.box(look.wall, 0.9, 0.18, s, 0.6, 0.36, 0.7, { y: rand() * 0.8 });
   }
   b.ao([-0.55, 0.01, -len / 2], [-0.55, 0.01, len / 2], [-0.9, 0, 0], 0.55);
   b.ao([0.55, 0.01, -len / 2], [0.55, 0.01, len / 2], [0.9, 0, 0], 0.55);
@@ -50,58 +80,65 @@ function fieldWall(b: WorldBuilder, ax: number, az: number, bx: number, bz: numb
   b.at(0, 0, 0);
 }
 
-function ground(b: WorldBuilder, rand: () => number): void {
+function ground(b: WorldBuilder, rand: () => number, look: FieldLook): void {
   const { x0, x1, z0, z1 } = ASHFIELD.bounds;
-  // Ash and cinder far round, so the field sits in the open land outside the walls.
-  b.box('ash_cinder_ground', 0, -0.06, -60, 520, 0.1, 520);
-  b.solid(0, -0.25, -60, 520, 0.5, 520);
-  // Inside the walls the ground is worked: a band of cooled crust under the walls, then turned earth.
-  b.box('cooled_lava_crust', 0, -0.045, (z0 + z1) / 2, x1 - x0 + 4, 0.1, z1 - z0 + 4);
+  // Inside the walls the ground is worked: a band of crust under the walls, then turned earth.
+  b.box(look.crust, 0, -0.045, (z0 + z1) / 2, x1 - x0 + 4, 0.1, z1 - z0 + 4);
   b.box('dirt_verge', 0, -0.04, (z0 + z1) / 2, x1 - x0 - 1.5, 0.1, z1 - z0 - 1.5);
   // The road: packed earth, basalt setts down its crown, worn flagstone kerbs.
   const len = z1 - z0 + 2, cz = (z0 + z1) / 2;
   b.box('packed_dirt_road', 0, -0.03, cz, ROAD_HALF * 2, 0.1, len);
-  b.box('basalt_cobblestone', 0, -0.025, cz, ROAD_HALF * 2 - 2.6, 0.1, len);
+  b.box(look.setts, 0, -0.025, cz, ROAD_HALF * 2 - 2.6, 0.1, len);
   for (const s of [-1, 1]) b.box('worn_flagstones', s * (ROAD_HALF - 0.2), -0.02, cz, 0.4, 0.1, len);
-  // Outside the gate the road runs on toward Sindr.
-  b.box('packed_dirt_road', 0, -0.03, z0 - 60, ROAD_HALF * 2, 0.1, 120);
-  b.box('basalt_cobblestone', 0, -0.025, z0 - 60, ROAD_HALF * 2 - 2.6, 0.1, 120);
   // A square at the gate, where the surveyor sits: flagstones out to his table and the well.
   b.box('worn_flagstones', 0, -0.022, z0 + 14, 26, 0.1, 18);
-  b.box('basalt_cobblestone', 0, -0.018, z0 + 14, 10, 0.1, 18);
-  // Cart ruts along the road and old burn scars in the earth.
-  for (const s of [-1.4, 1.4]) b.box('cooled_lava_crust', s, -0.015, cz, 0.3, 0.1, len - 4);
+  b.box(look.setts, 0, -0.018, z0 + 14, 10, 0.1, 18);
+  // Cart ruts along the road and old scars in the earth.
+  for (const s of [-1.4, 1.4]) b.box(look.crust, s, -0.015, cz, 0.3, 0.1, len - 4);
   for (let i = 0; i < 22; i++) {
     const x = (rand() < 0.5 ? -1 : 1) * (26 + rand() * 6), z = z0 + 4 + rand() * (z1 - z0 - 8);
-    b.box('cooled_lava_crust', x, -0.02, z, 1 + rand() * 2, 0.1, 1 + rand() * 3, { y: rand() * 3 });
+    b.box(look.crust, x, -0.02, z, 1 + rand() * 2, 0.1, 1 + rand() * 3, { y: rand() * 3 });
   }
 }
 
+/** The road out of the field gate, `len` metres toward the town, on ground that is otherwise the land's own. */
+function roadOut(b: WorldBuilder, len: number, look: FieldLook): void {
+  const z0 = ASHFIELD.bounds.z0;
+  b.box('packed_dirt_road', 0, -0.03, z0 - len / 2, ROAD_HALF * 2, 0.1, len);
+  b.box(look.setts, 0, -0.025, z0 - len / 2, ROAD_HALF * 2 - 2.6, 0.1, len);
+}
+
+/** Ash and cinder far round the Ashfield, so it sits in the open land outside Sindr's walls. */
+function ashRound(b: WorldBuilder): void {
+  b.box('ash_cinder_ground', 0, -0.06, -60, 520, 0.1, 520);
+  b.solid(0, -0.25, -60, 520, 0.5, 520);
+}
+
 /** The field's walls round its bounds, the road gate at the south end, and the north end closed. */
-function walls(b: WorldBuilder, rand: () => number): void {
+function walls(b: WorldBuilder, rand: () => number, look: FieldLook): void {
   const { x0, x1, z0, z1 } = ASHFIELD.bounds;
   const gap = ROAD_HALF + 1.8;
-  fieldWall(b, x0, z0, -gap, z0, rand);
-  fieldWall(b, gap, z0, x1, z0, rand);
-  fieldWall(b, x0, z0, x0, z1, rand);
-  fieldWall(b, x1, z0, x1, z1, rand);
-  fieldWall(b, x0, z1, x1, z1, rand);
+  fieldWall(b, x0, z0, -gap, z0, rand, look);
+  fieldWall(b, gap, z0, x1, z0, rand, look);
+  fieldWall(b, x0, z0, x0, z1, rand, look);
+  fieldWall(b, x1, z0, x1, z1, rand, look);
+  fieldWall(b, x0, z1, x1, z1, rand, look);
   // Stone piers at the corners and the gate, each capped.
   for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [-gap, z0], [gap, z0]] as const) {
-    b.box('ashlar_stone_blocks', x, 0.8, z, 1.3, 1.6, 1.3);
-    b.box('pale_stone', x, 1.66, z, 1.5, 0.14, 1.5);
+    b.box(look.wall, x, 0.8, z, 1.3, 1.6, 1.3);
+    b.box(look.cap, x, 1.66, z, 1.5, 0.14, 1.5);
     b.solid(x, 0.85, z, 1.3, 1.7, 1.3);
   }
   // The field's gate across the road: a roofed gate of the town's common rank, its leaves open, looking in.
   roofedGate(b, 0, z0, 0, 0, ROAD_HALF * 2 + 1.4, 'common', rand);
   // The Lord's board over the gate, and his banners either side of the road inside it.
-  b.box('red_lacquer', 0, 2.85, z0 + 0.22, 2.4, 0.5, 0.06);
+  b.box(look.banner, 0, 2.85, z0 + 0.22, 2.4, 0.5, 0.06);
   b.box('gold_trim', 0, 2.85, z0 + 0.26, 2.1, 0.05, 0.02);
   for (const s of [-1, 1]) {
     b.at(s * (ROAD_HALF + 2.6), z0 + 2.4, 0);
     b.box('charred_timber_beams', 0, 2.6, 0, 0.16, 5.2, 0.16);
-    b.box('red_lacquer', 0, 5.05, 0, 1.3, 0.08, 0.08);
-    b.box('red_lacquer', 0, 3.85, 0.05, 1.15, 2.3, 0.03);
+    b.box(look.banner, 0, 5.05, 0, 1.3, 0.08, 0.08);
+    b.box(look.banner, 0, 3.85, 0.05, 1.15, 2.3, 0.03);
     b.box('gold_trim', 0, 2.85, 0.07, 1.15, 0.1, 0.02);
     b.box('basalt_rock_face', 0, 0.25, 0, 0.6, 0.5, 0.6);
     b.solid(0, 1.3, 0, 0.4, 2.6, 0.4);
@@ -153,7 +190,7 @@ function surveyor(b: WorldBuilder, rand: () => number): void {
  * Each plot as the surveyor staked it: corner stones, stakes and a cord along its edges, a cleared path from the
  * road to its gate, and its number on a post at the gate. What the owner raises on it is drawn over this.
  */
-function plots(b: WorldBuilder, rand: () => number): void {
+function plots(b: WorldBuilder, rand: () => number, look: FieldLook): void {
   const half = PLOT_SIZE / 2;
   for (const [n, site] of ASHFIELD.plots.entries()) {
     b.at(0, 0, 0);
@@ -178,14 +215,14 @@ function plots(b: WorldBuilder, rand: () => number): void {
     // The path from the road to the plot's gate, setts with a kerb.
     const front = plotFront(site), from = site.face * ROAD_HALF;
     const px = (front + from) / 2, plen = Math.abs(front - from);
-    b.box('basalt_cobblestone', px, -0.02, site.z, plen + 0.4, 0.1, 2.4);
+    b.box(look.setts, px, -0.02, site.z, plen + 0.4, 0.1, 2.4);
     for (const s of [-1, 1]) b.box('worn_flagstones', px, -0.015, site.z + s * 1.3, plen + 0.4, 0.1, 0.3);
     // The number post at the gate's south side: a timber post, a red lacquer plaque, the number in pale strokes.
     const postZ = site.z - 2.2;
     b.at(front, postZ, site.face > 0 ? Math.PI / 2 : -Math.PI / 2);
     b.box('basalt_rock_face', 0, 0.2, 0, 0.5, 0.4, 0.5);
     b.box('charred_timber_beams', 0, 1.0, 0, 0.16, 2.0, 0.16);
-    b.box('red_lacquer', 0, 1.55, 0.11, 0.5, 0.62, 0.05);
+    b.box(look.banner, 0, 1.55, 0.11, 0.5, 0.62, 0.05);
     b.box('gold_trim', 0, 1.88, 0.14, 0.44, 0.04, 0.02);
     // Its number as tally strokes: one long stroke per five, short ones for the rest.
     const num = n + 1;
@@ -199,7 +236,7 @@ function plots(b: WorldBuilder, rand: () => number): void {
 }
 
 /** The road's lights: braziers on the square, lamp posts up the road between the plot rows. */
-function lights(b: WorldBuilder): void {
+function lights(b: WorldBuilder, look: FieldLook): void {
   const { z1 } = ASHFIELD.bounds;
   const rows = [...new Set(ASHFIELD.plots.map((p) => p.z))];
   for (const [i, z] of rows.entries()) {
@@ -218,14 +255,14 @@ function lights(b: WorldBuilder): void {
   b.box('basalt_rock_face', 0, 0.3, 0, 2.6, 0.6, 1.4);
   b.box('ashlar_stone_blocks', 0, 1.3, 0, 1.4, 1.4, 0.7);
   b.box('pale_stone', 0, 2.05, 0, 1.7, 0.14, 0.9);
-  b.box('lava', 0, 1.4, 0.36, 0.5, 0.5, 0.02);
-  b.light(0, 1.6, 0.9, 0xff6a20, 4, 6, 0.3);
+  b.box(look.glow, 0, 1.4, 0.36, 0.5, 0.5, 0.02);
+  b.light(0, 1.6, 0.9, look.light, 4, 6, 0.3);
   b.solid(0, 1, 0, 2.6, 2, 1.4);
   b.at(0, 0, 0);
 }
 
 /** The margins between the plots and the walls: burnt trees, boulders, timber the plot-holders cut. */
-function margins(b: WorldBuilder, rand: () => number): void {
+function margins(b: WorldBuilder, rand: () => number, look: FieldLook): void {
   const { x0, x1, z0, z1 } = ASHFIELD.bounds;
   for (let z = z0 + 8; z < z1 - 4; z += 9 + rand() * 6) {
     for (const s of [-1, 1]) {
@@ -233,8 +270,7 @@ function margins(b: WorldBuilder, rand: () => number): void {
       const x = edge - s * (2.6 + rand() * 4);
       const pick = rand();
       if (pick < 0.45) {
-        b.prop('dead_burnt_tree', x, z, rand() * 6.3, 0.9 + rand() * 0.4);
-        b.solid(x, 2, z, 0.8, 4, 0.8);
+        look.margin(b, x, z, rand);
       } else if (pick < 0.75) {
         b.prop(rand() < 0.5 ? 'boulder_large' : 'rock_cluster_b', x, z, rand() * 6.3, 0.7 + rand() * 0.5);
         b.solid(x, 0.6, z, 1.8, 1.2, 1.8);
@@ -280,12 +316,37 @@ function sindrBeyond(b: WorldBuilder, rand: () => number): void {
 export function buildAshfield(b: WorldBuilder): void {
   const rand = seeded(53);
   b.at(0, 0, 0);
-  ground(b, rand);
-  walls(b, rand);
+  ashRound(b);
+  ground(b, rand, IGNIS_FIELD);
+  roadOut(b, 120, IGNIS_FIELD);
+  walls(b, rand, IGNIS_FIELD);
   surveyor(b, rand);
-  plots(b, rand);
-  lights(b);
-  margins(b, rand);
+  plots(b, rand, IGNIS_FIELD);
+  lights(b, IGNIS_FIELD);
+  margins(b, rand, IGNIS_FIELD);
   sindrBeyond(b, rand);
   b.at(0, 0, 0);
+}
+
+/**
+ * A home town's field of plots, laid out as the Ashfield is, where its `LandField` puts it out on the town's land:
+ * the field's own metres turned to face the town gate (a field north of its town is the Ashfield turned round).
+ * The road runs on from the field gate to the town gate. Laid a hair above the land's level pad.
+ */
+export function buildHomeField(b: WorldBuilder, field: LandField, look: FieldLook, seed: number): void {
+  const rand = seeded(seed);
+  // The field's metres to the town's: x = gateX + dir * lx, z = gateZ + dir * (lz + 72) (see `fieldAt`).
+  const dir = field.entry.facing === 0 ? 1 : -1;
+  const p = field.plots[0]!, q = ASHFIELD.plots[0]!;
+  const ox = p.x - dir * q.x, oz = p.z - dir * q.z;
+  b.rooted(ox, oz, dir > 0 ? 0 : Math.PI, 0.03, () => {
+    ground(b, rand, look);
+    // The town gate stands 34 metres from the field gate.
+    roadOut(b, 36, look);
+    walls(b, rand, look);
+    surveyor(b, rand);
+    plots(b, rand, look);
+    lights(b, look);
+    margins(b, rand, look);
+  });
 }

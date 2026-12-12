@@ -1,4 +1,4 @@
-import { DIG_SQUARES, SETTLEMENTS, TREASURE, digSquare, groundAt, rumourKind, rumourTarget, rumourWhen, rumourWords, squareAt, type DigSquare } from '../../../shared/src/index.js';
+import { DIG_SQUARES, SETTLEMENTS, TREASURE, digSquare, groundAt, landHeight, nationLandOf, rumourKind, rumourTarget, rumourWhen, rumourWords, squareAt, type DigSquare } from '../../../shared/src/index.js';
 import type { BoardRumours, SealedRumour } from '../economy/api.js';
 import type { NoticeBoardRumours } from '../economy/notice-board-window.js';
 import { Vector3 } from 'three';
@@ -50,10 +50,13 @@ export function bearing(from: { x: number; z: number }, to: { x: number; z: numb
  * The map as drawn: the ground of its square shaded by height, `cells` a side, each cell 0 (low) to 1
  * (high), with the mark's cell. A pure function, so the drawing can be checked without a page.
  */
-export function sketch(map: Pick<HeldMap, 'cornerX' | 'cornerZ' | 'size' | 'spot'>, cells = 32): { shade: number[]; mark: { i: number; j: number } | null } {
+export function sketch(map: Pick<HeldMap, 'cornerX' | 'cornerZ' | 'size' | 'spot'> & { square?: string }, cells = 32): { shade: number[]; mark: { i: number; j: number } | null } {
   const step = map.size / cells;
   const h: number[] = [];
-  for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) h.push(groundAt(map.cornerX + (i + 0.5) * step, map.cornerZ + (j + 0.5) * step).height);
+  // A square out on another nation's land is inked from that land's ground.
+  const land = nationLandOf(map.square ? digSquare(map.square)?.zone : null);
+  const height = (x: number, z: number) => (land ? landHeight(land, x, z) : groundAt(x, z).height);
+  for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) h.push(height(map.cornerX + (i + 0.5) * step, map.cornerZ + (j + 0.5) * step));
   const lo = Math.min(...h), hi = Math.max(...h);
   return {
     shade: h.map((v) => (hi - lo < 0.5 ? 0.5 : (v - lo) / (hi - lo))),
@@ -77,6 +80,9 @@ export function fadeWords(fadesAt: number | undefined, now: number): string | nu
 const nearest = (s: DigSquare) => SETTLEMENTS.reduce((a, b) =>
   Math.hypot(b.x + b.dx - s.cornerX, b.z + b.dz - s.cornerZ) < Math.hypot(a.x + a.dx - s.cornerX, a.z + a.dz - s.cornerZ) ? b : a);
 
+/** Whether the hero stands on the land that holds a square, so a bearing between the two makes sense. */
+const sameLand = (s: DigSquare | undefined, at: { zone?: string | null }): boolean => (s?.zone ?? null) === (at.zone ?? null);
+
 /** Shown offline (`?maps=sample`), so a screenshot can show the window. */
 export function sampleMaps(): HeldMap[] {
   return DIG_SQUARES.slice(0, 2).map((s, i) => ({ id: i + 1, square: s.id, name: s.name, near: s.near, cornerX: s.cornerX, cornerZ: s.cornerZ, size: s.size, spot: { x: 40 + i * 30, z: 70 - i * 20 }, drawnAt: 0 }));
@@ -84,8 +90,11 @@ export function sampleMaps(): HeldMap[] {
 
 export interface TreasureMapsOptions {
   notice(text: string): void;
-  /** Where the hero stands, nation-global, when on the IGNIS land; null elsewhere. */
-  here(): { x: number; z: number } | null;
+  /**
+   * Where the hero stands: nation-global on the IGNIS land (no `zone`), or in a home town's metres with that
+   * town's `zone` out on AQUES, TERRA or AURA land; null elsewhere.
+   */
+  here(): { x: number; z: number; zone?: string | null } | null;
   /** A chest the dig turned up is lying at the hero's feet. */
   dug?(): void;
   /** The player's chain session, started only when a rumour or map is on chain. */
@@ -275,7 +284,7 @@ export class TreasureMaps {
   mapHere(): HeldMap | null {
     const at = this.o.here();
     if (!at) return null;
-    const s = squareAt(at.x, at.z);
+    const s = squareAt(at.x, at.z, at.zone ?? null);
     return s ? this.maps.find((m) => m.square === s.id) ?? null : null;
   }
 
@@ -340,7 +349,8 @@ export class TreasureMaps {
     this.root.appendChild(panel);
   }
 
-  private card(m: HeldMap, here: { x: number; z: number } | null): HTMLElement {
+  private card(m: HeldMap, standing: { x: number; z: number; zone?: string | null } | null): HTMLElement {
+    const here = standing && sameLand(digSquare(m.square), standing) ? standing : null;
     const card = document.createElement('figure');
     card.className = 'treasure-map';
     const canvas = document.createElement('canvas');
@@ -388,10 +398,11 @@ export class TreasureMaps {
     const where = document.createElement('span');
     const s = digSquare(m.square);
     const centre = { x: m.cornerX + m.size / 2, z: m.cornerZ + m.size / 2 };
-    const near = s ? nearest(s) : null;
+    const near = s && !s.zone ? nearest(s) : null;
     where.textContent = here
       ? `The square lies ${bearing(here, centre)} of you.`
-      : near ? `Out past ${near.name}, ${bearing({ x: near.x + near.dx, z: near.z + near.dz }, centre)} of it.` : '';
+      : near ? `Out past ${near.name}, ${bearing({ x: near.x + near.dx, z: near.z + near.dz }, centre)} of it.`
+      : s?.zone ? `Out past ${s.near}.` : '';
     const how = document.createElement('span');
     how.className = 'treasure-map-how';
     how.textContent = m.spot ? 'Stand on the mark and press E to dig.'

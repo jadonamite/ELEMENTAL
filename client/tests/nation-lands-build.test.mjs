@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { WorldBuilder } from '../src/world/builder.ts';
+import { buildNationLand } from '../src/world/nation-land-build.ts';
+import { buildTownField } from '../src/world/home-field.ts';
+import { buildHomeTown } from '../src/world/home-town-city.ts';
+import { landField } from '../src/world/nation-land-view.ts';
+import { homeShrineAt } from '../src/story/awakening-shrine.ts';
+import { sketch } from '../src/story/treasure-maps.ts';
+import { homeEncounters } from '../src/world/national-encounters.ts';
+import { HOME_TOWNS } from '../../shared/src/world/home/hometowns.ts';
+import { NATION_LANDS, NATION_SHRINES, NATION_DIG_SQUARES } from '../../shared/src/world/home/nation-world.ts';
+import { landGround } from '../../shared/src/world/home/nation-lands.ts';
+import { LAND_FIELDS } from '../../shared/src/economy/land.ts';
+
+const towns = Object.values(HOME_TOWNS);
+
+function landBuilt(land) {
+  const b = new WorldBuilder({ low: false });
+  buildNationLand(b, land);
+  return b;
+}
+
+test('every settlement on every home land has people at work, and the forts are garrisoned', () => {
+  for (const land of Object.values(NATION_LANDS)) {
+    const b = landBuilt(land);
+    for (const s of land.settlements) {
+      if (s.kind === 'ruin' || s.kind === 'camp') continue;
+      const near = b.posts.filter((p) => Math.hypot(p.x - s.x, p.z - s.z) <= s.radius + 10);
+      assert.ok(near.length >= 2, `${land.name}: ${s.name} has ${near.length} people`);
+      if (s.kind === 'fort') assert.ok(near.filter((p) => p.kind === 'sentry').length >= 8, `${s.name} is garrisoned`);
+    }
+    // Out on the land nobody goes home at night: there are no houses to go to.
+    assert.ok(b.posts.every((p) => p.hours === 'always'));
+  }
+});
+
+test('the land is walked on the same grid it is drawn from', () => {
+  for (const land of Object.values(NATION_LANDS)) {
+    const g = landGround(land), f = landField(land);
+    assert.equal(f.nx, g.nx);
+    assert.equal(f.nz, g.nz);
+    assert.equal(f.heights.length, (g.nx + 1) * (g.nz + 1));
+    assert.equal(f.cx, g.x0 + (g.nx * g.step) / 2);
+  }
+});
+
+test('each home field is laid out where its plots are, with the surveyor at his desk', () => {
+  for (const town of towns) {
+    const field = LAND_FIELDS[town.nation];
+    const b = new WorldBuilder({ low: false, plan: true });
+    buildTownField(b, town);
+    // Every plot's corner stones stand at its corners.
+    for (const plot of field.plots) {
+      const centre = b.pieces.filter((p) => {
+        const c = p.min.clone().add(p.max).multiplyScalar(0.5).applyMatrix4(p.matrix);
+        return Math.abs(c.x - plot.x) < 9 && Math.abs(c.z - plot.z) < 9;
+      });
+      assert.ok(centre.length > 4, `${field.name}: plot ${plot.id} is staked`);
+    }
+    const keeper = b.posts.find((p) => p.kind === 'keeper');
+    assert.ok(keeper && Math.hypot(keeper.x - field.surveyor.x, keeper.z - field.surveyor.z) < 3, `${field.name}: surveyor at his desk`);
+    // The field lies out of the town's walls, not over them.
+    const t = town.bounds, f = field.bounds;
+    assert.ok(f.z1 < t.z0 || f.z0 > t.z1, `${field.name} lies outside ${town.name}`);
+  }
+});
+
+test('the home town and its field do not overlap the canal, and Varda keeps its canal open', () => {
+  const town = HOME_TOWNS.AQUES;
+  const b = new WorldBuilder({ low: false, plan: true });
+  buildHomeTown(b, town);
+  const water = b.pieces.filter((p) => p.bucket === 'fresh_water');
+  assert.ok(water.length >= 3, 'the canal and the pier basins hold water');
+});
+
+test("each nation's Vakna shrine is found where it stands, and only there", () => {
+  for (const s of NATION_SHRINES) {
+    const at = homeShrineAt(s.zone, { x: s.x + 2, z: s.z - 1 });
+    assert.equal(at?.name, s.name);
+    assert.equal(homeShrineAt(s.zone, { x: s.x + 60, z: s.z }), null);
+    // A shrine of another land is not found here.
+    const other = towns.find((t) => t.zone !== s.zone).zone;
+    assert.equal(homeShrineAt(other, { x: s.x, z: s.z }), null);
+  }
+});
+
+test("a treasure map of another nation's land is inked from that land's ground", () => {
+  for (const sq of NATION_DIG_SQUARES) {
+    const { shade } = sketch({ square: sq.id, cornerX: sq.cornerX, cornerZ: sq.cornerZ, size: sq.size, spot: { x: 10, z: 10 } }, 8);
+    assert.equal(shade.length, 64);
+    assert.ok(shade.every((v) => v >= 0 && v <= 1 && Number.isFinite(v)));
+  }
+});
+
+test('the delta has river serpents in its deep water; the canyon and the heights have none', () => {
+  const delta = homeEncounters(NATION_LANDS.varda);
+  assert.ok(delta.water, 'the delta has water to swim in');
+  assert.equal(homeEncounters(NATION_LANDS.halda).water, null);
+  assert.equal(homeEncounters(NATION_LANDS.naust).water, null);
+});

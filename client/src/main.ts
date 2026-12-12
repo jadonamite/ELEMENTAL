@@ -76,7 +76,7 @@ import { ContextAction } from './ui/context-action.js';
 import { ForgeStation } from './economy/forge-station.js';
 import { StreetChallenges } from './life/street-challenges.js';
 import { nightness } from './world/effects.js';
-import { NationalEncounterManager } from './world/national-encounters.js';
+import { NationalEncounterManager, homeEncounters } from './world/national-encounters.js';
 import { HomeMenu } from './ui/home-menu.js';
 import { SindrLifeSystem } from './life/index.js';
 import { NationIntroFlow, type NationIntroOptions } from './story/nation-intro-flow.js';
@@ -98,7 +98,7 @@ import { fetchTravelWhere, getStoredAuthToken, hasGameServer, shouldPlayOnline }
 import type { OnlineSession } from './net/online.js';
 import { ShrineState } from './shrine-state.js';
 import type { WaypointDropTarget } from './story/waypoint-marker.js';
-import { LEGACY_SINDR_ORIGIN, outlawEnemyId, regionFor, shardCount, shrineTravel, SINDR_SPAWN, toGlobal, TRADE_REACH, TRAVEL_CONFIG } from '../../shared/src/index.js';
+import { LEGACY_SINDR_ORIGIN, NATION_LANDS, outlawEnemyId, regionFor, shardCount, shrineTravel, SINDR_SPAWN, toGlobal, TRADE_REACH, TRAVEL_CONFIG } from '../../shared/src/index.js';
 import type { LootPile } from './economy/api.js';
 import type { NetEnemy } from './net/puppets.js';
 import { isTownMode } from './world-mode.js';
@@ -223,7 +223,9 @@ async function main(): Promise<void> {
   const zoneStart = performance.now();
   const zone = inTown ? await (inHollow ? createHollow(canvas) : inField ? createAshfield(canvas) : homeTown ? createHomeTown(canvas, homeTown)
     : inCity ? createChromara(canvas) : createZone(canvas)) : null;
-  const fieldZone = inField ? zone as FieldZone : null;
+  // A field of plots on hand: the Ashfield's own zone, or a home town's field out on its land.
+  const ourField = inField ? fieldOfSindr : homeTown ? LAND_FIELDS[homeTown.nation] ?? null : null;
+  const fieldZone = ourField && zone && 'plots' in zone ? zone as FieldZone : null;
   if (zone) (window as unknown as { zoneLoadMs?: number }).zoneLoadMs = performance.now() - zoneStart;
   const physics = zone ? zone.physics : await initPhysics(initialChoice);
   if (disposed) { physics.dispose(); return; }
@@ -597,9 +599,13 @@ async function main(): Promise<void> {
   const startRound = Number(new URLSearchParams(window.location.search).get('round'));
   if (startRound > 1) fight.setRound(startRound);
   if (zone) { fight.stopWaves(); fightHud.say(''); }
+  // Out on the roads: IGNIS's hounds and villains round Sindr, and each home nation's own beasts and villains on its
+  // land (river serpents in the delta, hounds in the canyon and on the heights).
   const nationalEncounters = zone && inSindr && !playingOnline && !params.has('legacyEast')
     ? new NationalEncounterManager(fight, physics.world, renderer, true, params.get('ambush'), (msg) => notice(msg))
-    : null;
+    : zone && homeTown && !playingOnline
+      ? new NationalEncounterManager(fight, physics.world, renderer, true, params.get('ambush'), (msg) => notice(msg), homeEncounters(NATION_LANDS[homeTown.zone]))
+      : null;
   cleanup.push(() => nationalEncounters?.dispose());
   // Each town's street life: Sindr's named townsfolk and crowd, or the capital's keepers, Sentries and crowd.
   // Sindr's master and its story stay in Sindr (see `inSindr` below).
@@ -709,7 +715,7 @@ async function main(): Promise<void> {
   cleanup.push(() => chatBox?.dispose());
   // The Great Forge in Sindr: the Hush craft at its anvils, Shapers merge, anyone mends or takes up a piece.
   // Land and guilds: the surveyor and the plots in the field, the guild page anywhere in town.
-  const landStation = zone ? new LandStation(inField ? fieldOfSindr : null, {
+  const landStation = zone ? new LandStation(ourField, {
     notice: (msg) => notice(msg),
     coin: () => townEconomy?.carried?.chroma ?? 0,
     satchel: () => townEconomy?.satchelItems ?? {},
@@ -725,8 +731,9 @@ async function main(): Promise<void> {
     town: inCity ? 'chromara' : 'sindr', panel: recordPanel, notice: (msg) => notice(msg),
     server: signedInServer ? { load: fetchAllborn, read: readAllbornRecord } : null,
   }) : null;
-  const awakeningShrine = recordPanel && inSindr ? new AwakeningShrine({
-    panel: recordPanel, notice: (msg) => notice(msg),
+  // Each nation keeps one Vakna shrine: IGNIS's round Sindr, and one out on each home town's land.
+  const awakeningShrine = recordPanel && (inSindr || homeTown) ? new AwakeningShrine({
+    panel: recordPanel, notice: (msg) => notice(msg), zone: homeTown?.zone ?? null,
     hush: () => isDim && !isVakna,
     awakened: () => { window.setTimeout(() => window.location.reload(), 6000); },
   }) : null;
@@ -736,7 +743,8 @@ async function main(): Promise<void> {
   let nearestPlayer: (() => { id: string; name: string } | null) | null = null;
   const treasureMaps = zone ? new TreasureMaps({
     notice: (msg) => notice(msg),
-    here: () => (inSindr ? toGlobal(controller.position, LEGACY_SINDR_ORIGIN) : null),
+    here: () => (inSindr ? toGlobal(controller.position, LEGACY_SINDR_ORIGIN)
+      : homeTown ? { x: controller.position.x, z: controller.position.z, zone: homeTown.zone } : null),
     dug: () => sound.playImpact(false, true),
     // Rumours and maps on chain are paid for and read from the player's own wallet.
     chain: () => (playingOnline ? chainSession() : Promise.resolve(null)),
@@ -763,7 +771,7 @@ async function main(): Promise<void> {
   };
   if (params.get('maps') === 'sample' && params.has('mapsOpen')) treasureMaps?.open();
   // Offline nothing is held, so every plot stands free; ?plots=sample shows a settled field to look at.
-  if (fieldZone && !playingOnline) fieldZone.plots.show(params.get('plots') === 'sample' ? samplePlots(fieldOfSindr) : freePlotViews(fieldOfSindr));
+  if (fieldZone && ourField && !playingOnline) fieldZone.plots.show(params.get('plots') === 'sample' ? samplePlots(ourField) : freePlotViews(ourField));
   const forgeStation = zone && (inSindr || inField) ? new ForgeStation(inField ? fieldOfSindr.zone : 'sindr', {
     extraPlace: (hero) => landStation?.forgeHere(hero) ?? null,
     notice: (msg) => notice(msg),
