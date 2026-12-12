@@ -109,7 +109,7 @@ export function enrol(accountId: string, trialsRecorded: boolean, db: DatabaseSy
   // A wallet player's coin is in the wallet: the fee comes from what they have paid the treasury, topped up first.
   if (isChainAccount(accountId, db)) {
     const credit = chainCredit(accountId, db);
-    if (credit < t.fee) return { outcome: 'refused', reason: 'short', fee: t.fee, pay: t.fee - Math.max(0, credit) };
+    if (credit < t.fee) return { outcome: 'refused', reason: 'short', fee: t.fee, pay: t.fee - credit };
   } else if (t.purse < t.fee) return { outcome: 'refused', reason: 'short', fee: t.fee };
   const { master, next, fee } = t;
   withSavepoint(db, () => {

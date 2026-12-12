@@ -67,6 +67,8 @@ contract Rumours is ZamaEthereumConfig, PlayerAuth, AccessControl {
     mapping(uint256 rumourId => Rumour) private _rumours;
     mapping(uint256 purchaseId => Purchase) private _purchases;
     mapping(uint256 rumourId => mapping(address player => bool)) public canRead;
+    /// A purchase still waiting for its "paid in full" proof, so a second buy can't take the price again.
+    mapping(uint256 rumourId => mapping(address player => uint256 purchaseId)) public pendingPurchase;
     uint256 public purchaseCount;
 
     event TableDefined(bytes32 indexed table, uint64 price, uint64 minDelay, uint32 window);
@@ -84,6 +86,7 @@ contract Rumours is ZamaEthereumConfig, PlayerAuth, AccessControl {
     error NotOpening(uint256 rumourId);
     error NoPurchase(uint256 purchaseId);
     error PurchaseSettled(uint256 purchaseId);
+    error AlreadyBought(uint256 rumourId, address player);
 
     constructor(address admin, IChroma chroma_, address treasury_) EIP712("ELEMENTAL Rumours", "1") {
         _grantRole(DEFAULT_ADMIN_ROLE, admin);
@@ -159,7 +162,8 @@ contract Rumours is ZamaEthereumConfig, PlayerAuth, AccessControl {
     function buy(address player, uint256 rumourId, Auth calldata auth) external returns (uint256 purchaseId) {
         _authorise(player, ACTION_BUY, keccak256(abi.encode(rumourId)), auth);
         Rumour storage r = _sealed(rumourId);
-        if (r.opened) revert RumourAlreadyOpen(rumourId);
+        if (r.opened || r.opening) revert RumourAlreadyOpen(rumourId);
+        if (canRead[rumourId][player] || pendingPurchase[rumourId][player] != 0) revert AlreadyBought(rumourId, player);
         euint64 price = FHE.asEuint64(_tables[r.table].price);
         FHE.allowTransient(price, address(chroma));
         euint64 moved = chroma.confidentialTransferFrom(player, treasury, price);
@@ -168,6 +172,7 @@ contract Rumours is ZamaEthereumConfig, PlayerAuth, AccessControl {
         FHE.makePubliclyDecryptable(paid);
         purchaseId = ++purchaseCount;
         _purchases[purchaseId] = Purchase({rumourId: rumourId, buyer: player, paid: paid, settled: false});
+        pendingPurchase[rumourId][player] = purchaseId;
         emit RumourBought(purchaseId, rumourId, player, paid);
     }
 
@@ -180,6 +185,8 @@ contract Rumours is ZamaEthereumConfig, PlayerAuth, AccessControl {
         handles[0] = FHE.toBytes32(p.paid);
         FHE.checkSignatures(handles, abi.encode(paid), decryptionProof);
         p.settled = true;
+        // Settled either way: a short payment moved nothing, so the player may try again.
+        delete pendingPurchase[p.rumourId][p.buyer];
         if (paid) {
             Rumour storage r = _rumours[p.rumourId];
             FHE.allow(r.kind, p.buyer);

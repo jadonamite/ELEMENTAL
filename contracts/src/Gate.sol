@@ -33,6 +33,8 @@ contract Gate is ZamaEthereumConfig, PlayerAuth, AccessControl {
     uint8 public constant HONEST = 0;
     uint8 public constant CAUGHT = 1;
     uint8 public constant CAUGHT_UNPAID = 2;
+    /// Above any purse in the game and far below 2^64 / 100, so the honesty test and the duty never wrap.
+    uint64 public constant MAX_DECLARE = 1e15;
 
     struct Declaration {
         euint64 value;
@@ -139,7 +141,8 @@ contract Gate is ZamaEthereumConfig, PlayerAuth, AccessControl {
     /// The watch opens the traveller's packs. No declaration counts as declaring nothing.
     function inspect(address traveller) external onlyRole(GameRoles.GAME) returns (uint256 inspectionId) {
         euint64 declared = _take(traveller);
-        (, euint64 taxable) = carried.carriedOf(traveller);
+        (, euint64 carriedValue) = carried.carriedOf(traveller);
+        euint64 taxable = FHE.min(carriedValue, FHE.asEuint64(MAX_DECLARE));
         // honest: declared * 100 >= taxable * (100 - tolerance)
         ebool honest = FHE.ge(FHE.mul(declared, 100), FHE.mul(taxable, 100 - tolerancePct));
         euint64 undeclared = FHE.select(honest, FHE.asEuint64(0), FHE.sub(taxable, FHE.min(declared, taxable)));
@@ -183,7 +186,7 @@ contract Gate is ZamaEthereumConfig, PlayerAuth, AccessControl {
 
     function _take(address traveller) private returns (euint64 declared) {
         Declaration storage d = _declared[traveller];
-        declared = FHE.isInitialized(d.value) ? d.value : FHE.asEuint64(0);
+        declared = FHE.isInitialized(d.value) ? FHE.min(d.value, FHE.asEuint64(MAX_DECLARE)) : FHE.asEuint64(0);
         delete _declared[traveller];
     }
 

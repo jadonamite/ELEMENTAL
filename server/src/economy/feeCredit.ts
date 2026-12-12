@@ -33,7 +33,7 @@ export function requireCoin(accountId: string, amount: number, message: string, 
   if (amount <= 0) return;
   if (isChainAccount(accountId, db)) {
     const credit = chainCredit(accountId, db);
-    if (credit < amount) throw new ChainShort(amount - Math.max(0, credit), message, accountId);
+    if (credit < amount) throw new ChainShort(amount - credit, message, accountId);
     return;
   }
   if (getAccountBalance(accountId, db) < amount) throw new Error(message);
@@ -55,8 +55,9 @@ export function chargeTown(
   if (params.amount <= 0) return { owed: 0 };
   const to = params.to ?? TREASURY_ACCOUNT_ID;
   const credit = isChainAccount(params.accountId, db) ? chainCredit(params.accountId, db) : 0;
+  // The fine is written to the ledger like any charge (the row carries what is owed), and the credit goes below zero.
   if (params.owe && isChainAccount(params.accountId, db) && credit < params.amount) {
-    adjustChainCredit(params.accountId, -params.amount, db, now);
+    recordTransaction({ from: params.accountId, to, amount: params.amount, reason: params.reason, ...(params.refId ? { refId: params.refId } : {}), timestamp: now, owe: true }, db);
     return { owed: params.amount - Math.max(0, credit) };
   }
   requireCoin(params.accountId, params.amount, params.short, db);

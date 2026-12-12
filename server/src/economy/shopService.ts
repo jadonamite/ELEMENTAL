@@ -27,7 +27,7 @@ import {
 } from '../db.js';
 import { chainCredit, getAccountBalance, recordTransaction } from './ledgerService.js';
 import { isChainAccount } from '../zama/store.js';
-import { canSpend } from './feeCredit.js';
+import { canSpend, requireCoin } from './feeCredit.js';
 import { getMerchant, getAllMerchants, saveMerchant } from './merchantService.js';
 import { getActiveRedFlags, hasActiveBounty } from './crimeService.js';
 import { reportPricesSet } from './agents/events/worldEvents.js';
@@ -425,13 +425,8 @@ export function payShopUpkeep(
 
   const days = params.days ?? 1;
   const upkeepAmount = days * SHOPS_CONFIG.upkeepPerDay;
-  const ownerBalance = getAccountBalance(params.ownerAccountId, db);
-
-  if (ownerBalance < upkeepAmount) {
-    throw new Error(
-      `Insufficient funds for upkeep: requires ${upkeepAmount}, available ${ownerBalance}`,
-    );
-  }
+  // A wallet owner pays from what they paid in (asked to pay the rest from the wallet); a ledger owner from the purse.
+  requireCoin(params.ownerAccountId, upkeepAmount, `Insufficient funds for upkeep: requires ${upkeepAmount}, available ${getAccountBalance(params.ownerAccountId, db)}`, db);
 
   return withSavepoint(db, () => {
   recordTransaction(

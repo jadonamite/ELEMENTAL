@@ -51,6 +51,7 @@ describe("Lane F: rumours and treasure maps (mock)", function () {
       await (await rumours.connect(server).buy(other.address, 1n, await buyAuth(other, 1n))).wait();
       expect(await w.coin(player)).to.equal(75n);
       expect(await w.coin(other)).to.equal(10n, "too poor: nothing moves");
+      await expectRejected(rumours.connect(server).buy(player.address, 1n, await buyAuth(player, 1n)), "buy again while the first waits");
 
       for (const pid of [1n, 2n]) {
         const ev = (await rumours.queryFilter(rumours.filters.RumourBought(pid)))[0];
@@ -59,6 +60,9 @@ describe("Lane F: rumours and treasure maps (mock)", function () {
       }
       expect(await rumours.canRead(1n, player.address)).to.equal(true);
       expect(await rumours.canRead(1n, other.address)).to.equal(false);
+      await expectRejected(rumours.connect(server).buy(player.address, 1n, await buyAuth(player, 1n)), "buy a rumour already read");
+      await (await rumours.connect(server).buy(other.address, 1n, await buyAuth(other, 1n))).wait();
+      expect(await w.coin(other)).to.equal(10n, "a short buyer may try again, and still pays nothing");
 
       const r = await rumours.rumourOf(1n);
       const rAt = r[4]; // `at` clashes with Array.prototype.at on ethers results

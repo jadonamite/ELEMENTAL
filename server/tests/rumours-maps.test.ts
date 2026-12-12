@@ -135,3 +135,26 @@ test('Dari sells one surveyor\'s map a day at the stall: the keeper\'s purse tak
   assert.equal(mapsOf('broke', db).length, 0, 'nothing is drawn for a short purse');
   db.close();
 });
+
+test('a map that cannot be drawn and a rumour read that cannot be kept both leave the coin where it was', async () => {
+  const { buyMap } = await import('../src/story/treasureService.js');
+  const { getMerchant } = await import('../src/economy/merchantService.js');
+  const db = fresh();
+  ensureSindrMerchants(db);
+  grantPlayerStartingPurse('buyer', db);
+  const coin = getAccountBalance('buyer', db);
+  const purse = getMerchant(TREASURE.mapSeller, db)!.balance;
+  assert.throws(() => buyMap('buyer', T0, db, () => { throw new Error('the ground gave way'); }), /ground gave way/);
+  assert.equal(getAccountBalance('buyer', db), coin);
+  assert.equal(getMerchant(TREASURE.mapSeller, db)!.balance, purse);
+  assert.equal(mapsOf('buyer', db).length, 0);
+
+  const id = sealRumour(T0, db, rolls(0, 300, 100));
+  db.exec("CREATE TRIGGER refuse_read BEFORE INSERT ON rumour_reads BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+  assert.throws(() => buyRumour('buyer', id, T0 + 60_000, db), /disk full/);
+  assert.equal(getAccountBalance('buyer', db), coin);
+  db.exec('DROP TRIGGER refuse_read');
+  buyRumour('buyer', id, T0 + 60_000, db);
+  assert.equal(getAccountBalance('buyer', db), coin - RUMOURS.price, 'the retry goes through, once');
+  db.close();
+});

@@ -316,7 +316,7 @@ contract Market is ZamaEthereumConfig, PlayerAuth, AccessControl {
         ebool settle = FHE.and(v.priceOk, FHE.ge(_stockOrZero(h.keeper, h.itemId), FHE.asEuint64(h.count)));
         ebool deal = _takeCoin(h, settle);
         _giveGoods(h, deal);
-        _refuse(m, deal);
+        _refuse(m, deal, v.patient);
         return _answer(deal, v);
     }
 
@@ -326,7 +326,7 @@ contract Market is ZamaEthereumConfig, PlayerAuth, AccessControl {
         ebool settle = FHE.and(v.priceOk, FHE.ge(_known(h.keeper).purse, total));
         ebool deal = _takeGoods(h, settle);
         _payPlayer(h, deal, total);
-        _refuse(m, deal);
+        _refuse(m, deal, v.patient);
         return _answer(deal, v);
     }
 
@@ -432,8 +432,11 @@ contract Market is ZamaEthereumConfig, PlayerAuth, AccessControl {
         return FHE.select(deal, FHE.asEuint8(DEAL), tired);
     }
 
-    function _refuse(Mood storage m, ebool deal) private {
-        m.refused = FHE.add(m.refused, FHE.select(deal, FHE.asEuint8(0), FHE.asEuint8(1)));
+    /// Counts a refused offer only while the keeper is still patient, so the count stops at the limit and never
+    /// wraps back to a patient keeper (256 refusals would otherwise reopen the haggle for endless probing).
+    function _refuse(Mood storage m, ebool deal, ebool patient) private {
+        ebool counts = FHE.and(patient, FHE.not(deal));
+        m.refused = FHE.add(m.refused, FHE.select(counts, FHE.asEuint8(1), FHE.asEuint8(0)));
         FHE.allowThis(m.refused);
     }
 

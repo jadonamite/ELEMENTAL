@@ -13,6 +13,7 @@ import { getDatabase } from '../db.js';
 import { getAccountBalance, recordTransaction } from '../economy/ledgerService.js';
 import { buryCache, fadeCaches } from './treasureService.js';
 import { requireCoin } from '../economy/feeCredit.js';
+import { withSavepoint } from '../economy/satchelService.js';
 
 interface RumourRow {
   id: number; sealed_at: number; opens_by: number; seal: string;
@@ -185,8 +186,10 @@ export function buyRumour(accountId: string, rumourId: number, now: number = Dat
   const had = db.prepare('SELECT 1 FROM rumour_reads WHERE rumour_id = ? AND account_id = ?').get(rumourId, accountId);
   if (!had) {
     requireCoin(accountId, RUMOURS.price, `A rumour costs ${RUMOURS.price} CHROMA, and you carry less`, db);
-    recordTransaction({ id: `rumour:${rumourId}:${accountId}`, from: accountId, to: TREASURY_ACCOUNT_ID, amount: RUMOURS.price, reason: 'rumour_bought', refId: String(rumourId) }, db);
-    db.prepare('INSERT INTO rumour_reads (rumour_id, account_id, read_at) VALUES (?, ?, ?)').run(rumourId, accountId, now);
+    withSavepoint(db, () => {
+      recordTransaction({ id: `rumour:${rumourId}:${accountId}`, from: accountId, to: TREASURY_ACCOUNT_ID, amount: RUMOURS.price, reason: 'rumour_bought', refId: String(rumourId) }, db);
+      db.prepare('INSERT INTO rumour_reads (rumour_id, account_id, read_at) VALUES (?, ?, ?)').run(rumourId, accountId, now);
+    });
   }
   const d = decode(r);
   return { id: r.id, seal: r.seal, sealedAt: r.sealed_at, price: RUMOURS.price, read: { words: rumourWords(d.kind, d.nation), at: r.at, when: rumourWhen(r.at, now) } };

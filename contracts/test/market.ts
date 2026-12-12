@@ -120,6 +120,10 @@ describe("Lane D: haggling with hidden prices (mock)", function () {
     expect(refused).to.be.at.least(2);
     expect((await answerOf(await buy(150n))).answer).to.equal(WALKED);
     expect(await w.coin(player)).to.equal(1000n);
+    // Offers after the keeper walked away don't count, so 256 more can't wrap the count back to patient.
+    // (With the count wrapping, one of offers 251 to 256 would find the keeper patient again.)
+    for (let i = 0; i < 250; i++) await buy(1n);
+    for (let i = 0; i < 6; i++) expect((await answerOf(await buy(1n))).answer).to.equal(WALKED, `offer ${251 + i}`);
     // Another player has their own patience.
     const e = await fhevm.encryptUint(FhevmType.euint64, 150n, M, other.address);
     const noAuth = { nonce: 0n, deadline: 0n, signature: "0x" };

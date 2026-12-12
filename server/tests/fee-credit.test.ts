@@ -47,6 +47,13 @@ test('fee credit: a wallet player is asked to pay first, pays once per payment, 
   assert.throws(() => chargeTown({ accountId: 'w', amount: 4, reason: 'coach_fare', short: '' }, db), (e: unknown) => e instanceof FeeShort && e.owed === 2);
   assert.deepEqual(chargeTown({ accountId: 'w', amount: 10, reason: 'edict_fine', owe: true, short: '' }, db), { owed: 8 });
   assert.equal(feesOwed('w', db), 8);
+  // The fine is on the ledger too, with what is owed.
+  const fine = db.prepare("SELECT sender, receiver, amount, metadata FROM ledger_entries WHERE reason = 'edict_fine'").get() as { sender: string; receiver: string; amount: number; metadata: string };
+  assert.deepEqual([fine.sender, fine.receiver, fine.amount], [TREASURY_ACCOUNT_ID, TREASURY_ACCOUNT_ID, 10]);
+  assert.equal(JSON.parse(fine.metadata).owed, 8);
+  assert.equal(JSON.parse(fine.metadata).chainFrom, 'w');
+  // Owing 8, a 4 CHROMA fare asks for all 12 at once, not 4 and then 8.
+  assert.throws(() => chargeTown({ accountId: 'w', amount: 4, reason: 'coach_fare', short: '' }, db), (e: unknown) => e instanceof FeeShort && e.owed === 12);
   addFeeCredit('w', H(2), 8, db);
   assert.equal(feeCredit('w', db), 0);
 });
@@ -254,6 +261,12 @@ test('a wallet player buys a shop from the wallet, and its upkeep comes from wha
     const till = getMerchant('sindr_supplies', db)!.balance;
     assert.equal(tickShopDay({ merchantId: 'sindr_supplies', now: 300_000 }, db).unpaidUpkeepDays, 0);
     assert.equal(getMerchant('sindr_supplies', db)!.balance, till - SHOPS_CONFIG.upkeepPerDay);
+    // Paying upkeep by hand asks the wallet for it, then takes it from the credit.
+    const { payShopUpkeep } = await import('../src/economy/shopService.js');
+    assert.throws(() => payShopUpkeep({ merchantId: 'sindr_supplies', ownerAccountId: 'w', now: 310_000 }, db), (e: unknown) => e instanceof FeeShort && e.owed === SHOPS_CONFIG.upkeepPerDay);
+    addFeeCredit('w', H(95), SHOPS_CONFIG.upkeepPerDay, db);
+    assert.equal(payShopUpkeep({ merchantId: 'sindr_supplies', ownerAccountId: 'w', now: 310_000 }, db).success, true);
+    assert.equal(feeCredit('w', db), 0);
   } finally { useChainPayout(null); }
 });
 

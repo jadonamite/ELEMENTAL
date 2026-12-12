@@ -106,6 +106,8 @@ export function recordTransaction(
     metadata?: Record<string, unknown>;
     id?: string;
     timestamp?: number;
+    /** A wallet player short of credit owes the rest (a fine) instead of being refused; the row records it. */
+    owe?: boolean;
   },
   db: DatabaseSync = getDatabase(),
 ): LedgerEntry {
@@ -147,7 +149,8 @@ export function recordTransaction(
     const holder = entry.to;
     if (fromChain) {
       const credit = chainCredit(entry.from, db);
-      if (credit < entry.amount) throw new ChainShort(entry.amount - Math.max(0, credit), `That costs ${entry.amount} CHROMA`, entry.from);
+      if (credit < entry.amount && !params.owe) throw new ChainShort(entry.amount - credit, `That costs ${entry.amount} CHROMA`, entry.from);
+      if (credit < entry.amount) entry.metadata = { ...(entry.metadata ?? {}), owed: entry.amount - Math.max(0, credit) };
       spendCredit = entry.from;
     }
     entry.metadata = { ...(entry.metadata ?? {}), ...(fromChain ? { chainFrom: payer } : {}), ...(toChain ? { chainTo: holder } : {}) };
