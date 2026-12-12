@@ -27,10 +27,10 @@ function fresh() {
 }
 
 /** An account whose coin lives in its wallet. */
-function onChain(accountId: string, db: DatabaseSync, events: readonly MissionEvent[] = ['training_complete', 'register', 'take_pouch']): void {
+function onChain(accountId: string, db: DatabaseSync, events: readonly MissionEvent[] = ['training_complete', 'register', 'take_pouch'], wallet = WALLET): void {
   createOrGetAccount(accountId, db);
   createOrGetRising(accountId, () => 0.99, db);
-  db.prepare('INSERT INTO zama_wallets (account_id, address, relayer, bound_at) VALUES (?, ?, 0, 0)').run(accountId, WALLET);
+  db.prepare('INSERT INTO zama_wallets (account_id, address, relayer, bound_at) VALUES (?, ?, 0, 0)').run(accountId, wallet);
   let state = getMission(accountId, db);
   for (const e of events) state = advanceMission(state, e, false);
   saveMission(accountId, state, db);
@@ -159,4 +159,36 @@ test('a refused town charge keeps what the wallet paid in, and paying the treasu
   // A charge paid to the treasury itself moves nothing on the ledger and goes through.
   recordTransaction({ from: 'w', to: TREASURY_ACCOUNT_ID, amount: 10, reason: 'coach_fare' as never }, db);
   assert.equal(feeCredit('w', db), 40);
+});
+
+test('two wallet players trade coin: the payer puts it up from the wallet, and the other is paid to their wallet', async () => {
+  const db = fresh();
+  onChain('a', db);
+  onChain('b', db, undefined, '0x00000000000000000000000000000000000000a2');
+  const paid: Array<[string, number]> = [];
+  useChainPayout(async (acct, n) => { paid.push([acct, n]); });
+  try {
+    const world = new ZoneWorld('sindr', () => 0.5);
+    const econ = new ZoneEconomy(world, db, () => 10_000_000, () => 0.99);
+    world.join('A', who('a'), 0);
+    world.join('B', who('b'), 0);
+    const short = econ.offer('A', { with: 'B', chroma: 50 });
+    assert.match(String((short[0]!.body as { error?: string }).error), /Not enough coin/);
+    const { peekChainShort, takeChainShort } = await import('../src/economy/ledgerService.js');
+    assert.equal(peekChainShort()?.owed, 50);
+    assert.equal(peekChainShort()?.accountId, 'a', 'only the payer is asked');
+    takeChainShort();
+    addFeeCredit('a', H(90), 50, db);
+    econ.offer('A', { with: 'B', chroma: 50 });
+    econ.offer('B', { with: 'A' });
+    econ.accept('A');
+    const done = econ.accept('B');
+    assert.equal((done[0]!.body as { done?: boolean }).done, true);
+    assert.equal(feeCredit('a', db), 0);
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(paid.length, 1);
+    assert.equal(paid[0]![0], 'b');
+    assert.ok(paid[0]![1] > 0 && paid[0]![1] <= 50, 'b is paid 50 less the trade tax');
+    econ.dispose();
+  } finally { useChainPayout(null); }
 });

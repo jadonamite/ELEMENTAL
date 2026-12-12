@@ -141,15 +141,18 @@ export function recordTransaction(
   const toChain = isChainAccount(entry.to, db);
   let spendCredit: string | null = null;
   if (fromChain || toChain) {
-    if ((fromChain && toChain) || (toChain && !chainPayout)) throw new ChainAccountError();
-    const holder = fromChain ? entry.from : entry.to;
+    // Wallet to wallet (a trade) goes both ways through the treasury: the payer's credit, then a payout.
+    if (toChain && !chainPayout) throw new ChainAccountError();
+    const payer = entry.from;
+    const holder = entry.to;
     if (fromChain) {
       const credit = chainCredit(entry.from, db);
-      if (credit < entry.amount) throw new ChainShort(entry.amount - Math.max(0, credit), `That costs ${entry.amount} CHROMA`);
+      if (credit < entry.amount) throw new ChainShort(entry.amount - Math.max(0, credit), `That costs ${entry.amount} CHROMA`, entry.from);
       spendCredit = entry.from;
     }
-    entry.metadata = { ...(entry.metadata ?? {}), [fromChain ? 'chainFrom' : 'chainTo']: holder };
-    if (fromChain) entry.from = TREASURY_ACCOUNT_ID; else entry.to = TREASURY_ACCOUNT_ID;
+    entry.metadata = { ...(entry.metadata ?? {}), ...(fromChain ? { chainFrom: payer } : {}), ...(toChain ? { chainTo: holder } : {}) };
+    if (fromChain) entry.from = TREASURY_ACCOUNT_ID;
+    if (toChain) entry.to = TREASURY_ACCOUNT_ID;
     // Treasury to wallet (or wallet to treasury) leaves a treasury-to-treasury row: it nets to nothing and keeps the record.
     if (toChain) {
       const payout = chainPayout!;
@@ -190,7 +193,8 @@ export function recordTransaction(
 
 /** A charge a wallet player pays from the wallet first: pay `owed` to the treasury, then ask again. */
 export class ChainShort extends Error {
-  constructor(readonly owed: number, message: string) {
+  /** `accountId`: whose wallet is short, so only that player is asked to pay. */
+  constructor(readonly owed: number, message: string, readonly accountId?: string) {
     super(message);
     lastShort = this;
   }

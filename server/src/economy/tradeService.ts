@@ -7,6 +7,7 @@ import {
 } from '@elements/shared';
 import { getDatabase, getRising } from '../db.js';
 import { getAccountBalance, recordTransaction } from './ledgerService.js';
+import { requireCoin } from './feeCredit.js';
 
 export function executePlayerTrade(
   params: {
@@ -30,10 +31,8 @@ export function executePlayerTrade(
     throw new Error('Cannot trade with oneself');
   }
 
-  const buyerBalance = getAccountBalance(params.buyerId, db);
-  if (buyerBalance < params.amount) {
-    throw new Error(`Insufficient funds: buyer has ${buyerBalance}, trade needs ${params.amount}`);
-  }
+  // A wallet player's coin comes from what they have paid in (asked from the wallet when short).
+  requireCoin(params.buyerId, params.amount, `Insufficient funds: buyer has ${getAccountBalance(params.buyerId, db)}, trade needs ${params.amount}`, db);
 
   const buyerRising = getRising(params.buyerId, db);
   const sellerRising = getRising(params.sellerId, db);

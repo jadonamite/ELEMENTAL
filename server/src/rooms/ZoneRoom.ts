@@ -810,7 +810,10 @@ export class ZoneRoom extends Room {
 
   /** Sends money events to the one player they concern, or to everyone. */
   private pay(events: EconEvent[]): void {
-    const short = this.asking ? peekChainShort() : null;
+    const asker = this.asking ? this.world?.players.get(this.asking.sessionId)?.accountId : undefined;
+    const found = this.asking ? peekChainShort() : null;
+    // Only the player whose wallet is short is asked to pay (in a trade the other may have sent the message).
+    const short = found && (!found.accountId || found.accountId === asker) ? found : null;
     for (const ev of events) {
       if (short && this.asking && ev.to === this.asking.sessionId && ev.body && typeof ev.body === 'object' && 'error' in ev.body) {
         ev.body = { ...ev.body, pay: short.owed, retry: { type: this.asking.type, message: this.asking.message } };

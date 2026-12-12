@@ -31,7 +31,7 @@ export function requireCoin(accountId: string, amount: number, message: string, 
   if (amount <= 0) return;
   if (isChainAccount(accountId, db)) {
     const credit = chainCredit(accountId, db);
-    if (credit < amount) throw new ChainShort(amount - Math.max(0, credit), message);
+    if (credit < amount) throw new ChainShort(amount - Math.max(0, credit), message, accountId);
     return;
   }
   if (getAccountBalance(accountId, db) < amount) throw new Error(message);

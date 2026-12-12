@@ -11,7 +11,7 @@ import { zama } from '../zama/index.js';
 import { makeOffer } from '../economy/haggleService.js';
 import { getMission, missionChoice, saveMission } from '../story/missionService.js';
 import { isChainAccount } from '../zama/store.js';
-import { chargeTown, FeeShort } from '../economy/feeCredit.js';
+import { chargeTown, FeeShort, requireCoin } from '../economy/feeCredit.js';
 import type { MissionEvent } from '@elements/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import { atPlace, isValidQuantity, type LootPile, onGround, placesFor, TRADE_REACH } from '@elements/shared';
@@ -616,6 +616,10 @@ export class ZoneEconomy {
     }
     const now = this.clock();
     if (chroma > tradeableChroma(p.accountId, now, this.db)) return fail('Not enough coin you may trade');
+    // A wallet player puts the coin up front, from the wallet, so the trade can settle when the other accepts.
+    if (chroma > 0) {
+      try { requireCoin(p.accountId, chroma, 'Not enough coin you may trade', this.db); } catch (e) { return fail(e instanceof Error ? e.message : 'Not enough coin you may trade'); }
+    }
     const satchel = getSatchel(p.accountId, this.db);
     for (const [itemId, n] of Object.entries(items)) if ((satchel[itemId] ?? 0) < n) return fail(`Not enough ${itemId}`);
     // A new offer to someone else drops the old one.
