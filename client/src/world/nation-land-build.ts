@@ -17,13 +17,13 @@ import { planter } from './walls.js';
 
 const EAST = Math.PI / 2;
 
-interface Kit {
+export interface Kit {
   wall: Surface; band: Surface; timber: Surface; cloth: Surface; stone: Surface;
   tile: 'roof_tile_red' | 'roof_tile_charcoal';
   ranks: Rank[];
 }
 
-const KITS: Record<NationLand['nation'], Kit> = {
+export const KITS: Record<NationLand['nation'], Kit> = {
   AQUES: { wall: 'ashlar_stone_blocks', band: 'indigo_cloth', timber: 'raw_timber', cloth: 'indigo_cloth', stone: 'worn_flagstones', tile: 'roof_tile_charcoal', ranks: ['common', 'merchant', 'common'] },
   TERRA: { wall: 'basalt_rock_face', band: 'terracotta', timber: 'charred_timber_beams', cloth: 'terracotta', stone: 'ashlar_stone_blocks', tile: 'roof_tile_red', ranks: ['common', 'merchant', 'guild'] },
   AURA: { wall: 'pale_stone', band: 'lime_plaster', timber: 'raw_timber', cloth: 'indigo_cloth', stone: 'pale_stone', tile: 'roof_tile_charcoal', ranks: ['common', 'merchant', 'common'] },

@@ -72,6 +72,11 @@ export function createPlants(spots: Array<{ kind: PlantKind; x: number; y: numbe
   return group;
 }
 
+/** A plant's wood and crown from the town kit, for a stream that draws its own instances with one shared leaf material. */
+export function plantShape(kind: PlantKind, share: number): { wood: BufferGeometry | null; crown: BufferGeometry } {
+  return plantGeometry(FORMS[kind], share, kind === 'ginkgo' ? 3 : kind === 'maple' ? 5 : 9);
+}
+
 /** Reuses the town kit for national stands and their generated distant image. */
 export function existingTree(kind: 'ginkgo' | 'maple', share: number): { wood: BufferGeometry | null; crown: BufferGeometry; leaves: Material } {
   return { ...plantGeometry(FORMS[kind], share, kind === 'ginkgo' ? 3 : 5), leaves: leafMaterial() };
@@ -161,7 +166,7 @@ function limb(p0: Vector3, p1: Vector3, r0: number, r1: number): BufferGeometry 
 }
 
 /** The shared foliage material: alpha-cut leaves, a little light through them by day, swaying in the wind. */
-function leafMaterial(): MeshStandardMaterial {
+export function leafMaterial(): MeshStandardMaterial {
   const map = new CanvasTexture(paintAtlas(1024));
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 4;

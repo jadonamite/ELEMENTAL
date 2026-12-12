@@ -104,7 +104,7 @@ export function nationalForestCell(ix: number, iz: number): readonly ForestSpot[
 }
 
 /** One painted sheet of four distant trees: ginkgo, maple, pine, burnt trunk. */
-function farSheet(): CanvasTexture {
+export function farSheet(): CanvasTexture {
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
   const ctx = canvas.getContext('2d')!, rand = seeded(0x77a1);
   const cell = (i: number, draw: () => void): void => {
@@ -145,7 +145,7 @@ function farSheet(): CanvasTexture {
 }
 
 /** Two crossed cards showing one cell of the far sheet, standing on the ground. */
-function farCard(cellIndex: number, width: number, height: number): BufferGeometry {
+export function farCard(cellIndex: number, width: number, height: number): BufferGeometry {
   const a = new PlaneGeometry(width, height).translate(0, height / 2, 0), b = a.clone().rotateY(Math.PI / 2);
   const card = mergeGeometries([a, b], false)!; a.dispose(); b.dispose();
   const uv = card.getAttribute('uv');
@@ -157,7 +157,7 @@ function farCard(cellIndex: number, width: number, height: number): BufferGeomet
 }
 
 /** Painted needle sprays share one cutout texture, following the existing instanced foliage kit. */
-function needleMaterial(): MeshStandardMaterial {
+export function needleMaterial(): MeshStandardMaterial {
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
   const rand = seeded(0x912a);
@@ -201,7 +201,7 @@ function limb(a: Vector3, b: Vector3, radius: number, end: number, sides: number
 }
 
 /** Open branch whorls and needle cards give pines an irregular, legible silhouette without solid cones. */
-function pineKit(bark: Material, needles: Material, coarse: boolean): Part[] {
+export function pineKit(bark: Material, needles: Material, coarse: boolean): Part[] {
   const rand = seeded(8401), wood: BufferGeometry[] = [], crown: BufferGeometry[] = [];
   wood.push(limb(new Vector3(0, -0.35, 0), new Vector3(0.2, 15, -0.1), 0.3, 0.025, coarse ? 5 : 7));
   wood.push(limb(new Vector3(0, -0.3, 0), new Vector3(0, 0.7, 0), 0.5, 0.28, 6));
@@ -234,7 +234,7 @@ function pineKit(bark: Material, needles: Material, coarse: boolean): Part[] {
 }
 
 /** A fire-killed tree: a charred trunk snapped short of its top with a few bare limbs, about 11 m tall. */
-function snagKit(bark: Material, coarse: boolean): Part[] {
+export function snagKit(bark: Material, coarse: boolean): Part[] {
   const rand = seeded(5519), wood: BufferGeometry[] = [], sides = coarse ? 4 : 7;
   wood.push(limb(new Vector3(0, -0.4, 0), new Vector3(0, 0.8, 0), 0.52, 0.3, sides));
   wood.push(limb(new Vector3(0, 0.6, 0), new Vector3(0.25, 6.5, -0.1), 0.3, 0.2, sides));

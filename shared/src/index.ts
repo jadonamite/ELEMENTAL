@@ -37,3 +37,4 @@ export {
 export { wildEncounters, wildEncounterSpawns, wildEncounterNotice, type WildEncounter } from './world/atlas/wild-encounters.js';
 export { CHROMARA_CITY, ZONE_ORIGINS, IGNIS_OFFSET, WORLD as WORLD_BOUNDS, worldLand } from './world/atlas/world.js';
 export { SERPENT_TUNING, serpentScale, serpentExposed, serpentSwims, type SerpentState } from './world/atlas/serpent.js';
+export { countryCell, countryStands, hamlets, hamletsNear, waystones, waystonesIn, offRoad, COUNTRY_CELL, COUNTRY_FAR_CELL, type CountryCell, type CountryPlant, type CountryPlantKind, type CountryRock, type CountryStand, type CountryLand, type Hamlet, type HamletHouse, type Waystone } from './world/atlas/country.js';

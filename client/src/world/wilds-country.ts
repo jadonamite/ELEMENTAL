@@ -1,0 +1,428 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import {
+  BufferAttribute, Color, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion,
+  Vector3, type BufferGeometry, type Material, type Scene,
+} from 'three';
+import { worldGround } from '../../../shared/src/world/atlas/ground.js';
+import type { CountryPlantKind, CountryRock, CountryStand, Hamlet, Waystone } from '../../../shared/src/world/atlas/country.js';
+import { WorldBuilder, type Bucket, type Collider, type Part, type PlantKind, type Post, type Shell } from './builder.js';
+import { KITS, type Kit } from './nation-land-build.js';
+import { farCard, farSheet, needleMaterial, pineKit, snagKit } from './national-forest.js';
+import { lampPost, paperLantern, parkedCart, sack } from './street.js';
+import { noticeBoard, townHouse, well } from './style-kit.js';
+import { leafMaterial, plantShape } from './trees.js';
+import { COUNTRY_CELL, COUNTRY_FAR_CELL, countryResult, type CountryJob, type CountryNearResult, type CountryResult } from './wilds-country-job.js';
+
+/**
+ * The open world's country round the walker, dressed to the finish of the towns: each land's woods, brush and
+ * boulders (shared/src/world/atlas/country.ts) near at hand, the same woods as painted stands out to the haze,
+ * and the waystones, lanterns and hamlets along the roads, built from the towns' own kit and lived in. The
+ * working-out runs in the open world's worker; the walker only ever waits for one hamlet to be built a frame.
+ */
+
+/** Rings of near cells (128 m) round the walker's cell: growth drawn out to GROW, brush and solid trunks to BRUSH, buildings to BUILT. */
+const GROW = 3, BRUSH = 1, BUILT = 2;
+/** Far cells (512 m) of painted stands round the walker's far cell. */
+const FAR = 4;
+const IN_FLIGHT = 3;
+const REFILL_MS = 180;
+
+const IGNIS_KIT: Kit = {
+  wall: 'basalt_rock_face', band: 'terracotta', timber: 'charred_timber_beams', cloth: 'indigo_cloth', stone: 'worn_flagstones',
+  tile: 'roof_tile_red', ranks: ['common', 'common', 'merchant'],
+};
+const WILD_STONE: Bucket = 'basalt_rock_face';
+const kitOf = (land: Hamlet['land']): Kit => land === 'IGNIS' ? IGNIS_KIT : KITS[land];
+
+/** Each land's boulders: the basalt's own grey multiplied toward its rock (ochre canyons, pale heights, mossy delta, ash). */
+const ROCK_TINT: Record<string, number> = { TERRA: 0xd2a476, AURA: 0xe2e0dc, AQUES: 0x9eab8e, IGNIS: 0x8e8884, WILD: 0xb0a898 };
+
+interface Placed { x: number; y: number; z: number; yaw: number; scale: number; sy?: number; color?: number }
+
+const m4 = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), pos = new Vector3(), scl = new Vector3();
+
+/** One drawn shape (its parts sharing one transform per instance), grown as more instances are asked for. */
+class Instances {
+  private meshes: InstancedMesh[] = [];
+  private cap = 0;
+  constructor(private readonly parts: readonly Part[], private readonly group: Group) {}
+  fill(list: readonly Placed[]): void {
+    if (list.length > this.cap) this.grow(Math.ceil(list.length * 1.5) + 32);
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i]!;
+      m4.compose(pos.set(p.x, p.y, p.z), q.setFromAxisAngle(up, p.yaw), scl.set(p.scale, p.scale * (p.sy ?? 1), p.scale));
+      for (const m of this.meshes) {
+        m.setMatrixAt(i, m4);
+        if (p.color !== undefined) m.setColorAt(i, colour(p.color));
+      }
+    }
+    for (const m of this.meshes) {
+      m.count = list.length;
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
+  }
+  private grow(cap: number): void {
+    for (const m of this.meshes) { m.removeFromParent(); m.dispose(); }
+    this.meshes = this.parts.map(part => {
+      const m = new InstancedMesh(part.geometry, part.material, cap);
+      m.name = part.name; m.count = 0; m.frustumCulled = false;
+      m.castShadow = part.castShadow; m.receiveShadow = true;
+      this.group.add(m);
+      return m;
+    });
+    this.cap = cap;
+  }
+  dispose(): void {
+    for (const m of this.meshes) { m.removeFromParent(); m.dispose(); }
+    for (const p of this.parts) p.geometry.dispose();
+    this.meshes = [];
+  }
+}
+
+const tintColour = new Color();
+const colour = (hex: number): Color => tintColour.setHex(hex);
+
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const spin = (x: number, z: number): number => (((Math.imul(Math.round(x * 3), 73856093) ^ Math.imul(Math.round(z * 3), 19349663)) >>> 0) % 6283) / 1000;
+
+/** A lumpy boulder a metre round, its faces broken so no two sides match. */
+export function boulderGeometry(): BufferGeometry {
+  const g = new IcosahedronGeometry(1, 1);
+  const p = g.getAttribute('position') as BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    // Moved by where the vertex is, so the copies of one corner on its faces stay joined.
+    const k = 0.78 + (((Math.imul(Math.round(x * 97), 92837111) ^ Math.imul(Math.round(y * 97), 689287499) ^ Math.imul(Math.round(z * 97), 283923481)) >>> 0) % 1000) / 2300;
+    p.setXYZ(i, x * k, Math.max(y * k, -0.35), z * k);
+  }
+  g.computeVertexNormals();
+  g.setAttribute('uv1', g.getAttribute('uv'));
+  return g;
+}
+
+// --- Buildings along the roads ---------------------------------------------------------------------------------------
+
+/** A waystone at the road's edge in its land's stone, a lantern beside it on the march roads, now and then a carter resting. */
+export function buildWaystone(b: WorldBuilder, w: Waystone, n: number): void {
+  const stone: Bucket = w.land === 'WILD' ? WILD_STONE : kitOf(w.land as Hamlet['land']).stone;
+  const timber: Bucket = w.land === 'WILD' ? 'charred_timber_beams' : kitOf(w.land as Hamlet['land']).timber;
+  const rand = rng(Math.round(w.x * 7 + w.z * 13));
+  b.at(w.x, w.z, w.yaw, w.y);
+  b.box(stone, 0, 0.7, 0, 0.5, 1.6, 0.3);
+  b.box('basalt_rock_face', 0, -0.1, 0, 0.9, 0.4, 0.6);
+  b.box(stone, 0, 1.56, 0, 0.6, 0.12, 0.4);
+  b.solid(0, 0.7, 0, 0.5, 1.6, 0.3);
+  if (w.lantern) { b.cylinder(timber, 0.9, 1.3, 0, 0.06, 0.08, 2.6, 6); paperLantern(b, 0.9, 2.4, 0.4, 0.22); }
+  b.plant('weed', -0.6, 0.4, 0.9 + rand() * 0.4);
+  b.plant('weed', 0.5, -0.5, 0.8 + rand() * 0.4);
+  b.at(0, 0, 0);
+  if (w.land !== 'WILD' && n % 3 === 0) {
+    const side = n % 2 ? 1 : -1;
+    b.post('porter', w.x + Math.sin(w.yaw) * 1.2, w.z + Math.cos(w.yaw) * 1.2, w.yaw + Math.PI / 2 * side, w.y);
+    if (w.lantern && rand() < 0.6) { parkedCart(b, w.x + Math.sin(w.yaw) * 4, w.z + Math.cos(w.yaw) * 4, w.y, w.yaw, rand); b.at(0, 0, 0); }
+  }
+}
+
+/** A hamlet: houses of its nation's kit round a green, a well or AURA's wind tower, a notice board and lamp at the road, people at home. */
+export function buildHamlet(b: WorldBuilder, h: Hamlet): void {
+  const kit = kitOf(h.land);
+  const rand = rng(h.houses[0]?.seed ?? 1);
+  const centre = worldGround(h.x, h.z);
+  const wet = h.y > centre.y + 0.3;
+  b.at(h.x, h.z, h.facing, h.y);
+  if (wet) {
+    // The delta's greens are boardwalks on piles over the reeds.
+    b.cylinder(kit.timber, 0, -0.1, 0, 9, 9, 0.2, 24);
+    b.solid(0, -0.1, 0, 17, 0.2, 17);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2, deep = h.y - centre.y + 0.8;
+      b.cylinder(kit.timber, Math.sin(a) * 8, -deep / 2, Math.cos(a) * 8, 0.16, 0.2, deep, 8);
+    }
+  } else {
+    b.cylinder(kit.stone, 0, 0.02, 0, 8, 8.4, 0.1, 28);
+  }
+  b.at(0, 0, 0);
+  if (h.tower) {
+    // AURA's wind tower: a pale drum with its sails turned to the gale.
+    b.at(h.x, h.z, h.facing + 0.6, h.y);
+    b.cylinder(kit.wall, 0, 4.5, 0, 1.6, 2.4, 9, 12);
+    b.cylinder('roof_tile_charcoal', 0, 10, 0, 0.25, 2.2, 2, 12);
+    b.solid(0, 4.5, 0, 4, 9, 4);
+    for (let v = 0; v < 4; v++) b.box('lime_plaster', 0, 8, 2.6, 1, 9, 0.08, { z: (v * Math.PI) / 2 + rand() * 0.3 });
+    b.at(0, 0, 0);
+  } else {
+    well(b, h.x, h.z, h.y);
+  }
+  // At the road side of the green: the notice board and a lamp.
+  const fx = Math.sin(h.facing), fz = Math.cos(h.facing);
+  noticeBoard(b, h.x + fx * 7 - fz * 3, h.z + fz * 7 + fx * 3, h.y, h.facing + Math.PI, rand);
+  lampPost(b, h.x + fx * 8 + fz * 3, h.z + fz * 8 - fx * 3, h.y, h.facing);
+  b.at(0, 0, 0);
+  b.post('household', h.x + 2.4, h.z + 1.5, -2.2, h.y);
+  b.post('porter', h.x - fz * 2.2, h.z + fx * 2.2, h.facing, h.y);
+  for (let k = 0; k < 3; k++) sack(b, h.x + fz * (3.5 + k * 0.7), h.z - fx * (3.5 + k * 0.7), h.y, rand);
+  b.at(0, 0, 0);
+  h.houses.forEach((house, i) => {
+    const r = rng(house.seed);
+    townHouse(b, {
+      x: house.x, z: house.z, y: house.y, yaw: house.yaw, w: house.w, d: house.d, floors: house.floors,
+      rank: kit.ranks[i % kit.ranks.length]!, shop: i === 0, awning: i === 0, lantern: r() < 0.6,
+      footing: house.stilts ? 0.25 : 3.8, balcony: house.floors === 2 && r() < 0.4, weeds: r() < 0.5, wares: i > 0 && r() < 0.25,
+    }, r);
+    b.at(0, 0, 0);
+    const c = Math.cos(house.yaw), s = Math.sin(house.yaw);
+    if (house.stilts) {
+      // Piles at the corners and mid-sides down into the mud, and a plank stair from the door to the ground.
+      for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1]] as const) {
+        const px = house.x + (u * house.w / 2) * c + (v * house.d / 2) * s, pz = house.z - (u * house.w / 2) * s + (v * house.d / 2) * c;
+        const g = worldGround(px, pz).y, tall = house.y - g + 0.6;
+        b.cylinder(kit.timber, px, g - 0.6 + tall / 2, pz, 0.17, 0.22, tall, 8);
+      }
+      const drop = house.y - worldGround(house.x + s * (house.d / 2 + 1.5), house.z + c * (house.d / 2 + 1.5)).y;
+      const run = Math.max(1.5, drop * 1.4);
+      b.at(house.x, house.z, house.yaw, house.y);
+      b.box(kit.timber, 0, -drop / 2, house.d / 2 + run / 2, 1.1, 0.12, Math.hypot(run, drop), { x: Math.atan2(drop, run) });
+      b.at(0, 0, 0);
+    }
+    // Someone at home out front, on the ground before the door (the shop's keeper is the house's own).
+    const px = house.x + s * (house.d / 2 + 1.6), pz = house.z + c * (house.d / 2 + 1.6);
+    b.post('household', px, pz, house.yaw, worldGround(px, pz).y);
+  });
+  // A few trees of the land's own kind behind the houses, weeds at the green's edge.
+  for (let k = 0; k < 5; k++) {
+    const a = h.facing + Math.PI + (k - 2) * 0.55, d = 38 + rand() * 8;
+    const x = h.x + Math.sin(a) * d, z = h.z + Math.cos(a) * d, g = worldGround(x, z);
+    if (g.water !== null && g.water > g.y - 0.1) continue;
+    b.plant(rand() < 0.6 ? 'maple' : 'ginkgo', x, z, 0.85 + rand() * 0.35, g.y - 0.05);
+  }
+  for (let k = 0; k < 10; k++) {
+    const a = rand() * Math.PI * 2, x = h.x + Math.sin(a) * (8.6 + rand()), z = h.z + Math.cos(a) * (8.6 + rand());
+    b.plant(rand() < 0.7 ? 'weed' : 'fern', x, z, 0.8 + rand() * 0.5, wet ? h.y : worldGround(x, z).y);
+  }
+}
+
+// --- The stream ------------------------------------------------------------------------------------------------------
+
+export interface CountryStream {
+  group: Group;
+  /** People at home in the hamlets and resting at the waystones built near the walker. */
+  posts(): readonly Post[];
+  update(x: number, z: number): void;
+  dispose(): void;
+}
+
+interface NearCell { data: CountryNearResult | null; colliders: RAPIER.Collider[] | null; built: { group: Group; colliders: RAPIER.Collider[]; posts: Post[]; plants: Placed[]; kinds: PlantKind[] } | null }
+
+const TREE_KINDS: CountryPlantKind[] = ['ginkgo', 'maple', 'pine', 'snag'];
+/** The far sheet's cells: ginkgo, maple, pine, burnt trunk; and each card's size in metres. */
+const STAND_CARD: Record<string, [number, number, number]> = { ginkgo: [0, 8, 11], maple: [1, 10, 8], pine: [2, 7, 16], snag: [3, 6, 11] };
+
+export function createCountryStream(scene: Scene, world: RAPIER.World, material: (bucket: Bucket) => Material, low: boolean): CountryStream {
+  const group = new Group();
+  group.name = 'open-country';
+  scene.add(group);
+  const bark = material('charred_timber_beams');
+  const leaves = leafMaterial(), needles = needleMaterial();
+  const owned: Material[] = [leaves, needles];
+
+  // Shapes: full and thinned crowns, fine and coarse pines and snags, brush, boulders, far stands.
+  const shapes = new Map<string, Instances>();
+  const plantParts = (kind: PlantKind, share: number, shadow: boolean): Part[] => {
+    const { wood, crown } = plantShape(kind, share);
+    return [{ geometry: crown, material: leaves, castShadow: shadow, name: `country-${kind}-leaves` },
+      ...(wood ? [{ geometry: wood, material: bark, castShadow: shadow, name: `country-${kind}-wood` }] : [])];
+  };
+  for (const kind of ['ginkgo', 'maple'] as const) {
+    shapes.set(`${kind}:near`, new Instances(plantParts(kind, low ? 0.6 : 1, !low), group));
+    shapes.set(`${kind}:mid`, new Instances(plantParts(kind, 0.33, false), group));
+  }
+  for (const kind of ['weed', 'fern'] as const) shapes.set(`${kind}:near`, new Instances(plantParts(kind, 1, false), group));
+  shapes.set('pine:near', new Instances(pineKit(bark, needles, low).map(p => ({ ...p, castShadow: !low })), group));
+  shapes.set('pine:mid', new Instances(pineKit(bark, needles, true), group));
+  shapes.set('snag:near', new Instances(snagKit(bark, low).map(p => ({ ...p, castShadow: !low })), group));
+  shapes.set('snag:mid', new Instances(snagKit(bark, true), group));
+  shapes.set('rock', new Instances([{ geometry: boulderGeometry(), material: material('basalt_rock_face'), castShadow: !low, name: 'country-boulders' }], group));
+  const standMap = farSheet();
+  const standMaterial = new MeshStandardMaterial({ map: standMap, alphaTest: 0.5, side: DoubleSide, roughness: 0.95, metalness: 0 });
+  owned.push(standMaterial);
+  for (const [kind, [cell, w, h]] of Object.entries(STAND_CARD)) {
+    shapes.set(`${kind}:far`, new Instances([{ geometry: farCard(cell, w, h), material: standMaterial, castShadow: false, name: `country-${kind}-stands` }], group));
+  }
+
+  // The worker works the cells out; without one (never in a browser) they are worked out here, one a frame.
+  let worker: Worker | null = null;
+  try { worker = new Worker(new URL('./wilds-worker.ts', import.meta.url), { type: 'module' }); } catch { worker = null; }
+  const near = new Map<string, NearCell>();
+  const far = new Map<string, CountryStand[] | null>();
+  const asked = new Set<string>();
+  let wants: CountryJob[] = [];
+  let inFlight = 0, dirty = true, lastFill = 0;
+  let cx = NaN, cz = NaN, fx = NaN, fz = NaN;
+  const take = (r: CountryResult): void => {
+    if (r.kind === 'country') {
+      const key = `${r.ix}:${r.iz}`, cell = near.get(key);
+      asked.delete(`n${key}`);
+      if (cell) cell.data = r;
+    } else {
+      const key = `${r.mx}:${r.mz}`;
+      asked.delete(`f${key}`);
+      if (far.has(key)) far.set(key, r.stands);
+    }
+    dirty = true;
+  };
+  if (worker) worker.onmessage = (e: MessageEvent<CountryResult>) => { inFlight--; take(e.data); };
+
+  const ringOf = (key: string): number => { const [a, b] = key.split(':').map(Number) as [number, number]; return Math.max(Math.abs(a - cx), Math.abs(b - cz)); };
+
+  // --- Solids near the walker: trunks and big boulders ---
+  const trunk = (x: number, y: number, z: number, r: number, h: number): RAPIER.Collider =>
+    world.createCollider(RAPIER.ColliderDesc.cylinder(h / 2, r).setTranslation(x, y + h / 2, z));
+  const addSolids = (cell: NearCell): void => {
+    const d = cell.data!, list: RAPIER.Collider[] = [];
+    for (const p of d.plants) if (TREE_KINDS.includes(p.kind)) list.push(trunk(p.x, p.y, p.z, (p.kind === 'pine' || p.kind === 'snag' ? 0.4 : 0.32) * p.scale, 4));
+    for (const r of d.rocks) if (r.scale > 0.9) {
+      const sy = r.tall ? 1.5 : 0.55;
+      list.push(world.createCollider(RAPIER.ColliderDesc.cuboid(r.scale * 0.75, r.scale * sy * 0.7, r.scale * 0.75).setTranslation(r.x, r.y + r.scale * sy * 0.3 - 0.3 * r.scale, r.z)
+        .setRotation({ x: 0, y: Math.sin(r.yaw / 2), z: 0, w: Math.cos(r.yaw / 2) })));
+    }
+    cell.colliders = list;
+  };
+  const dropSolids = (cell: NearCell): void => { for (const c of cell.colliders ?? []) world.removeCollider(c, false); cell.colliders = null; };
+
+  // --- Buildings: built one cell a frame ---
+  const solid = (c: Collider): RAPIER.Collider => world.createCollider(RAPIER.ColliderDesc.cuboid(c.hx, c.hy, c.hz).setTranslation(c.x, c.y, c.z)
+    .setRotation(c.q ?? { x: 0, y: Math.sin(c.yaw / 2), z: 0, w: Math.cos(c.yaw / 2) }));
+  const shell = (s: Shell): RAPIER.Collider => world.createCollider(RAPIER.ColliderDesc.trimesh(s.vertices, s.indices));
+  let waystoneCount = 0;
+  const build = (cell: NearCell): void => {
+    const d = cell.data!;
+    const b = new WorldBuilder({ low });
+    for (const w of d.waystones) buildWaystone(b, w, waystoneCount++);
+    for (const h of d.hamlets) buildHamlet(b, h);
+    const g = b.build(material);
+    group.add(g);
+    cell.built = {
+      group: g, colliders: [...b.colliders.map(solid), ...b.shells.map(shell)], posts: [...b.posts],
+      plants: b.plants.map(p => ({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: p.scale })), kinds: b.plants.map(p => p.kind),
+    };
+    dirty = true;
+  };
+  const unbuild = (cell: NearCell): void => {
+    if (!cell.built) return;
+    cell.built.group.removeFromParent();
+    cell.built.group.traverse(o => { const m = o as Mesh; m.geometry?.dispose(); });
+    for (const c of cell.built.colliders) world.removeCollider(c, false);
+    cell.built = null;
+    dirty = true;
+  };
+
+  const plan = (): void => {
+    for (const [key, cell] of near) if (ringOf(key) > GROW + 1) { dropSolids(cell); unbuild(cell); near.delete(key); asked.delete(`n${key}`); }
+    const jobs: Array<[number, CountryJob]> = [];
+    for (let a = -GROW; a <= GROW; a++) for (let b = -GROW; b <= GROW; b++) {
+      const key = `${cx + a}:${cz + b}`;
+      if (!near.has(key)) near.set(key, { data: null, colliders: null, built: null });
+      if (!near.get(key)!.data && !asked.has(`n${key}`)) jobs.push([Math.max(Math.abs(a), Math.abs(b)), { kind: 'country', ix: cx + a, iz: cz + b }]);
+    }
+    for (const key of [...far.keys()]) {
+      const [a, b] = key.split(':').map(Number) as [number, number];
+      if (Math.max(Math.abs(a - fx), Math.abs(b - fz)) > FAR + 1) { far.delete(key); asked.delete(`f${key}`); }
+    }
+    for (let a = -FAR; a <= FAR; a++) for (let b = -FAR; b <= FAR; b++) {
+      const key = `${fx + a}:${fz + b}`;
+      if (!far.has(key)) far.set(key, null);
+      if (!far.get(key) && !asked.has(`f${key}`)) jobs.push([2 + Math.max(Math.abs(a), Math.abs(b)) * 2, { kind: 'country-far', mx: fx + a, mz: fz + b }]);
+    }
+    jobs.sort((p, r) => p[0] - r[0]);
+    wants = jobs.map(j => j[1]);
+    dirty = true;
+  };
+
+  const ask = (): void => {
+    while (wants.length && (worker ? inFlight < IN_FLIGHT : true)) {
+      const job = wants.shift()!;
+      const key = job.kind === 'country' ? `n${job.ix}:${job.iz}` : `f${job.mx}:${job.mz}`;
+      if (asked.has(key)) continue;
+      asked.add(key);
+      if (worker) { inFlight++; worker.postMessage(job); } else { take(countryResult(job)); break; }
+    }
+  };
+
+  const refill = (): void => {
+    const lists = new Map<string, Placed[]>();
+    for (const key of shapes.keys()) lists.set(key, []);
+    const push = (key: string, p: Placed): void => { lists.get(key)?.push(p); };
+    const drawn = new Set<string>();
+    for (const [key, cell] of near) {
+      if (!cell.data) continue;
+      const ring = ringOf(key);
+      if (ring > GROW) continue;
+      drawn.add(key);
+      const tier = ring <= BRUSH ? 'near' : 'mid';
+      for (const p of cell.data.plants) {
+        if ((p.kind === 'weed' || p.kind === 'fern') && tier !== 'near') continue;
+        push(`${p.kind}:${tier}`, p);
+      }
+      for (const r of cell.data.rocks) push('rock', rockPlaced(r));
+      if (cell.built) cell.built.plants.forEach((p, i) => {
+        const kind = cell.built!.kinds[i]!;
+        if ((kind === 'weed' || kind === 'fern') && tier !== 'near') return;
+        push(`${kind}:${tier}`, p);
+      });
+    }
+    for (const stands of far.values()) {
+      if (!stands) continue;
+      for (const s of stands) {
+        if (drawn.has(`${Math.floor(s.x / COUNTRY_CELL)}:${Math.floor(s.z / COUNTRY_CELL)}`)) continue;
+        push(`${s.kind}:far`, { x: s.x, y: s.y - 0.4, z: s.z, yaw: spin(s.x, s.z), scale: s.scale });
+      }
+    }
+    for (const [key, shape] of shapes) shape.fill(lists.get(key)!);
+  };
+  const rockPlaced = (r: CountryRock): Placed => ({
+    x: r.x, y: r.y - 0.25 * r.scale, z: r.z, yaw: r.yaw, scale: r.scale, sy: r.tall ? 1.5 : 0.55,
+    color: ROCK_TINT[r.land] ?? ROCK_TINT.WILD!,
+  });
+
+  return {
+    group,
+    posts: () => [...near.values()].flatMap(c => c.built?.posts ?? []),
+    update(x, z) {
+      const ix = Math.floor(x / COUNTRY_CELL), iz = Math.floor(z / COUNTRY_CELL);
+      const mx = Math.floor(x / COUNTRY_FAR_CELL), mz = Math.floor(z / COUNTRY_FAR_CELL);
+      if (ix !== cx || iz !== cz || mx !== fx || mz !== fz) { cx = ix; cz = iz; fx = mx; fz = mz; plan(); }
+      ask();
+      // Solids and buildings follow the rings; at most one cell of buildings a frame, nearest first.
+      let toBuild: NearCell | null = null, best = Infinity;
+      for (const [key, cell] of near) {
+        if (!cell.data) continue;
+        const ring = ringOf(key);
+        if (ring <= BRUSH && !cell.colliders) addSolids(cell);
+        else if (ring > BRUSH + 1 && cell.colliders) dropSolids(cell);
+        if (ring <= BUILT && !cell.built && (cell.data.hamlets.length || cell.data.waystones.length) && ring < best) { best = ring; toBuild = cell; }
+        else if (ring > BUILT + 1 && cell.built) unbuild(cell);
+      }
+      if (toBuild) build(toBuild);
+      const now = performance.now();
+      if (dirty && now - lastFill > REFILL_MS) { dirty = false; lastFill = now; refill(); }
+    },
+    dispose() {
+      worker?.terminate();
+      for (const cell of near.values()) { dropSolids(cell); unbuild(cell); }
+      near.clear();
+      for (const shape of shapes.values()) shape.dispose();
+      for (const m of owned) { (m as MeshStandardMaterial).map?.dispose(); m.dispose(); }
+      group.removeFromParent();
+    },
+  };
+}
