@@ -1,6 +1,7 @@
 import { seatedPose } from './story/mission-actor.js';
 import { MissionFlow } from './story/mission-flow.js';
 import { MissionApi } from './story/mission-api.js';
+import { RoomLink } from './net/wire.js';
 import './ui/tokens.css';
 import './ui/loader.css';
 import './style.css';
@@ -332,7 +333,7 @@ async function main(): Promise<void> {
     if (!session) throw new Error('Your purse could not be reached. Try again.');
     await session.payTown(amount);
   };
-  if (playingOnline) MissionApi.walletPayer = payFromWallet;
+  if (playingOnline) { MissionApi.walletPayer = payFromWallet; RoomLink.payFromWallet = payFromWallet; }
   const tier = Math.max(1, Math.min(7, Number(params.get('tier')) || 5));
   /** The element a Hush's shards carry; a Shaper's own element otherwise. */
   let kitElement: Element = 'IGNIS';

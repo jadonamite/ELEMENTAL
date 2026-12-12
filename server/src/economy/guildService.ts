@@ -4,6 +4,7 @@ import { GUILD, guildName, guildPurseAccount, TREASURY_ACCOUNT_ID } from '@eleme
 import { getDatabase } from '../db.js';
 import { withSavepoint } from './satchelService.js';
 import { getAccountBalance, recordTransaction } from './ledgerService.js';
+import { requireCoin } from './feeCredit.js';
 
 // Guilds lite (GAME-DESIGN, "Building and establishing"): a name in the Lord's registry, up to eight members, a
 // pooled purse on the ledger and at most one plot. The founder speaks for the guild: spends its purse, buys and
@@ -47,7 +48,7 @@ export function foundGuild(params: { accountId: string; name: unknown; now?: num
   const now = params.now ?? Date.now();
   const id = randomUUID().replace(/-/g, '').slice(0, 12);
   withSavepoint(db, () => {
-    if (getAccountBalance(params.accountId, db) < GUILD.foundingFee) throw new Error(`The registry asks ${GUILD.foundingFee} CHROMA to found a guild`);
+    requireCoin(params.accountId, GUILD.foundingFee, `The registry asks ${GUILD.foundingFee} CHROMA to found a guild`, db);
     recordTransaction({ from: params.accountId, to: TREASURY_ACCOUNT_ID, amount: GUILD.foundingFee, reason: 'guild_founding', refId: id, timestamp: now }, db);
     db.prepare('INSERT INTO guilds (id, name, founder, created_at) VALUES (?, ?, ?, ?)').run(id, named.name, params.accountId, now);
     db.prepare('INSERT INTO guild_members (account_id, guild_id, joined_at) VALUES (?, ?, ?)').run(params.accountId, id, now);
@@ -108,7 +109,7 @@ export function depositToGuild(params: { accountId: string; amount: number; now?
   if (!guild) throw new Error('You belong to no guild');
   const amount = Math.floor(params.amount);
   if (!(amount > 0)) throw new Error('Name an amount');
-  if (getAccountBalance(params.accountId, db) < amount) throw new Error(`You carry less than ${amount} CHROMA`);
+  requireCoin(params.accountId, amount, `You carry less than ${amount} CHROMA`, db);
   recordTransaction({ from: params.accountId, to: guildPurseAccount(guild.id), amount, reason: 'guild_deposit', refId: guild.id, timestamp: params.now ?? Date.now() }, db);
   return getGuild(guild.id, db)!;
 }

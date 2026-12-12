@@ -134,8 +134,28 @@ export function recordTransaction(
   if (entry.from === entry.to) {
     throw new Error('Ledger validation error: Sender and receiver cannot be the same');
   }
-  // A player whose wallet is bound keeps coin on chain only; the ledger never holds it again.
-  if (isChainAccount(entry.from, db) || isChainAccount(entry.to, db)) throw new ChainAccountError();
+  // A player whose wallet is bound keeps coin on chain only; the ledger never holds it again. Coin they spend in
+  // town comes from what they paid the treasury from the wallet (their credit), and the treasury stands in for
+  // them on the ledger; coin paid to them goes to the treasury here and from the treasury to the wallet on chain.
+  const fromChain = isChainAccount(entry.from, db);
+  const toChain = isChainAccount(entry.to, db);
+  if (fromChain || toChain) {
+    if ((fromChain && toChain) || (toChain && !chainPayout)) throw new ChainAccountError();
+    const holder = fromChain ? entry.from : entry.to;
+    if (fromChain) {
+      const credit = chainCredit(entry.from, db);
+      if (credit < entry.amount) throw new ChainShort(entry.amount - Math.max(0, credit), `That costs ${entry.amount} CHROMA`);
+      adjustChainCredit(entry.from, -entry.amount, db, entry.timestamp);
+    }
+    entry.metadata = { ...(entry.metadata ?? {}), [fromChain ? 'chainFrom' : 'chainTo']: holder };
+    if (fromChain) entry.from = TREASURY_ACCOUNT_ID; else entry.to = TREASURY_ACCOUNT_ID;
+    // Treasury to wallet (or wallet to treasury) leaves a treasury-to-treasury row: it nets to nothing and keeps the record.
+    if (toChain) {
+      const payout = chainPayout!;
+      const paid = { ...entry };
+      afterCommit(db, paid.id, () => payout(holder, paid.amount, `ledger:${paid.id}`));
+    }
+  }
 
   if (entry.reason !== 'genesis') {
     const senderBal = getAccountBalance(entry.from, db);
@@ -160,6 +180,55 @@ export function recordTransaction(
   );
 
   return entry;
+}
+
+// --- Coin in the wallet --------------------------------------------------------------------------------------
+
+/** A charge a wallet player pays from the wallet first: pay `owed` to the treasury, then ask again. */
+export class ChainShort extends Error {
+  constructor(readonly owed: number, message: string) {
+    super(message);
+    lastShort = this;
+  }
+}
+
+let lastShort: ChainShort | null = null;
+
+/** The latest wallet charge refused for want of credit since the last call, so a room can ask the browser to pay it. */
+export const peekChainShort = (): ChainShort | null => lastShort;
+
+export function takeChainShort(): ChainShort | null {
+  const s = lastShort;
+  lastShort = null;
+  return s;
+}
+
+/** What a wallet player has paid the treasury and not yet spent in town (below zero: fines owed). */
+export function chainCredit(accountId: string, db: DatabaseSync = getDatabase()): number {
+  const row = db.prepare('SELECT balance FROM chain_fee_credit WHERE account_id = ?').get(accountId) as { balance: number } | undefined;
+  return row?.balance ?? 0;
+}
+
+export function adjustChainCredit(accountId: string, by: number, db: DatabaseSync = getDatabase(), now = Date.now()): void {
+  db.prepare(`INSERT INTO chain_fee_credit (account_id, balance, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(account_id) DO UPDATE SET balance = balance + excluded.balance, updated_at = excluded.updated_at`).run(accountId, by, now);
+}
+
+type ChainPayout = (accountId: string, amount: number, onceKey: string) => Promise<unknown>;
+let chainPayout: ChainPayout | null = null;
+
+/** Set when the chain runs: how the treasury pays a wallet what the ledger owed it. */
+export function useChainPayout(fn: ChainPayout | null): void { chainPayout = fn; }
+
+/**
+ * Payouts wait until the ledger write that owes them is kept: every write here is synchronous, so by the next
+ * microtask any savepoint around it has been released or rolled back, and a rolled-back row pays nothing.
+ */
+function afterCommit(db: DatabaseSync, entryId: string, fn: () => Promise<unknown>): void {
+  queueMicrotask(() => {
+    if (!db.prepare('SELECT 1 FROM ledger_entries WHERE id = ?').get(entryId)) return;
+    fn().catch((e: unknown) => console.log(`[chain] payout for ${entryId} failed: ${e instanceof Error ? e.message : e}`));
+  });
 }
 
 export function grantPlayerStartingPurse(

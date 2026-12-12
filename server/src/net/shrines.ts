@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { canSpend } from '../economy/feeCredit.js';
 import { FIRST_SHRINE, shardCount, shrineById, shrineToLight, shrineTravel, TRAVEL_CONFIG, wakeShrine, type Shrine } from '@elements/shared';
 import { getDatabase } from '../db.js';
 import { getAccountBalance, getSatchel, hasActiveBounty } from '../economy/index.js';
@@ -42,7 +43,7 @@ export function travelCheck(
   accountId: string, lit: Set<string>, x: number, z: number, to: string, inFight: boolean, db: DatabaseSync = getDatabase(),
 ): { ok: true; shrine: Shrine } | { ok: false; error: string } {
   if (isGuest(accountId)) return { ok: false, error: 'Sign in to travel between shrines' };
-  const state = { inFight, bounty: hasActiveBounty(accountId, db), shards: shardCount(getSatchel(accountId, db)), coin: getAccountBalance(accountId, db) };
+  const state = { inFight, bounty: hasActiveBounty(accountId, db), shards: shardCount(getSatchel(accountId, db)), coin: canSpend(accountId, db) };
   const result = shrineTravel(lit, x, z, to, state, TRAVEL_CONFIG.coinAllowance);
   return result.ok ? { ok: true, shrine: result.shrine } : result;
 }

@@ -87,7 +87,39 @@ export class RoomLink {
     else fn();
   }
 
+  /**
+   * Set by the page when it plays online: a refusal that asks to be paid from the wallet (it carries `pay` and the
+   * message to send again as `retry`) is paid there and sent again, and the refusal reaches the page only if
+   * paying fails.
+   */
+  static payFromWallet: ((amount: number) => Promise<void>) | null = null;
+  private paidFor: { key: string; at: number } | null = null;
+
   private emit(type: string, message: unknown): void {
+    const m = message as { pay?: unknown; retry?: { type?: unknown; message?: unknown } } | null;
+    const pay = RoomLink.payFromWallet;
+    if (pay && m && typeof m === 'object' && typeof m.pay === 'number' && m.pay > 0 && m.retry && typeof m.retry.type === 'string') {
+      const again = { type: m.retry.type, message: m.retry.message };
+      // One payment for each thing asked: a second refusal for the same thing reaches the page as it is.
+      const key = JSON.stringify(again);
+      const now = Date.now();
+      if (this.paidFor?.key === key && now - this.paidFor.at < 60_000) {
+        const { pay: _o, retry: _r, ...plain } = m as Record<string, unknown>;
+        this.deliver(type, plain);
+        return;
+      }
+      this.paidFor = { key, at: now };
+      const { pay: _owed, retry: _retry, ...rest } = m as Record<string, unknown>;
+      void pay(m.pay).then(
+        () => this.send(again.type, again.message),
+        (e: unknown) => this.deliver(type, { ...rest, error: e instanceof Error ? e.message : String(rest.error ?? 'Refused') }),
+      );
+      return;
+    }
+    this.deliver(type, message);
+  }
+
+  private deliver(type: string, message: unknown): void {
     for (const h of this.handlers.get(type) ?? []) h(message);
   }
 

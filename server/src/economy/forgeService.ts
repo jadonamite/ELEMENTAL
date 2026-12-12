@@ -8,6 +8,7 @@ import {
 import { getDatabase } from '../db.js';
 import { addItems, getItemCount, getSatchel, removeItems, withSavepoint } from './satchelService.js';
 import { getAccountBalance, recordTransaction } from './ledgerService.js';
+import { requireCoin } from './feeCredit.js';
 
 // The forge's books. A crafted piece is one satchel item (forged_<id>) and a row here saying what it is, how
 // well it was made, how worn it is and how often it was merged. Owning the item is owning the piece, so a piece
@@ -84,7 +85,7 @@ export function beginCraft(
   const ref = `forge_${randomUUID()}`;
   withSavepoint(db, () => {
     if (fee > 0) {
-      if (getAccountBalance(params.accountId, db) < fee) throw new Error(`The master smith asks ${fee} CHROMA for the test`);
+      requireCoin(params.accountId, fee, `The master smith asks ${fee} CHROMA for the test`, db);
       recordTransaction({ from: params.accountId, to: TREASURY_ACCOUNT_ID, amount: fee, reason: 'forge_trial_fee', refId: ref, timestamp: now }, db);
     }
     removeItems({ accountId: params.accountId, to: 'world', stacks: costStacks(recipe), reason: 'forge_craft', refId: ref, now }, db);
@@ -156,7 +157,7 @@ export function repairPiece(
   const now = params.now ?? Date.now();
   const tax = params.mender === 'hush' ? Math.max(cost >= 2 ? 1 : 0, Math.floor(cost * REPAIR_TAX)) : 0;
   withSavepoint(db, () => {
-    if (getAccountBalance(params.ownerId, db) < cost) throw new Error(`Mending costs ${cost} CHROMA`);
+    requireCoin(params.ownerId, cost, `Mending costs ${cost} CHROMA`, db);
     if (params.mender === 'hush') {
       recordTransaction({ from: params.ownerId, to: params.hushId!, amount: cost, reason: 'forge_repair', refId: piece.id, timestamp: now }, db);
       if (tax > 0) recordTransaction({ from: params.hushId!, to: TREASURY_ACCOUNT_ID, amount: tax, reason: 'repair_fee', refId: piece.id, metadata: { tax: true }, timestamp: now }, db);

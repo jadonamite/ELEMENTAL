@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { isChainAccount } from '../zama/store.js';
 import {
   calculateVillainDrop,
   isOutlawKind,
@@ -54,7 +55,8 @@ export function lockedPurse(accountId: string, now = Date.now(), db: DatabaseSyn
 
 /** Coin the account may hand to another player right now. */
 export const tradeableChroma = (accountId: string, now = Date.now(), db: DatabaseSync = getDatabase()): number =>
-  Math.max(0, getAccountBalance(accountId, db) - lockedPurse(accountId, now, db));
+  // A wallet player's coin is in the wallet, paid from there when asked, and the ledger's starting purse never held it.
+  (isChainAccount(accountId, db) ? Number.MAX_SAFE_INTEGER : Math.max(0, getAccountBalance(accountId, db) - lockedPurse(accountId, now, db)));
 
 /**
  * Whether a merchant treats the player as from a rival land: their nation (the element of

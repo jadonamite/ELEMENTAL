@@ -10,6 +10,7 @@ import { addItems, getItemCount, removeItems, withSavepoint } from './satchelSer
 import { getAccountBalance, recordTransaction } from './ledgerService.js';
 import { getGuild, guildIdOf } from './guildService.js';
 import { recordWin } from './climbService.js';
+import { requireCoin } from './feeCredit.js';
 
 // The land's books. A plot row exists only while someone holds the plot; its structures, a stall's listings and
 // the dojo's training log hang off it. Coin moves on the ledger: a personal plot spends from its own purse
@@ -115,7 +116,8 @@ export function buyPlot(
   const payer = params.forGuild ? guildPurseAccount(guildId!) : params.accountId;
   const now = params.now ?? Date.now();
   withSavepoint(db, () => {
-    if (getAccountBalance(payer, db) < price) throw new Error(`The surveyor asks ${price} CHROMA${params.forGuild ? " from the guild's purse" : ''}`);
+    if (params.forGuild) { if (getAccountBalance(payer, db) < price) throw new Error(`The surveyor asks ${price} CHROMA from the guild's purse`); }
+    else requireCoin(payer, price, `The surveyor asks ${price} CHROMA`, db);
     recordTransaction({ from: payer, to: TREASURY_ACCOUNT_ID, amount: price, reason: 'plot_purchase', refId: params.plotId, timestamp: now }, db);
     db.prepare('INSERT INTO plots (id, owner, guild, price, unpaid_days, dojo_fee, bought_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?)')
       .run(params.plotId, params.accountId, params.forGuild ? guildId : null, price, DOJO.defaultFee, now, now);
@@ -130,7 +132,7 @@ export function depositToPlot(params: { accountId: string; plotId: string; amoun
   if (!works(plot, params.accountId, db)) throw new Error('That plot is not yours');
   const amount = Math.floor(params.amount);
   if (!(amount > 0)) throw new Error('Name an amount');
-  if (getAccountBalance(params.accountId, db) < amount) throw new Error(`You carry less than ${amount} CHROMA`);
+  requireCoin(params.accountId, amount, `You carry less than ${amount} CHROMA`, db);
   recordTransaction({ from: params.accountId, to: purseOf(plot), amount, reason: plot.guild ? 'guild_deposit' : 'plot_deposit', refId: plot.id, timestamp: params.now ?? Date.now() }, db);
   return plotPurse(plot, db);
 }
@@ -249,7 +251,7 @@ export function trainAtDojo(
   const fee = works(plot, params.accountId, db) ? 0 : plot.dojoFee;
   withSavepoint(db, () => {
     if (fee > 0) {
-      if (getAccountBalance(params.accountId, db) < fee) throw new Error(`The dojo asks ${fee} CHROMA`);
+      requireCoin(params.accountId, fee, `The dojo asks ${fee} CHROMA`, db);
       recordTransaction({ from: params.accountId, to: purseOf(plot), amount: fee, reason: 'dojo_fee', refId: plot.id, timestamp: now }, db);
     }
     db.prepare(`INSERT INTO plot_training (plot_id, account_id, at) VALUES (?, ?, ?)
@@ -333,7 +335,7 @@ export function buyFromStall(
   const tax = Math.floor(paid * LAND.stallTax);
   const now = params.now ?? Date.now();
   withSavepoint(db, () => {
-    if (getAccountBalance(params.accountId, db) < paid) throw new Error(`That costs ${paid} CHROMA`);
+    requireCoin(params.accountId, paid, `That costs ${paid} CHROMA`, db);
     recordTransaction({ from: params.accountId, to: purseOf(plot), amount: paid, reason: 'stall_sale', refId: l.id, metadata: { item: l.item, quantity }, timestamp: now }, db);
     if (tax > 0) recordTransaction({ from: purseOf(plot), to: TREASURY_ACCOUNT_ID, amount: tax, reason: 'stall_tax', refId: l.id, timestamp: now }, db);
     addItems({ accountId: params.accountId, from: lotAccount(l.id), stacks: [{ itemId: l.item, quantity }], reason: 'stall_sale', refId: l.id, now }, db);

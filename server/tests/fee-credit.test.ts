@@ -6,7 +6,7 @@ import { chromaAbi } from '@elemental/holdings';
 import { advanceMission, IGNIS_MISSION as M, COACH_FARE, COACH_STOPS, EDICT_SPEECH_FINE, TREASURY_ACCOUNT_ID, type MissionEvent } from '@elements/shared';
 import { createOrGetAccount, createOrGetRising, migrateDatabase, setDatabase } from '../src/db.js';
 import { getMission, missionChoice, saveMission } from '../src/story/missionService.js';
-import { getAccountBalance, getActiveRedFlags } from '../src/economy/index.js';
+import { getAccountBalance, getActiveRedFlags, recordTransaction, useChainPayout, withSavepoint, buyPlot, depositToPlot, withdrawFromPlot, getPlot } from '../src/economy/index.js';
 import { addFeeCredit, chargeTown, feeCredit, feesOwed, FeeShort } from '../src/economy/feeCredit.js';
 import { FeeDesk } from '../src/zama/fees.js';
 import { ZoneWorld, type Identity } from '../src/net/world.js';
@@ -102,5 +102,45 @@ test('a wallet player rides the coach, buys the meal and pays an Edict fine from
   addFeeCredit('m', H(30), 5, cook);
   assert.equal(missionChoice('m', 'buy_meal', 'op1', at, cook).state.flags.meal_purchased, true);
   assert.equal(feeCredit('m', cook), 0);
-  assert.equal(getAccountBalance('merchant_ignis', cook), merchant, 'the wallet paid the treasury, not the ledger merchant');
+  assert.equal(getAccountBalance('merchant_ignis', cook), merchant + 5, 'the treasury pays the stall on the ledger for the wallet');
+});
+
+test('the ledger stands the treasury in for a wallet player: spends come from credit, and takings are paid to the wallet once kept', async () => {
+  const db = fresh();
+  onChain('w', db);
+  const paid: Array<[string, number, string]> = [];
+  useChainPayout(async (a, n, k) => { paid.push([a, n, k]); });
+  try {
+    assert.throws(() => buyPlot({ accountId: 'w', nation: 'IGNIS', plotId: 'ignis_01' }, db), (e: unknown) => e instanceof FeeShort && e.owed > 0);
+    addFeeCredit('w', H(40), 5000, db);
+    const plot = buyPlot({ accountId: 'w', nation: 'IGNIS', plotId: 'ignis_01' }, db);
+    assert.equal(getPlot('ignis_01', db)!.owner, 'w');
+    depositToPlot({ accountId: 'w', plotId: plot.id, amount: 100 }, db);
+    assert.equal(feeCredit('w', db), 5000 - plot.price - 100);
+    withdrawFromPlot({ accountId: 'w', plotId: plot.id, amount: 60 }, db);
+    // A payout inside a savepoint that rolls back pays nothing.
+    assert.throws(() => withSavepoint(db, () => {
+      recordTransaction({ from: TREASURY_ACCOUNT_ID, to: 'w', amount: 7, reason: 'bounty_payout' as never }, db);
+      throw new Error('undone');
+    }), /undone/);
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(paid.map(([a, n]) => [a, n]), [['w', 60]]);
+    assert.match(paid[0]![2], /^ledger:/);
+    assert.equal(getAccountBalance('w', db), 0, 'the ledger never holds a wallet player\'s coin');
+  } finally { useChainPayout(null); }
+});
+
+test('a room asks a wallet player to pay a refused charge from the wallet and says what to send again', async () => {
+  const { ZoneRoom } = await import('../src/rooms/ZoneRoom.js');
+  const { ChainShort } = await import('../src/economy/ledgerService.js');
+  const sent: Array<{ type: string; body: any }> = [];
+  const room = new ZoneRoom() as any;
+  room.clients.push({ sessionId: 'S', send: (type: string, body: unknown) => sent.push({ type, body: body as any }) });
+  room.asking = { sessionId: 'S', type: 'land_buy', message: { plot: 'ignis_01' } };
+  new ChainShort(40, 'The surveyor asks 40 CHROMA');
+  room.pay([{ to: 'S', type: 'land_reply', body: { ok: false, error: 'The surveyor asks 40 CHROMA' } }]);
+  assert.deepEqual(sent[0]!.body, { ok: false, error: 'The surveyor asks 40 CHROMA', pay: 40, retry: { type: 'land_buy', message: { plot: 'ignis_01' } } });
+  room.asking = null;
+  room.pay([{ to: 'S', type: 'land_reply', body: { ok: false, error: 'Stand on the plot' } }]);
+  assert.equal(sent[1]!.body.pay, undefined, 'outside a handler nothing is asked');
 });

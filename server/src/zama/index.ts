@@ -5,7 +5,7 @@ import { encodeFunctionData, getAddress, type Hex } from 'viem';
 import { checkRelayRequest, chromaAbi, type RelayRequest } from '@elemental/holdings';
 import { ARRIVAL_GRANT, TREASURY_ACCOUNT_ID } from '@elements/shared';
 import { getDatabase } from '../db.js';
-import { getAccountBalance, recordTransaction } from '../economy/ledgerService.js';
+import { getAccountBalance, recordTransaction, useChainPayout } from '../economy/ledgerService.js';
 import { chainClient, sendFrom } from './chain.js';
 import { DrawingDesk } from './drawing.js';
 import { encryptAs, fheFor } from './fhe.js';
@@ -167,5 +167,7 @@ export function startZama(): void {
   if (z.rumours) useRumourChain(z.rumours);
   // Caches for players with a wallet are buried and dug on Maps.sol.
   if (z.maps) useMapChain(z.maps);
+  // Coin the ledger owes a wallet player (a plot's takings, a guild's purse) is paid from the treasury on chain.
+  useChainPayout((accountId, amount, onceKey) => z.payFromTreasury(accountId, BigInt(amount), 'town_payout', onceKey));
   console.log(`[chain] on: ${z.settings.relayers.length} relayers, treasury ${z.settings.treasury.address}`);
 }

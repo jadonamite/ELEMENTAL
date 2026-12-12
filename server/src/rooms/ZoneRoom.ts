@@ -1,5 +1,6 @@
 import { roomPosition } from '../story/missionEncounter.js';
 import { zama } from '../zama/index.js';
+import { peekChainShort, takeChainShort } from '../economy/ledgerService.js';
 import { getMission, missionGateCheckpoint, missionSnapshot } from '../story/missionService.js';
 import { Room, type Client } from '@colyseus/core';
 import { randomUUID } from 'node:crypto';
@@ -94,6 +95,22 @@ export async function identify(options: Record<string, unknown> | undefined, tok
  * player is in the room, everything that moves their CHROMA or items goes through it.
  */
 export class ZoneRoom extends Room {
+  /** The message being handled, so a refusal for want of wallet credit can carry it back to be sent again. */
+  private asking: { sessionId: string; type: string; message: unknown } | null = null;
+
+  /**
+   * Every message handler runs with `asking` set. A wallet player short of credit is then told what to pay and
+   * what to send again (`pay`, `retry`); the coach and missions pay and retry on their own.
+   */
+  override onMessage(type: any, callback: any, ...rest: any[]): any {
+    if (typeof type !== 'string' || type === 'coach' || type === 'mission') return (super.onMessage as any)(type, callback, ...rest);
+    return (super.onMessage as any)(type, (client: Client, message: unknown) => {
+      takeChainShort();
+      this.asking = { sessionId: client.sessionId, type, message };
+      try { return callback(client, message); } finally { this.asking = null; takeChainShort(); }
+    }, ...rest);
+  }
+
   maxClients = 50;
   world!: ZoneWorld;
   economy!: ZoneEconomy;
@@ -785,7 +802,11 @@ export class ZoneRoom extends Room {
 
   /** Sends money events to the one player they concern, or to everyone. */
   private pay(events: EconEvent[]): void {
+    const short = this.asking ? peekChainShort() : null;
     for (const ev of events) {
+      if (short && this.asking && ev.to === this.asking.sessionId && ev.body && typeof ev.body === 'object' && 'error' in ev.body) {
+        ev.body = { ...ev.body, pay: short.owed, retry: { type: this.asking.type, message: this.asking.message } };
+      }
       if (ev.to !== undefined) this.clients.find(c => c.sessionId === ev.to)?.send(ev.type, ev.body);
       else this.broadcast(ev.type, ev.body);
     }

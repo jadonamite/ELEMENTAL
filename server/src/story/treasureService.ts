@@ -8,6 +8,7 @@ import { DIG_SQUARES, TREASURE, digFinds, digSquare, offsetIn, squareAt, type Di
 import { getDatabase } from '../db.js';
 import { recordTransaction, getAccountBalance } from '../economy/ledgerService.js';
 import { getMerchant, saveMerchant } from '../economy/merchantService.js';
+import { requireCoin } from '../economy/feeCredit.js';
 
 export type Roll = (below: number) => number;
 const secureRoll: Roll = (below) => randomInt(below);
@@ -114,7 +115,7 @@ export function buyMap(accountId: string, now: number = Date.now(), db: Database
   if (nextMapSale(accountId, now, db)) throw new Error('Dari has drawn you a map today already. Come back tomorrow');
   if (heldMaps(accountId, db) >= TREASURE.mapsHeld) throw new Error(`You carry ${TREASURE.mapsHeld} maps already. Dig one up first`);
   if (openCaches(db) >= TREASURE.openCaches) throw new Error('Dari has no new ground to draw. Every cache Dari knows of is spoken for');
-  if (getAccountBalance(accountId, db) < TREASURE.mapPrice) throw new Error(`A surveyor's map costs ${TREASURE.mapPrice} CHROMA`);
+  requireCoin(accountId, TREASURE.mapPrice, `A surveyor's map costs ${TREASURE.mapPrice} CHROMA`, db);
   // Paid first, so a map is only ever drawn (and perhaps sealed on chain) once the coin has moved.
   recordTransaction({ id: `map:${accountId}:${now}`, from: accountId, to: keeper.id, amount: TREASURE.mapPrice, reason: 'map_bought', refId: TREASURE.mapSeller, timestamp: now }, db);
   keeper.balance += TREASURE.mapPrice;

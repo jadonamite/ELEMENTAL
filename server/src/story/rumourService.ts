@@ -12,6 +12,7 @@ import {
 import { getDatabase } from '../db.js';
 import { getAccountBalance, recordTransaction } from '../economy/ledgerService.js';
 import { buryCache } from './treasureService.js';
+import { requireCoin } from '../economy/feeCredit.js';
 
 interface RumourRow {
   id: number; sealed_at: number; opens_by: number; seal: string;
@@ -182,7 +183,7 @@ export function buyRumour(accountId: string, rumourId: number, now: number = Dat
   if (r.chain) throw new Error('The board takes this one from your kept purse, not from your hand');
   const had = db.prepare('SELECT 1 FROM rumour_reads WHERE rumour_id = ? AND account_id = ?').get(rumourId, accountId);
   if (!had) {
-    if (getAccountBalance(accountId, db) < RUMOURS.price) throw new Error(`A rumour costs ${RUMOURS.price} CHROMA, and you carry less`);
+    requireCoin(accountId, RUMOURS.price, `A rumour costs ${RUMOURS.price} CHROMA, and you carry less`, db);
     recordTransaction({ id: `rumour:${rumourId}:${accountId}`, from: accountId, to: TREASURY_ACCOUNT_ID, amount: RUMOURS.price, reason: 'rumour_bought', refId: String(rumourId) }, db);
     db.prepare('INSERT INTO rumour_reads (rumour_id, account_id, read_at) VALUES (?, ?, ?)').run(rumourId, accountId, now);
   }
