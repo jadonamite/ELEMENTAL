@@ -276,6 +276,14 @@ export async function withdrawShopProfit(merchantId: string, amount?: number): P
   });
 }
 
+/** Puts goods from the owner's satchel on their own stall's shelf. */
+export async function stockShop(merchantId: string, itemType: string, quantity: number): Promise<{ newStock: number }> {
+  return call(`/api/economy/shops/${encodeURIComponent(merchantId)}/stock`, {
+    method: 'POST',
+    body: JSON.stringify({ itemType, quantity }),
+  });
+}
+
 export async function setShopPrices(merchantId: string, multipliers: Record<string, number>): Promise<{ multipliers: Record<string, number> }> {
   return call(`/api/economy/shops/${encodeURIComponent(merchantId)}/prices`, {
     method: 'POST',

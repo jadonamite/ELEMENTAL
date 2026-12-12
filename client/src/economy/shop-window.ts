@@ -8,6 +8,7 @@ import {
   fetchShopOwnership,
   fetchShopsForSale,
   setShopPrices,
+  stockShop,
   withdrawShopProfit,
   type HaggleReply,
   type Merchant,
@@ -191,7 +192,7 @@ export class ShopWindow {
       ${statusLine ? `<p class="shop-status">${escape(statusLine)}</p>` : ''}
       <section aria-label="For sale"><h3 class="shop-heading">For sale</h3>${buyRows}${this.surveyorRow(id, closed)}</section>
       <section aria-label="Sell to this stall"><h3 class="shop-heading">Sell what you carry</h3>${sellRows}</section>
-      ${this.ownerBlock(merchant, ownership, forSale)}
+      ${this.ownerBlock(merchant, ownership, forSale, carried)}
       ${note ? `<p class="shop-note" role="status">${escape(note)}</p>` : ''}
     `;
     const purse = `<span class="shop-purse">Purse <strong>${merchant.balance.toLocaleString()}</strong></span><span class="shop-coin">You carry <strong>${this.events.coin().toLocaleString()}</strong> CHROMA</span>`;
@@ -206,13 +207,14 @@ export class ShopWindow {
         else if (action === 'buy_map') void this.buyMap();
         else if (action === 'withdraw') void this.withdraw(id);
         else if (action === 'set_prices') void this.setPrices(id);
+        else if (action === 'stock_one' || action === 'stock_all') void this.stock(id, b.dataset.item!, action === 'stock_all' ? Number(b.dataset.count) : 1);
       }),
     );
     (this.el.querySelector('.shop-close') as HTMLElement | null)?.focus();
   }
 
   // The stall's owner half: buy a broken shop, run the one you hold, or read who holds it.
-  private ownerBlock(merchant: Merchant, ownership: ShopOwnership | null, forSale: ShopForSale | null): string {
+  private ownerBlock(merchant: Merchant, ownership: ShopOwnership | null, forSale: ShopForSale | null, carried: Array<[string, number]>): string {
     if (ownership?.mine) {
       const shelves = Object.keys(merchant.inventory);
       const priceRows = shelves.map((key) => {
@@ -232,6 +234,18 @@ export class ShopWindow {
             <p class="shop-owner-line">What the stall asks, against the going rate.</p>
             <div class="shop-price-grid">${priceRows}</div>
             <button type="button" class="shop-act shop-wide" data-action="set_prices">Set prices</button>` : ''}
+          ${carried.length ? `
+            <h3 class="shop-heading shop-heading-sub">Stock your shelves</h3>
+            <p class="shop-owner-line">Goods you carry that this stall has a shelf for.</p>
+            ${carried.map(([itemId, n]) => `
+              <div class="shop-row">
+                <div class="shop-item">
+                  <span class="shop-item-name">${escape(itemName(itemId, n))}</span>
+                  <span class="shop-item-detail">You carry ${n}</span>
+                </div>
+                <button type="button" class="shop-act" data-action="stock_one" data-item="${escape(itemId)}">Put one up</button>
+                ${n > 1 ? `<button type="button" class="shop-act" data-action="stock_all" data-item="${escape(itemId)}" data-count="${n}">Put all ${n} up</button>` : ''}
+              </div>`).join('')}` : ''}
         </section>`;
     }
 
@@ -316,6 +330,22 @@ export class ShopWindow {
       await this.events.changed();
     } catch (err) {
       note = err instanceof Error ? err.message : 'The keeper could not draw you a map.';
+    } finally {
+      this.busy = false;
+    }
+    await this.render(note);
+  }
+
+  private async stock(id: string, itemId: string, quantity: number): Promise<void> {
+    if (this.busy || !Number.isInteger(quantity) || quantity <= 0) return;
+    this.busy = true;
+    let note: string;
+    try {
+      await stockShop(id, itemId, quantity);
+      await this.events.changed();
+      note = quantity === 1 ? `You put one ${itemName(itemId, 1)} on the shelf.` : `You put ${quantity} ${itemName(itemId, quantity)} on the shelf.`;
+    } catch (err) {
+      note = err instanceof EconomyError ? err.message : 'The shelf would not take it.';
     } finally {
       this.busy = false;
     }
