@@ -1,3 +1,4 @@
+import { allbornStones } from './allborn-stones.js';
 import { seeded, type WorldBuilder } from './builder.js';
 import { CHROMARA_ANCHORS, CHROMARA_BOUNDS, chromaraAnchor } from '../../../shared/src/world/chromara/chromara.js';
 import { COACH_STOPS } from '../../../shared/src/net/coach.js';
@@ -593,6 +594,7 @@ export function buildChromara(b: WorldBuilder): void {
   market(b, rand);
   arena(b, rand);
   allborn(b);
+  allbornStones(b, 'chromara');
   bossGate(b, rand);
   streets(b, rand);
   sentries(b);

@@ -31,6 +31,13 @@ export interface MasterPostOptions {
   hidden(): boolean;
 }
 
+/** How many train under the master, as a sentence after the trial notice ('' when the yard is empty). */
+export function studentLine(master: string, students: number, already: boolean): string {
+  const others = already ? students - 1 : students;
+  if (others <= 0) return ` You are ${master}'s only student this fortnight.`;
+  return ` ${others} other${others === 1 ? '' : 's'} train${others === 1 ? 's' : ''} under ${master} this fortnight; the fee follows the crowd.`;
+}
+
 /**
  * A nation's master at their post in town, where a fighter climbs the tiers (LORE 7, 11): ask to train, and
  * the master tells you the fee rose if it did, then takes you on for the named tier (the fee is paid) or turns
@@ -106,7 +113,7 @@ export class MasterPost {
       }
       const name = this.tierName(r.next);
       said.push(await this.say(acceptSituation(name), 'accept_student'));
-      this.o.notice(`${r.fee > 0 ? `Paid ${r.fee} CHROMA. ` : ''}Trial for ${name}: defeat the master's challenger.`);
+      this.o.notice(`${r.fee > 0 ? `Paid ${r.fee} CHROMA. ` : ''}Trial for ${name}: defeat the master's challenger.${studentLine(this.o.master.name, terms.students ?? 0, terms.student ?? false)}`);
       const side = new Vector3(Math.sin(this.o.master.post.facing), 0, Math.cos(this.o.master.post.facing)).multiplyScalar(6).add(this.at);
       const enemy = this.o.spawnTrial({ x: side.x, z: side.z }, CLIMB.trialKind as VillainKind, CLIMB.trialHealth[String(r.next)] ?? 200);
       this.trial = { enemy, next: r.next };

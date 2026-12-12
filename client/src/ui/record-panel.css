@@ -1,0 +1,53 @@
+.record-panel {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-12);
+  transform: translateX(-50%);
+  z-index: 35;
+  width: min(34rem, calc(100vw - var(--space-8)));
+  padding: var(--space-5) var(--space-6);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-default);
+  border-top: 2px solid #b08a4a;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  font-family: var(--font-family-body);
+  color: var(--color-text-primary);
+  animation: record-in var(--duration-normal) var(--ease-out);
+}
+.record-panel[hidden] { display: none; }
+.record-panel h3 {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-family-display, var(--font-family-body));
+  font-size: 1.1rem;
+  letter-spacing: 0.02em;
+}
+.record-panel .record-kind {
+  margin: 0 0 var(--space-3);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-text-secondary);
+}
+.record-panel .record-text { margin: 0; line-height: 1.55; font-style: italic; }
+.record-panel .record-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+}
+.record-panel button {
+  font: inherit;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-default);
+  background: var(--color-bg-elevated, rgba(255, 255, 255, 0.06));
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+.record-panel button.primary { border-color: var(--color-ignis-ember); background: rgba(201, 42, 42, 0.2); }
+.record-panel button:disabled { opacity: 0.5; cursor: default; }
+@keyframes record-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }

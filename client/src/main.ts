@@ -23,6 +23,9 @@ import { HollowRoad } from './travel/hollow-road.js';
 import { createAshfield, ASHFIELD_SPAWN, type FieldZone } from './world/ashfield.js';
 import { FieldRoad, townArrival } from './travel/field-road.js';
 import { freePlotViews, samplePlots } from './world/plot-buildings.js';
+import { RecordPanel } from './ui/record-panel.js';
+import { AllbornTrail } from './story/allborn-trail.js';
+import { AwakeningShrine } from './story/awakening-shrine.js';
 import { LandStation } from './economy/land-station.js';
 import { LAND_FIELDS } from '../../shared/src/economy/land.js';
 import { HOLLOW, HOLLOW_GATE, riseWindow } from '../../shared/src/economy/world-boss.js';
@@ -73,7 +76,7 @@ import { MissionTracker } from './story/mission-tracker.js';
 import { playerPerson } from './life/crowd.js';
 import { MasterPost } from './story/master-post.js';
 import { getNationIntroConfig } from '../../shared/src/story/nation-intro.js';
-import { enrolClimb, fetchClimb, reportTrialWon } from './economy/api.js';
+import { enrolClimb, fetchAllborn, fetchClimb, readAllbornRecord, reportTrialWon } from './economy/api.js';
 import { Group, MeshStandardMaterial, Vector3 } from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { ClientRobberGang } from './agents/outlaws/robberGang.js';
@@ -81,7 +84,7 @@ import { ClientDeserterBand } from './agents/outlaws/deserterBand.js';
 import type { OutlawSenses } from '../../shared/src/agents/types.js';
 import type { Quarry } from './enemy.js';
 import { CombatSpace } from './attacks/space.js';
-import { fetchTravelWhere, getStoredAuthToken, shouldPlayOnline } from './auth/server-api.js';
+import { fetchTravelWhere, getStoredAuthToken, hasGameServer, shouldPlayOnline } from './auth/server-api.js';
 import type { OnlineSession } from './net/online.js';
 import { ShrineState } from './shrine-state.js';
 import type { WaypointDropTarget } from './story/waypoint-marker.js';
@@ -267,6 +270,8 @@ async function main(): Promise<void> {
   let controls: Controls | null = null;
   let heroElement: BendingType = 'IGNIS';
   let isDim = false;
+  /** A Hush who awakened: still Hush at the forge, and bends their nation's element (the room says so). */
+  let isVakna = false;
   /** Bending is switched on by the player (B); a fight starts with it off. */
   let isLit = false;
   let fightingStyle: FightingStyle = 'weapon';
@@ -282,7 +287,7 @@ async function main(): Promise<void> {
   let kitElement: Element = 'IGNIS';
   /** A Drawing, or the fighter picker's choice, whose Hush may not name a nation. */
   const applyDrawing = (res: DrawingResult | FighterChoice | null): void => {
-    isDim = forcedHush || (!forcedElement && res?.role === 'Hush');
+    isDim = forcedHush || (!forcedElement && !isVakna && res?.role === 'Hush');
     // A Hush's kit carries their nation's shards; the picker's Hush keeps the nation they already have.
     kitElement = forcedElement ?? (res && 'element' in res && res.element ? res.element : null) ?? getStoredDrawing()?.element ?? 'IGNIS';
     heroElement = isDim ? 'HUSH' : kitElement;
@@ -650,6 +655,19 @@ async function main(): Promise<void> {
     changed: () => void townEconomy?.refresh(),
   }) : null;
   cleanup.push(() => landStation?.dispose());
+  // Things read in the world: the Allborn's records in Sindr and Chromara, and a shrine's terms for awakening.
+  const recordPanel = zone ? new RecordPanel() : null;
+  cleanup.push(() => recordPanel?.dispose());
+  const signedInServer = Boolean(getStoredAuthToken()) && hasGameServer();
+  const allbornTrail = recordPanel && (inSindr || inCity) ? new AllbornTrail({
+    town: inCity ? 'chromara' : 'sindr', panel: recordPanel, notice: (msg) => notice(msg),
+    server: signedInServer ? { load: fetchAllborn, read: readAllbornRecord } : null,
+  }) : null;
+  const awakeningShrine = recordPanel && inSindr ? new AwakeningShrine({
+    panel: recordPanel, notice: (msg) => notice(msg),
+    hush: () => isDim && !isVakna,
+    awakened: () => { window.setTimeout(() => window.location.reload(), 6000); },
+  }) : null;
   // Offline nothing is held, so every plot stands free; ?plots=sample shows a settled field to look at.
   if (fieldZone && !playingOnline) fieldZone.plots.show(params.get('plots') === 'sample' ? samplePlots(fieldOfSindr) : freePlotViews(fieldOfSindr));
   const forgeStation = zone && (inSindr || inField) ? new ForgeStation(inField ? fieldOfSindr.zone : 'sindr', {
@@ -668,6 +686,8 @@ async function main(): Promise<void> {
     () => hollowRoad?.contextOffer() ?? null,
     () => fieldRoad?.contextOffer() ?? null,
     () => landStation?.contextOffer() ?? null,
+    () => allbornTrail?.contextOffer(controller.position) ?? null,
+    () => awakeningShrine?.contextOffer() ?? null,
     () => storyMission?.contextOffer() ?? null,
     () => masterPost?.contextOffer(controller.position) ?? null,
     () => {
@@ -1546,6 +1566,11 @@ async function main(): Promise<void> {
         }
       },
       onTier: applyTier,
+      onVakna: () => {
+        if (isVakna || forcedHush) return;
+        isVakna = true;
+        applyDrawing(getStoredDrawing());
+      },
       onOutfit: (outfit) => { void hero.switchOutfit(parseOutfit(outfit)); },
       onShrines: (lit) => shrineState.setOnlineLit(lit),
       onShrineLit: (shrineId) => shrineState.onOnlineShrineLit(shrineId),
@@ -1581,6 +1606,7 @@ async function main(): Promise<void> {
       hollowRoad?.goOnline(session.channel);
       fieldRoad?.goOnline(session.channel);
       landStation?.goOnline(session.channel);
+      awakeningShrine?.goOnline(session.channel);
       bossFight?.goOnline(session);
       chatBox?.goOnline(session.channel, () => session.you);
       forgeStation?.goOnline(session.channel);
@@ -2051,6 +2077,8 @@ async function main(): Promise<void> {
     lifeSystem?.update(delta);
     masterPost?.update(delta, controller.position);
     landStation?.update(controller.position);
+    awakeningShrine?.update(controller.position);
+    recordPanel?.update(controller.position);
     forgeStation?.update(controller.position);
     hollowRoad?.update();
     if (bossFight?.update(delta, !playingOnline)) {

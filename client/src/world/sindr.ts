@@ -1,3 +1,4 @@
+import { allbornStones } from './allborn-stones.js';
 import { CylinderGeometry, Matrix4, Vector3 } from 'three';
 import { seeded, WorldBuilder, type HouseSpec } from './builder.js';
 import type { Peak } from './landscape.js';
@@ -128,6 +129,7 @@ export function buildSindr(b: WorldBuilder): Area[] {
   plotEdge(b, rand);
   eastGate(b);
   fieldRoadPost(b);
+  allbornStones(b, 'sindr');
   keep(b, KEEP_Y);
   b.at(0, 0, 0);
   return areas;

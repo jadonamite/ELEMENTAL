@@ -17,4 +17,6 @@ export * from './world/ignis/encounters.js';
 export * from './controls/index.js';
 
 export * from './growth/climb.js';
+export * from './growth/awakening.js';
 export * from './story/missions.js';
+export * from './story/allborn.js';

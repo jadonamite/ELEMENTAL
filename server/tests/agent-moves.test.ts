@@ -177,10 +177,10 @@ test('Step 2.3: Masters collect training fees that rise with rising students (+1
     assert.ok(MASTER_ACCOUNT_IDS.includes(m.id as any));
   }
 
-  // Check student existence in server: none exist
+  // The master's roll of students is kept by the server; a fresh world has none yet.
   const studentCheck = getMasterStudentCount('master_ignis', db);
   assert.equal(studentCheck.currentStudents, 0);
-  assert.equal(studentCheck.studentsImplemented, false);
+  assert.equal(studentCheck.studentsImplemented, true);
 
   // Training fee calculation rule
   const baseFee = MASTERS_CONFIG.baseTrainingFee; // 50

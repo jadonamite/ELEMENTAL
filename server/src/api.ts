@@ -50,6 +50,7 @@ import {
   getAgentRuntime,
 } from './economy/index.js';
 import { climbTerms, enrol, recordWin, trialWon } from './economy/climbService.js';
+import { allbornFound, readAllborn } from './story/allbornService.js';
 import { makeOffer } from './economy/haggleService.js';
 import { declarationOf, declareAtGate } from './economy/gateService.js';
 import { residenceOf } from './economy/coachService.js';
@@ -507,6 +508,22 @@ export function setupApi(app: Application): void {
     if (!accountId) return;
     const result = addRedFlag(accountId, 'Brawling in the street, seen by the town watch');
     res.json({ accountId, convertedToBounty: result.convertedToBounty, ...getStanding(accountId) });
+  });
+
+  // The Allborn's trail: which records the player has read, and reading one. Nothing rides on it but the story.
+  app.get('/api/allborn', async (req: Request, res: Response) => {
+    const accountId = await requireAccount(req, res);
+    if (accountId) res.json({ found: allbornFound(accountId) });
+  });
+  app.post('/api/allborn/read', async (req: Request, res: Response) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    const id = typeof req.body?.id === 'string' ? req.body.id : '';
+    try {
+      res.json({ found: readAllborn(accountId, id) });
+    } catch (err: unknown) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'No such record' });
+    }
   });
 
   // The tier climb with the player's own master: where they stand, paying the fee, and the trial won.

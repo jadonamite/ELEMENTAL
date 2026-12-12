@@ -57,6 +57,8 @@ export interface OnlineGame {
   onDuelPartner?: ((enemyId: string) => void) | undefined;
   /** The server's fighting tier for this player, sent on joining. */
   onTier?: ((tier: number) => void) | undefined;
+  /** The room seats this player as a Vakna: a Hush who awakened, and bends their nation's element. */
+  onVakna?: (() => void) | undefined;
   /** The shrines this player has lit, as the server holds them. */
   onShrines?: ((lit: string[]) => void) | undefined;
   /** A shrine the player just reached was lit. */
@@ -359,6 +361,7 @@ export class OnlineSession {
     this.ready = true;
     if (typeof w.tier === 'number') this.game.onTier?.(w.tier);
     if (typeof w.outfit === 'string') this.game.onOutfit?.(w.outfit);
+    if ((w as { vakna?: unknown }).vakna === true) this.game.onVakna?.();
   }
 
   /** Asks the room to carry the player from the lit shrine they stand at to another lit one. */

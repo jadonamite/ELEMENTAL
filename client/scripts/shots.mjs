@@ -45,6 +45,14 @@ const VIEWS = [
   { town: 'ashfield', name: 'ashfield-plots-west', extra: { plots: 'sample' }, view: '0,-2,-1.5708' },
   { town: 'ashfield', name: 'ashfield-plots-east', extra: { plots: 'sample' }, view: '0,18,1.5708' },
   { town: 'ashfield', name: 'ashfield-shrine-to-sindr', extra: { plots: 'sample' }, view: '0,60,3.1416' },
+  { town: 'sindr', name: 'allborn-sindr-shrine', view: '-6,2,0' },
+  { town: 'sindr', name: 'allborn-sindr-market', view: '146,2.2,0' },
+  { town: 'sindr', name: 'allborn-sindr-masters-hall', view: '120,-110,0' },
+  { town: 'chromara', name: 'allborn-chromara-arch', view: '-58.6,-6.6,-1.5708' },
+  { town: 'chromara', name: 'allborn-chromara-treasury', view: '-9,-32,3.1416' },
+  { town: 'chromara', name: 'allborn-chromara-arena', view: '82,-26,0' },
+  { town: 'chromara', name: 'allborn-chromara-lantern-lane', view: '12,44,1.5708' },
+  { town: 'sindr', name: 'sindr-shrine-kneel', view: '-4,-6,0' },
 ];
 const HOURS = [{ tag: 'day', night: 0 }, { tag: 'dusk', night: 0.5 }];
 

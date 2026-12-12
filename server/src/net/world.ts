@@ -38,6 +38,8 @@ export interface Identity {
   forged?: { outfit: string; armour: number } | null | undefined;
   /** The relic in hand and what it adds to blows that land. */
   relic?: { item: string | null; might: number } | undefined;
+  /** A Hush who awakened: still Hush at the forge, and bends their nation's element. */
+  vakna?: boolean | undefined;
 }
 
 /** The tier every rising holds until trials raise or set it: every move but the strongest open. */
@@ -50,6 +52,8 @@ export class ServerPlayer implements Attacker {
   readonly element: Element;
   readonly weapon: Weapon;
   readonly hush: boolean;
+  /** A Hush who awakened: the forge still counts them Hush; in a fight they bend. */
+  readonly vakna: boolean;
   tier: number;
   arrivalRegistered = true;
   readonly forcedCarry?: number | undefined;
@@ -114,7 +118,8 @@ export class ServerPlayer implements Attacker {
     this.accountId = who.accountId;
     this.role = who.role;
     this.element = who.element;
-    this.hush = who.role === 'Hush';
+    this.vakna = who.role === 'Hush' && !!who.vakna;
+    this.hush = who.role === 'Hush' && !this.vakna;
     this.tier = who.tier ?? OPEN_TIER;
     this.forcedCarry = who.forcedCarry;
     this.worn = who.worn ?? null;

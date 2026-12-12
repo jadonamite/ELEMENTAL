@@ -12,13 +12,35 @@ export interface ClimbTerms extends ClimbStanding {
   /** The fee is higher than when this fighter last asked. */
   feeRose: boolean;
   purse: number;
+  /** Fighters training under this master now (taken on within the last two weeks). */
+  students: number;
+  /** Whether this fighter is one of them. */
+  student: boolean;
 }
 
 export type EnrolOutcome =
   | { outcome: 'accepted'; fee: number; next: number }
   | { outcome: 'refused'; reason: ClimbRefusal; fee: number };
 
-const weekOf = (now: number): number => Math.floor(now / (CLIMB.feeWeekHours * 60 * 60 * 1000));
+const WEEK_MS = CLIMB.feeWeekHours * 60 * 60 * 1000;
+const weekOf = (now: number): number => Math.floor(now / WEEK_MS);
+/** A student who has neither paid nor fought a trial for this long has left the master's yard. */
+export const STUDENT_LAPSE_MS = 2 * WEEK_MS;
+
+/** The fighters a master has taken on and who still train (seen within the lapse), newest first. */
+export function studentsOf(masterId: string, db: DatabaseSync = getDatabase(), now = Date.now()): Array<{ accountId: string; tierSought: number; since: number }> {
+  const rows = db.prepare('SELECT account_id, tier_sought, enrolled_at FROM master_students WHERE master_id = ? AND last_at > ? ORDER BY last_at DESC')
+    .all(masterId, now - STUDENT_LAPSE_MS) as Array<{ account_id: string; tier_sought: number; enrolled_at: number }>;
+  return rows.map((r) => ({ accountId: r.account_id, tierSought: r.tier_sought, since: r.enrolled_at }));
+}
+
+/** Takes a fighter on as a master's student, or keeps them on: the yard remembers when they were last seen. */
+function keepStudent(masterId: string, accountId: string, tierSought: number, db: DatabaseSync, now: number): void {
+  db.prepare(`INSERT INTO master_students (master_id, account_id, tier_sought, enrolled_at, last_at) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(master_id, account_id) DO UPDATE SET tier_sought = excluded.tier_sought, last_at = excluded.last_at,
+      enrolled_at = CASE WHEN master_students.last_at <= ? THEN excluded.enrolled_at ELSE master_students.enrolled_at END`)
+    .run(masterId, accountId, tierSought, now, now, now - STUDENT_LAPSE_MS);
+}
 
 /** A master's fee multiplier, moved for every week that has turned since it was last read. */
 function masterMultiplier(masterId: string, db: DatabaseSync, now: number): number {
@@ -59,11 +81,16 @@ export function climbTerms(accountId: string, db: DatabaseSync = getDatabase(), 
   const tier = rising?.tier ?? CLIMB.startTier;
   const row = climbRow(accountId, db);
   const standing = climbStanding(tier, row.wins);
-  const master = rising ? masterFor(rising.role, rising.element) : null;
+  // A Vakna climbs the fighting tiers too, with their nation's master, beside their craft tiers.
+  const master = rising ? masterFor(rising.vakna ? 'Shaper' : rising.role, rising.element) : null;
   const fee = master && standing.next ? trainingFee(standing.next, masterMultiplier(master, db, now)) : 0;
   const feeRose = row.fee_seen !== null && fee > row.fee_seen;
   if (master && standing.next) db.prepare('UPDATE tier_climb SET fee_seen = ? WHERE account_id = ?').run(fee, accountId);
-  return { ...standing, master, fee, paid: standing.next !== null && row.paid_for === standing.next, feeRose, purse: getAccountBalance(accountId, db) };
+  const students = master ? studentsOf(master, db, now) : [];
+  return {
+    ...standing, master, fee, paid: standing.next !== null && row.paid_for === standing.next, feeRose, purse: getAccountBalance(accountId, db),
+    students: students.length, student: students.some((st) => st.accountId === accountId),
+  };
 }
 
 /**
@@ -80,6 +107,7 @@ export function enrol(accountId: string, trialsRecorded: boolean, db: DatabaseSy
   if (t.purse < t.fee) return { outcome: 'refused', reason: 'short', fee: t.fee };
   if (t.fee > 0) recordTransaction({ from: accountId, to: t.master, amount: t.fee, reason: 'training_tithe', metadata: { tier: t.next } }, db);
   db.prepare('UPDATE tier_climb SET paid_for = ? WHERE account_id = ?').run(t.next, accountId);
+  keepStudent(t.master, accountId, t.next, db, now);
   return { outcome: 'accepted', fee: t.fee, next: t.next };
 }
 
@@ -91,5 +119,8 @@ export function trialWon(accountId: string, db: DatabaseSync = getDatabase(), no
   db.prepare('UPDATE tier_climb SET wins = 0, paid_for = NULL WHERE account_id = ?').run(accountId);
   masterMultiplier(t.master, db, now);
   db.prepare('UPDATE master_fees SET climbs_this = climbs_this + 1 WHERE master_id = ?').run(t.master);
+  // A student who reached the top has nothing left to learn here; the rest stay on for the next tier.
+  if (t.next >= 7) db.prepare('DELETE FROM master_students WHERE master_id = ? AND account_id = ?').run(t.master, accountId);
+  else keepStudent(t.master, accountId, t.next + 1, db, now);
   return { tier: t.next };
 }

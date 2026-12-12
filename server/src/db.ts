@@ -34,6 +34,8 @@ export interface RisingRecord {
   created_at: number;
   /** Fighting tier, 1 (Tiro) to 7 (Primus): which moves the player may use. */
   tier?: number;
+  /** A Hush who awakened: still Hush at the forge, and bends their nation's element. */
+  vakna?: boolean;
 }
 
 export function migrateDatabase(database: DatabaseSync): void {
@@ -236,6 +238,28 @@ export function migrateDatabase(database: DatabaseSync): void {
       paid_for INTEGER,
       fee_seen INTEGER
     );
+    CREATE TABLE IF NOT EXISTS master_students (
+      master_id TEXT NOT NULL,
+      account_id TEXT NOT NULL,
+      tier_sought INTEGER NOT NULL,
+      enrolled_at INTEGER NOT NULL,
+      last_at INTEGER NOT NULL,
+      PRIMARY KEY (master_id, account_id)
+    );
+    CREATE TABLE IF NOT EXISTS awakenings (
+      account_id TEXT NOT NULL,
+      season INTEGER NOT NULL,
+      shrine_id TEXT NOT NULL,
+      tried_at INTEGER NOT NULL,
+      awakened INTEGER NOT NULL,
+      PRIMARY KEY (account_id, season)
+    );
+    CREATE TABLE IF NOT EXISTS allborn_found (
+      account_id TEXT NOT NULL,
+      record_id TEXT NOT NULL,
+      found_at INTEGER NOT NULL,
+      PRIMARY KEY (account_id, record_id)
+    );
     CREATE TABLE IF NOT EXISTS master_fees (
       master_id TEXT PRIMARY KEY,
       multiplier REAL NOT NULL DEFAULT 1,
@@ -244,6 +268,9 @@ export function migrateDatabase(database: DatabaseSync): void {
       climbs_last INTEGER NOT NULL DEFAULT 0
     );
   `);
+  // A Hush who awakened is a Vakna: still Hush at the forge, and bends their nation's element.
+  const vaknaColumns = database.prepare('PRAGMA table_info(risings)').all() as Array<{ name: string }>;
+  if (!vaknaColumns.some((c) => c.name === 'vakna_at')) database.exec('ALTER TABLE risings ADD COLUMN vakna_at INTEGER');
   const flagColumns = database.prepare('PRAGMA table_info(red_flags)').all() as Array<{ name: string }>;
   if (!flagColumns.some((c) => c.name === 'fined_at')) database.exec('ALTER TABLE red_flags ADD COLUMN fined_at INTEGER');
   const lootPileCols = database.prepare('PRAGMA table_info(loot_piles)').all() as Array<{ name: string }>;
@@ -600,8 +627,8 @@ export function createOrGetAccount(id: string, db: DatabaseSync = getDatabase())
 
 export function getRising(accountId: string, db: DatabaseSync = getDatabase()): RisingRecord | null {
   const row = db
-    .prepare('SELECT account_id, role, element, created_at, tier FROM risings WHERE account_id = ?')
-    .get(accountId) as { account_id: string; role: string; element: string | null; created_at: number; tier: number } | undefined;
+    .prepare('SELECT account_id, role, element, created_at, tier, vakna_at FROM risings WHERE account_id = ?')
+    .get(accountId) as { account_id: string; role: string; element: string | null; created_at: number; tier: number; vakna_at: number | null } | undefined;
 
   if (!row) return null;
   if (row.role === 'Hush' && !row.element) {
@@ -616,6 +643,7 @@ export function getRising(accountId: string, db: DatabaseSync = getDatabase()): 
     element: (row.element as Element) ?? null,
     created_at: row.created_at,
     tier: row.tier,
+    vakna: row.vakna_at != null,
   };
 }
 

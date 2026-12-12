@@ -174,6 +174,9 @@ export interface ClimbTerms {
   paid: boolean;
   feeRose: boolean;
   purse: number;
+  /** Fighters training under this master now, and whether this one is among them. */
+  students?: number;
+  student?: boolean;
 }
 
 export type EnrolOutcome =
@@ -182,6 +185,14 @@ export type EnrolOutcome =
 
 export async function fetchClimb(): Promise<ClimbTerms> {
   return call('/api/climb');
+}
+
+/** The records of the Allborn this account has read, and reading one. */
+export async function fetchAllborn(): Promise<{ found: string[] }> {
+  return call('/api/allborn');
+}
+export async function readAllbornRecord(id: string): Promise<{ found: string[] }> {
+  return call('/api/allborn/read', { method: 'POST', body: JSON.stringify({ id }) });
 }
 
 /** Asks the master to take the player on for the next tier; the fee is paid if they do. */

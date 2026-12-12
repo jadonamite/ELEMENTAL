@@ -27,7 +27,8 @@ import { BOSS_ZONE, HOLLOW, HOLLOW_GATE } from '@elements/shared';
 import { relicMight } from '../economy/forgeService.js';
 import { ServerGateWatch } from '../net/gate-watch.js';
 import { litShrinesOf, reachShrine, resumeOf, travelCheck } from '../net/shrines.js';
-import { COACH_STOPS, LEGACY_SINDR_ORIGIN, shrineById, toGlobal, type Shrine } from '@elements/shared';
+import { AWAKENING, awakeningRefusalLine, COACH_STOPS, LEGACY_SINDR_ORIGIN, SHRINES, shrineById, toGlobal, type Shrine } from '@elements/shared';
+import { awakeningTerms, tryAwakening } from '../economy/awakeningService.js';
 import { residenceOf, settle, unsettle } from '../economy/coachService.js';
 import { adjacentRegions, HANDOFF_SECONDS, nationalRegion, networkPosition, persistentPosition, REGION_OVERLAP, regionContains, RegionHandoffs, SPAWN_REGION, rememberNationalPosition, resumeAt } from '../net/coordinates.js';
 
@@ -78,7 +79,7 @@ export async function identify(options: Record<string, unknown> | undefined, tok
     const look = wornLook(userId);
     return {
       accountId: userId, role: rising.role, element: (rising.element ?? 'IGNIS') as Element, tier: missionSnapshot(userId).tier, forcedCarry,
-      worn: look.item, forged: { outfit: look.outfit, armour: look.armour }, relic: relicMight(userId),
+      worn: look.item, forged: { outfit: look.outfit, armour: look.armour }, relic: relicMight(userId), vakna: !!rising.vakna,
     };
   }
   if (!guestsAllowed()) throw new Error('Login required');
@@ -238,6 +239,33 @@ export class ZoneRoom extends Room {
           if (lit) client.send('shrine_lit', { shrine: lit.id });
         }
       }
+    });
+
+    // Awakening: at the shrine the world picks this season, a Hush of craft tier 4 may burn CHROMA and try once.
+    const shrineHere = (p: ServerPlayer): string | null => {
+      const at = persistentPosition(this.world.zone, p);
+      let best: string | null = null, near = AWAKENING.reach;
+      for (const s of SHRINES) {
+        const d = Math.hypot(s.x - at.x, s.z - at.z);
+        if (d <= near) { near = d; best = s.id; }
+      }
+      return best;
+    };
+    this.onMessage('awaken_terms', (client: Client) => {
+      const p = this.world.players.get(client.sessionId);
+      if (!p) return;
+      if (isGuest(p.accountId)) { client.send('awaken_reply', { ok: false, error: awakeningRefusalLine('guest', '') }); return; }
+      const terms = awakeningTerms(p.accountId, p.region ? shrineHere(p) : null);
+      client.send('awaken_terms', { ...terms, line: terms.refusal ? awakeningRefusalLine(terms.refusal, terms.shrineName) : null });
+    });
+    this.onMessage('awaken', (client: Client) => {
+      const p = this.world.players.get(client.sessionId);
+      if (!p) return;
+      if (isGuest(p.accountId)) { client.send('awaken_reply', { ok: false, error: awakeningRefusalLine('guest', '') }); return; }
+      if (p.inFight || !p.alive) { client.send('awaken_reply', { ok: false, error: awakeningRefusalLine('fight', '') }); return; }
+      const out = tryAwakening(p.accountId, p.region ? shrineHere(p) : null);
+      if (out.outcome === 'refused') client.send('awaken_reply', { ok: false, error: awakeningRefusalLine(out.reason, out.terms.shrineName) });
+      else client.send('awaken_reply', { ok: true, awakened: out.outcome === 'awakened', element: out.outcome === 'awakened' ? out.element : null, burned: out.burned });
     });
 
     // Travel from the lit shrine the player stands at to another they have lit.
@@ -551,7 +579,7 @@ export class ZoneRoom extends Room {
       if (!isGuest(who.accountId)) enterRoom(who.accountId);
     }
     if (!isGuest(player.accountId)) player.arrivalRegistered = missionSnapshot(player.accountId).state.flags.mission_1_complete;
-    client.send('welcome', { you: client.sessionId, t: this.now(), zone: this.world.zone, element: player.element, role: player.role, tier: player.tier, outfit: player.outfit, position, ...(region ? { origin: region.origin, overlap: REGION_OVERLAP } : {}) });
+    client.send('welcome', { you: client.sessionId, t: this.now(), zone: this.world.zone, element: player.element, role: player.role, vakna: player.vakna, tier: player.tier, outfit: player.outfit, position, ...(region ? { origin: region.origin, overlap: REGION_OVERLAP } : {}) });
     if (region) client.send('shrines', { lit: [...player.lit] });
     client.send('clock', { minute: this.clockMinute, speed: this.clockSpeed });
     if (!this.incoming.has(client.sessionId)) {

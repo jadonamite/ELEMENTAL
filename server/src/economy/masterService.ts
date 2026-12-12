@@ -3,11 +3,13 @@ import { randomUUID } from 'node:crypto';
 import {
   MASTER_ACCOUNT_IDS,
   MASTERS_CONFIG,
+  CLIMB,
   calculateMasterTrainingFee,
   type TrainingFeeCalculationResult,
 } from '@elements/shared';
 import { getDatabase } from '../db.js';
 import { getAccountBalance, recordTransaction } from './ledgerService.js';
+import { STUDENT_LAPSE_MS } from './climbService.js';
 
 export interface MasterState {
   id: string;
@@ -38,21 +40,17 @@ export function getAllMasters(db: DatabaseSync = getDatabase()): MasterState[] {
 }
 
 /**
- * Checks student count registered under a master in the server.
- * Note: Checked against database schema as instructed by Lane C task.
- * Currently, the server has no student tracking table or tier enrollment records.
+ * How many students a master has: those still training now (seen in the last two weeks), and those who were
+ * training a week ago, from the yard's own roll.
  */
 export function getMasterStudentCount(
   masterId: string,
   db: DatabaseSync = getDatabase(),
+  now = Date.now(),
 ): { currentStudents: number; priorStudents: number; studentsImplemented: boolean } {
-  // As instructed: build only on what exists, never fake one.
-  // The server has no student table or relationship to masters.
-  return {
-    currentStudents: 0,
-    priorStudents: 0,
-    studentsImplemented: false,
-  };
+  const count = (at: number): number => (db.prepare('SELECT COUNT(*) AS n FROM master_students WHERE master_id = ? AND enrolled_at <= ? AND last_at > ?')
+    .get(masterId, at, at - STUDENT_LAPSE_MS) as { n: number }).n;
+  return { currentStudents: count(now), priorStudents: count(now - CLIMB.feeWeekHours * 60 * 60 * 1000), studentsImplemented: true };
 }
 
 /**
