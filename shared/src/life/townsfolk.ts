@@ -37,7 +37,7 @@ export interface Townsperson {
   role: TownsfolkRole;
   dialogueRole: string;
   isLit: boolean;
-  element: 'IGNIS' | 'DIM';
+  element: 'IGNIS' | 'AQUES' | 'TERRA' | 'AURA' | 'DIM';
   sex: 'male' | 'female';
   /** The look this person wears; people without one have a look of their own. */
   look?: string;

@@ -46,6 +46,22 @@ const SHEET_TOWNSFOLK: readonly OutfitId[] = ['hush_ignis', 'hush_aques', 'hush_
 /** The Lord's Sentries wear the soldiers' uniform (one uniform, marked with the ear seal). */
 const SHEET_BY_ROLE: Partial<Record<TownsfolkRole, readonly OutfitId[]>> = { sentry: ['soldier'] };
 
+/** Whose town a crowd belongs to: its own Hush sheet, cloth, names and element. */
+export type CrowdNation = 'IGNIS' | 'AQUES' | 'TERRA' | 'AURA';
+const NATION_SHEET: Record<CrowdNation, OutfitId> = { IGNIS: 'hush_ignis', AQUES: 'hush_aques', TERRA: 'hush_terra', AURA: 'hush_aura' };
+/** A home town's own people are most of its street; a few are visitors from the other nations. */
+const OWN_SHARE = 0.85;
+
+/**
+ * Cloth dyes in the other nations' towns (docs/LORE.md): the delta's blues and river greys, the canyon's ochres and
+ * rust, the heights' undyed pales. Sindr's own are in CLOTH by trade.
+ */
+const NATION_CLOTH: Record<Exclude<CrowdNation, 'IGNIS'>, readonly number[]> = {
+  AQUES: [0x6f8aa0, 0x8ea4b4, 0x5a7486, 0xa8b8c0, 0x7c8c94, 0x4f6f8a],
+  TERRA: [0xb07a4a, 0xc09060, 0x9c6a42, 0xa88868, 0xc8a078, 0x8a5434],
+  AURA: [0xd8d8d0, 0xc8ccd0, 0xb8c4cc, 0xe0dcd0, 0xa8b4bc, 0xcfc6b4],
+};
+
 /** The sheet person the player is: nobody in town is drawn as their double. */
 export interface PlayerPerson { outfit: OutfitId; sex: 'male' | 'female' }
 
@@ -58,9 +74,10 @@ export function playerPerson(config: CharacterConfig): PlayerPerson | undefined 
  * A sheet person for a trade and sex, never the player's own. When the player's is the only one that fits,
  * it is worn anyway and the trade's cloth dye is what sets the townsperson apart.
  */
-function sheetPerson(role: TownsfolkRole, sex: 'male' | 'female', r: () => number, player?: PlayerPerson): OutfitId | undefined {
+function sheetPerson(role: TownsfolkRole, sex: 'male' | 'female', r: () => number, player?: PlayerPerson, nation?: CrowdNation): OutfitId | undefined {
   if (role === 'child' || role === 'guard') return undefined;
-  const fits = (SHEET_BY_ROLE[role] ?? SHEET_TOWNSFOLK).filter(o => outfitFits(o, sex));
+  const own = nation && !SHEET_BY_ROLE[role] && outfitFits(NATION_SHEET[nation], sex) && r() < OWN_SHARE ? [NATION_SHEET[nation]] : null;
+  const fits = (own ?? SHEET_BY_ROLE[role] ?? SHEET_TOWNSFOLK).filter(o => outfitFits(o, sex));
   const others = player && player.sex === sex ? fits.filter(o => o !== player.outfit) : fits;
   const from = others.length ? others : fits;
   return from.length ? pick(r, from) : undefined;
@@ -83,7 +100,7 @@ export function drawnCrowd(crowd: Crowd): Crowd {
 
 /** A look rolled for a trade and sex, varied in every part the body kit offers. */
 
-export function rollLook(id: string, role: TownsfolkRole, sex: 'male' | 'female', r: () => number, player?: PlayerPerson): Look {
+export function rollLook(id: string, role: TownsfolkRole, sex: 'male' | 'female', r: () => number, player?: PlayerPerson, nation?: CrowdNation): Look {
   const hairs = HAIR_STYLE_OPTIONS.filter(h => h.allowedSex.includes(sex));
   return {
     id,
@@ -94,9 +111,9 @@ export function rollLook(id: string, role: TownsfolkRole, sex: 'male' | 'female'
       hairColorId: pick(r, HAIR_COLOR_PRESETS).id,
       bodyPreset: role === 'child' ? 'lean' : pick(r, BODY_PRESET_OPTIONS).id,
     },
-    cloth: pick(r, CLOTH[role]),
+    cloth: pick(r, nation && nation !== 'IGNIS' && role !== 'sentry' ? NATION_CLOTH[nation] : CLOTH[role]),
     height: 0.93 + r() * 0.13,
-    outfit: sheetPerson(role, sex, r, player),
+    outfit: sheetPerson(role, sex, r, player, nation),
   };
 }
 
@@ -104,6 +121,30 @@ const MALE = ['Hrafn', 'Ulf', 'Bjarni', 'Eirik', 'Gunnar', 'Halvard', 'Ketil', '
 const FEMALE = ['Astrid', 'Brynja', 'Dagny', 'Eydis', 'Frida', 'Gudrun', 'Hild', 'Ingrid', 'Jorunn', 'Kari', 'Liv', 'Ragna', 'Sigrid', 'Thora', 'Unn', 'Yrsa', 'Asa', 'Bera', 'Edda', 'Gyda', 'Halla', 'Ragnhild', 'Signy', 'Tova'];
 const BYNAME = ['Ash-Walker', 'Coal-Eye', 'of the Slag Well', 'Ember-Hand', 'Soot-Cheek', 'of Cinder Row', 'Kiln-Born', 'Iron-Back', 'Bellows', 'of the West Gate', 'Smoke-Hair', 'Quench', 'Cinder-Foot', 'of the Rise', 'Sparks', 'Basalt', 'Tongs', 'of the Forge Lane', 'Ore-Carrier', 'Red-Cloak'];
 const CHILD = ['little', 'young'];
+
+/** Names in the other nations' towns; Sindr's are above. */
+const NAMES: Record<Exclude<CrowdNation, 'IGNIS'>, { male: readonly string[]; female: readonly string[]; byname: readonly string[] }> = {
+  AQUES: {
+    male: ['Aren', 'Callum', 'Dorian', 'Evander', 'Ilan', 'Joren', 'Lio', 'Maro', 'Nerio', 'Oran', 'Pell', 'Rhun', 'Talen', 'Ulan', 'Vail'],
+    female: ['Ama', 'Brisa', 'Coralie', 'Delphine', 'Elin', 'Ione', 'Lirra', 'Maren', 'Nerys', 'Ondine', 'Pearl', 'Sela', 'Tamsin', 'Wren'],
+    byname: ['of the Reed Cut', 'Net-Mender', 'Tide-Born', 'of the Quay', 'Salt-Hand', 'the Mender', 'Eel-Catcher', 'of Mereside',
+      'Oar', 'Heron', 'of the Stilts', 'Still-Eye', 'Ferry', 'of the Tilt'],
+  },
+  TERRA: {
+    male: ['Brann', 'Dagr', 'Hald', 'Korr', 'Marek', 'Orvar', 'Rusk', 'Sten', 'Torvald', 'Ulric', 'Varg', 'Bor', 'Garth', 'Holt'],
+    female: ['Agna', 'Bera', 'Dunja', 'Erza', 'Greta', 'Halla', 'Mira', 'Orla', 'Runa', 'Svala', 'Tilde', 'Ulla', 'Vesna'],
+    byname: ['Stone-Hand', 'of the Ochre Shelf', 'Anvil', 'Deep-Delver', 'Rust', 'of Anvil Row', 'Mason', 'of Dunmar', 'Iron-Jaw',
+      'Dust-Foot', 'Cliff-Born', 'Grain-Keeper', 'Ochre', 'of the Serai'],
+  },
+  AURA: {
+    male: ['Aelis', 'Corin', 'Eiran', 'Faolan', 'Ilyas', 'Kest', 'Lune', 'Oren', 'Sael', 'Teo', 'Vael', 'Zeph', 'Arlo', 'Rook'],
+    female: ['Aeris', 'Brea', 'Celeste', 'Elowen', 'Fae', 'Iria', 'Kestrel', 'Lark', 'Nim', 'Sorrel', 'Thea', 'Vela', 'Wynne'],
+    byname: ['Gull-Caller', 'of the High Leas', 'Feather', 'Sky-Walker', 'of the Spire', 'Rope-Maker', 'Kite', 'Cloud-Eye', 'of Gullwatch',
+      'Lightfoot', 'of the Loom', 'Shepherd', 'Pale-Hair', 'of the Stair'],
+  },
+};
+const namesOf = (nation?: CrowdNation): { male: readonly string[]; female: readonly string[]; byname: readonly string[] } =>
+  nation && nation !== 'IGNIS' ? NAMES[nation] : { male: MALE, female: FEMALE, byname: BYNAME };
 
 /** How the crowd divides into trades; children and porters are what make a street feel lived in. */
 const CROWD_ROLES: readonly [TownsfolkRole, number][] = [
@@ -126,8 +167,9 @@ export interface Crowd {
  * A town crowd: `lookCount` distinct looks worn by `count` people, each with their own name and trade.
  * Same seed, same crowd. Positions come later, from the streets the world says are open.
  */
-export function makeCrowd(count: number, lookCount: number, seed = 7, player?: PlayerPerson): Crowd {
+export function makeCrowd(count: number, lookCount: number, seed = 7, player?: PlayerPerson, nation?: CrowdNation): Crowd {
   const r = seeded(seed);
+  const names = namesOf(nation);
   const looks: Look[] = [];
   const lookRole: TownsfolkRole[] = [];
   const lookSex: ('male' | 'female')[] = [];
@@ -135,7 +177,7 @@ export function makeCrowd(count: number, lookCount: number, seed = 7, player?: P
     let x = r(), role: TownsfolkRole = 'porter';
     for (const [name, share] of CROWD_ROLES) { if ((x -= share) < 0) { role = name; break; } }
     const sex = r() < 0.5 ? 'male' : 'female';
-    looks.push(rollLook(`crowd_look_${i}`, role, sex, r, player));
+    looks.push(rollLook(`crowd_look_${i}`, role, sex, r, player, nation));
     lookRole.push(role);
     lookSex.push(sex);
   }
@@ -146,14 +188,14 @@ export function makeCrowd(count: number, lookCount: number, seed = 7, player?: P
     const role = lookRole[l]!, sex = lookSex[l]!;
     let name = '';
     for (let tries = 0; tries < 40 && (!name || used.has(name)); tries++) {
-      const first = pick(r, sex === 'male' ? MALE : FEMALE);
-      name = role === 'child' ? `${first}, ${pick(r, CHILD)} ${sex === 'male' ? 'son' : 'daughter'} of ${pick(r, MALE)}` : `${first} ${pick(r, BYNAME)}`;
+      const first = pick(r, sex === 'male' ? names.male : names.female);
+      name = role === 'child' ? `${first}, ${pick(r, CHILD)} ${sex === 'male' ? 'son' : 'daughter'} of ${pick(r, names.male)}` : `${first} ${pick(r, names.byname)}`;
     }
     used.add(name);
     const isLit = r() < 0.2;
     const here = { x: 0, y: 0, z: 0, facing: 0 };
     people.push({
-      id: `crowd_${i}`, name, role, dialogueRole: DIALOGUE[role], isLit, element: isLit ? 'IGNIS' : 'DIM', sex,
+      id: `crowd_${i}`, name, role, dialogueRole: DIALOGUE[role], isLit, element: isLit ? nation ?? 'IGNIS' : 'DIM', sex,
       look: looks[l]!.id, wander: true,
       schedule: { work: here, market: here, inn: here, home: here },
     });
@@ -173,8 +215,9 @@ const POST_ROLE: Record<Post['kind'], readonly TownsfolkRole[]> = {
  * no sheet at all stays empty. A post already kept by a named townsperson (their work spot within reach) is
  * left to them. Keepers go home to the nearest door after hours. Returns the people and the looks they added.
  */
-export function staffPosts(posts: readonly Post[], crowd: Crowd, named: readonly Townsperson[], seed = 11): Crowd {
+export function staffPosts(posts: readonly Post[], crowd: Crowd, named: readonly Townsperson[], seed = 11, nation?: CrowdNation): Crowd {
   const r = seeded(seed);
+  const names = namesOf(nation);
   const used = new Set(crowd.people.map(p => p.name).concat(named.map(p => p.name)));
   const doors = posts.filter(p => p.kind === 'household');
   const lookRole = new Map(crowd.people.map(p => [p.look!, p.role]));
@@ -187,7 +230,7 @@ export function staffPosts(posts: readonly Post[], crowd: Crowd, named: readonly
     if (!looks.length) {
       const sexes = (['male', 'female'] as const).filter(sx => sheetPerson(role, sx, () => 0) !== undefined);
       if (!sexes.length) continue;
-      const look = rollLook(`post_look_${i}`, role, pick(r, sexes), r);
+      const look = rollLook(`post_look_${i}`, role, pick(r, sexes), r, undefined, nation);
       added.push(look);
       looks = [look];
     }
@@ -195,7 +238,7 @@ export function staffPosts(posts: readonly Post[], crowd: Crowd, named: readonly
     const sex = look.config.sex;
     let name = '';
     for (let tries = 0; tries < 40 && (!name || used.has(name)); tries++) {
-      name = `${pick(r, sex === 'male' ? MALE : FEMALE)} ${pick(r, BYNAME)}`;
+      name = `${pick(r, sex === 'male' ? names.male : names.female)} ${pick(r, names.byname)}`;
     }
     used.add(name);
     const isLit = r() < 0.2;
@@ -207,7 +250,7 @@ export function staffPosts(posts: readonly Post[], crowd: Crowd, named: readonly
       home = { x: best.x + 0.8, y: best.y, z: best.z, facing: best.facing };
     }
     out.push({
-      id: `post_${i}`, name, role, dialogueRole: DIALOGUE[role], isLit, element: isLit ? 'IGNIS' : 'DIM', sex,
+      id: `post_${i}`, name, role, dialogueRole: DIALOGUE[role], isLit, element: isLit && role !== 'sentry' ? nation ?? 'IGNIS' : 'DIM', sex,
       look: look.id, post: post.hours,
       schedule: { work: at, market: at, inn: home, home },
     });
