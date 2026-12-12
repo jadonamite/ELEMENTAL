@@ -1,11 +1,15 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, type Material, type Scene } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, type Material, type Scene } from 'three';
 import { CITY_Y } from '../../../shared/src/world/atlas/ground.js';
 import { housesIn, type CityHouse } from '../../../shared/src/world/atlas/city-plan.js';
+import { cityPropsIn, type CityProp } from '../../../shared/src/world/atlas/city-props.js';
 import { CHROMARA_CITY } from '../../../shared/src/world/atlas/world.js';
 import { WorldBuilder, type Bucket, type Collider, type Shell, type Post } from './builder.js';
 import { buildChromara } from './chromara-city.js';
-import { townHouse } from './style-kit.js';
+import { stall, townHouse, well } from './style-kit.js';
+import { lampPost, parkedCart } from './street.js';
+import { createPlants } from './trees.js';
+import { bench, firewood, planter, washingLine } from './walls.js';
 import { createCityWall } from './wilds-wall.js';
 
 /**
@@ -17,7 +21,9 @@ const NEAR_CELL = 128;
 const NEAR_REACH = 2;
 const MID_CELL = 512;
 const MID_REACH = 3;
-const MAX_MID = 24000;
+const MAX_MID = 44000;
+const MAX_MID_LOW = 24000;
+const MAX_TREES = 16000;
 /** How far the Quarter's own paving stands above the open world's ground at its feet. */
 const QUARTER_RAISE = 0.04;
 
@@ -59,6 +65,49 @@ const WALL_TINT: Record<CityHouse['rank'], number> = { common: 0xa8a4a0, merchan
  * streets at 0, the open world at CITY_Y), and `quarter: false` leaves out the Edict Quarter and the outer wall, which
  * that scene builds or never reaches.
  */
+/** One of the wards' props, built in full at its foot on the city's ground. */
+function cityProp(b: WorldBuilder, p: CityProp): void {
+  const rand = rng(p.seed), y = CITY_Y;
+  switch (p.kind) {
+    case 'tree': b.plant(p.tree ?? 'maple', p.x, p.z, p.scale ?? 1, y, p.yaw); break;
+    case 'lamp': lampPost(b, p.x, p.z, y, p.yaw); break;
+    case 'well': well(b, p.x, p.z, y); break;
+    case 'bench': bench(b, p.x, y, p.z, p.yaw); break;
+    case 'planter': planter(b, p.x, y, p.z, 0.55 + rand() * 0.25, rand); break;
+    case 'stall': stall(b, p.x, p.z, y, p.yaw, rand); break;
+    case 'washing': washingLine(b, p.x, y, p.z, p.yaw, rand); break;
+    case 'firewood': firewood(b, p.x, y, p.z, p.yaw, rand); break;
+    case 'cart': parkedCart(b, p.x, p.z, y, p.yaw, rand); break;
+    case 'shed': {
+      const w = p.w ?? 4, d = p.d ?? 3;
+      b.at(p.x, p.z, p.yaw, y);
+      b.box('raw_timber', 0, 1.1, 0, w, 2.2, d);
+      b.box('charred_timber_beams', 0, 0.95, d / 2 + 0.01, 1, 1.9, 0.04);
+      b.box('roof_tile_charcoal', 0, 2.35, 0, w + 0.6, 0.18, d + 0.7, { x: 0.12 });
+      b.ao([-w / 2 - 0.4, 0.01, -d / 2 - 0.4], [w / 2 + 0.4, 0.01, -d / 2 - 0.4], [0, 0, d + 0.8], 0.4);
+      b.solid(0, 1.1, 0, w, 2.2, d);
+      b.at(0, 0, 0);
+      break;
+    }
+    case 'plot': {
+      const w = p.w ?? 12, d = p.d ?? 9;
+      b.at(p.x, p.z, p.yaw, y);
+      // A low timber kerb round tilled rows, a crop along each ridge.
+      for (const side of [-1, 1]) {
+        b.box('raw_timber', side * w / 2, 0.12, 0, 0.18, 0.24, d);
+        b.box('raw_timber', 0, 0.12, side * d / 2, w, 0.24, 0.18);
+      }
+      const crop = rand() < 0.5 ? 'fern' : 'weed';
+      for (let rz = -d / 2 + 1; rz <= d / 2 - 1; rz += 1.5) {
+        b.box('dirt_verge', 0, 0.06, rz, w - 0.8, 0.12, 0.6);
+        for (let rx = -w / 2 + 1; rx <= w / 2 - 1; rx += 2 + rand()) if (rand() < 0.7) b.plant(crop, rx, rz, 0.7 + rand() * 0.5, 0.1, rand() * 6);
+      }
+      b.at(0, 0, 0);
+      break;
+    }
+  }
+}
+
 export interface CityStreamOptions { lift?: number; quarter?: boolean }
 
 export function createCityStream(scene: Scene, world: RAPIER.World, material: (bucket: Bucket) => Material, low: boolean,
@@ -84,7 +133,9 @@ export function createCityStream(scene: Scene, world: RAPIER.World, material: (b
       townHouse(b, { x: h.x, z: h.z, y: CITY_Y, yaw: h.yaw, w: h.w, d: h.d, floors: h.floors, rank: h.rank,
         shop: h.ward >= 2 && rand() < 0.22, lantern: rand() < 0.4, balcony: h.floors === 2 && rand() < 0.3, weeds: h.ward === 3 && rand() < 0.5 }, rand);
     }
+    for (const p of cityPropsIn(ix * NEAR_CELL, iz * NEAR_CELL, (ix + 1) * NEAR_CELL, (iz + 1) * NEAR_CELL)) cityProp(b, p);
     const built = b.build(material);
+    if (b.plants.length) built.add(createPlants(b.plants, material('charred_timber_beams'), low));
     group.add(built);
     near.set(key, { group: built, colliders: [...b.colliders.map(solid), ...shells(b.shells)], posts: [...b.posts] });
   };
@@ -98,29 +149,56 @@ export function createCityStream(scene: Scene, world: RAPIER.World, material: (b
   };
 
   // --- The houses further off, as blocks and roofs ----------------------------------------------------------------------
-  const blocks = new InstancedMesh(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), material('ash_plaster'), MAX_MID);
-  const roofs = new InstancedMesh(roofGeometry(), material('roof_tile_charcoal'), MAX_MID);
-  for (const m of [blocks, roofs]) { m.count = 0; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; group.add(m); }
-  const midCache = new Map<string, CityHouse[]>();
-  const midOf = (mx: number, mz: number): CityHouse[] => {
+  const maxMid = low ? MAX_MID_LOW : MAX_MID, maxTrees = low ? MAX_TREES / 3 : MAX_TREES;
+  const blocks = new InstancedMesh(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), material('ash_plaster'), maxMid);
+  const roofs = new InstancedMesh(roofGeometry(), material('roof_tile_charcoal'), maxMid);
+  // Trees further off: a trunk and a rounded crown each, tinted a little apart.
+  const crowns = new InstancedMesh(new IcosahedronGeometry(1, 1).scale(1, 0.8, 1), material('moss'), maxTrees);
+  const trunks = new InstancedMesh(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), material('charred_timber_beams'), maxTrees);
+  for (const m of [blocks, roofs, crowns, trunks]) { m.count = 0; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; group.add(m); }
+  const midCache = new Map<string, { houses: CityHouse[]; trees: CityProp[] }>();
+  const midOf = (mx: number, mz: number): { houses: CityHouse[]; trees: CityProp[] } => {
     const key = `${mx}:${mz}`;
-    let list = midCache.get(key);
-    if (!list) {
-      // Cells off the city are empty; a city cell's houses are worked out once.
+    let cell = midCache.get(key);
+    if (!cell) {
+      // Cells off the city are empty; a city cell's houses and trees are worked out once.
       const cx = (mx + 0.5) * MID_CELL, cz = (mz + 0.5) * MID_CELL;
-      list = Math.hypot(cx, cz) - MID_CELL > CHROMARA_CITY.radius ? [] : housesIn(mx * MID_CELL, mz * MID_CELL, (mx + 1) * MID_CELL, (mz + 1) * MID_CELL);
-      midCache.set(key, list);
+      const off = Math.hypot(cx, cz) - MID_CELL > CHROMARA_CITY.radius;
+      const x0 = mx * MID_CELL, z0 = mz * MID_CELL, x1 = x0 + MID_CELL, z1 = z0 + MID_CELL;
+      // The low setting leaves out the houses inside the blocks, which the street rows hide from below.
+      cell = off ? { houses: [], trees: [] } : {
+        houses: housesIn(x0, z0, x1, z1).filter(h => !low || !h.inner),
+        trees: cityPropsIn(x0, z0, x1, z1).filter(p => p.kind === 'tree'),
+      };
+      midCache.set(key, cell);
       if (midCache.size > 120) midCache.delete(midCache.keys().next().value!);
     }
-    return list;
+    return cell;
   };
   const m4 = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), pos = new Vector3(), scale = new Vector3(), tint = new Color();
   const fillMid = (mx: number, mz: number, hole: { x0: number; z0: number; x1: number; z1: number }): void => {
-    let n = 0;
-    for (let a = -MID_REACH; a <= MID_REACH && n < MAX_MID; a++) for (let b = -MID_REACH; b <= MID_REACH && n < MAX_MID; b++) {
-      for (const h of midOf(mx + a, mz + b)) {
+    let n = 0, t = 0;
+    // Nearest cells first, so if the cap is reached it is the far edge that goes.
+    const order: Array<[number, number]> = [];
+    for (let a = -MID_REACH; a <= MID_REACH; a++) for (let b = -MID_REACH; b <= MID_REACH; b++) order.push([a, b]);
+    order.sort((p, r) => Math.hypot(p[0], p[1]) - Math.hypot(r[0], r[1]));
+    for (const [a, b] of order) {
+      const cell = midOf(mx + a, mz + b);
+      for (const p of cell.trees) {
+        if (t >= maxTrees) break;
+        if (p.x > hole.x0 && p.x < hole.x1 && p.z > hole.z0 && p.z < hole.z1) continue;
+        const k = p.scale ?? 1, ginkgo = p.tree === 'ginkgo';
+        q.setFromAxisAngle(up, p.yaw);
+        m4.compose(pos.set(p.x, CITY_Y, p.z), q, scale.set(0.45 * k, (ginkgo ? 4.2 : 2.8) * k, 0.45 * k));
+        trunks.setMatrixAt(t, m4);
+        m4.compose(pos.set(p.x, CITY_Y + (ginkgo ? 7.0 : 5.0) * k, p.z), q, scale.set((ginkgo ? 3.4 : 4.2) * k, (ginkgo ? 4.0 : 2.8) * k, (ginkgo ? 3.4 : 4.2) * k));
+        crowns.setMatrixAt(t, m4);
+        crowns.setColorAt(t, tint.setHex(ginkgo ? 0x9db070 : 0x7f9a5c).multiplyScalar(0.9 + (p.seed % 100) / 500));
+        t++;
+      }
+      for (const h of cell.houses) {
         if (h.x > hole.x0 && h.x < hole.x1 && h.z > hole.z0 && h.z < hole.z1) continue;
-        if (n >= MAX_MID) break;
+        if (n >= maxMid) break;
         const tall = h.floors === 2 ? 6.0 : 3.6;
         q.setFromAxisAngle(up, h.yaw);
         m4.compose(pos.set(h.x, CITY_Y, h.z), q, scale.set(h.w, tall, h.d));
@@ -132,8 +210,10 @@ export function createCityStream(scene: Scene, world: RAPIER.World, material: (b
       }
     }
     blocks.count = roofs.count = n;
-    blocks.instanceMatrix.needsUpdate = roofs.instanceMatrix.needsUpdate = true;
+    crowns.count = trunks.count = t;
+    for (const m of [blocks, roofs, crowns, trunks]) m.instanceMatrix.needsUpdate = true;
     if (blocks.instanceColor) blocks.instanceColor.needsUpdate = true;
+    if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
   };
 
   // --- The outer wall and its gates -------------------------------------------------------------------------------------

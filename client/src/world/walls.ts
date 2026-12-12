@@ -325,7 +325,7 @@ export function planter(b: WorldBuilder, x: number, y: number, z: number, r: num
   b.at(0, 0, 0);
 }
 
-function bench(b: WorldBuilder, x: number, y: number, z: number, yaw: number): void {
+export function bench(b: WorldBuilder, x: number, y: number, z: number, yaw: number): void {
   b.at(x, z, yaw, y);
   for (const sx of [-0.7, 0.7]) b.box('ashlar_stone_blocks', sx, 0.22, 0, 0.3, 0.44, 0.42);
   b.box('charred_timber_beams', 0, 0.48, 0, 1.9, 0.08, 0.45);
@@ -334,7 +334,7 @@ function bench(b: WorldBuilder, x: number, y: number, z: number, yaw: number): v
   b.at(0, 0, 0);
 }
 
-function washingLine(b: WorldBuilder, x: number, y: number, z: number, yaw: number, rand: () => number): void {
+export function washingLine(b: WorldBuilder, x: number, y: number, z: number, yaw: number, rand: () => number): void {
   b.at(x, z, yaw, y);
   for (const sx of [-1.6, 1.6]) { b.box('charred_timber_beams', sx, 1.1, 0, 0.12, 2.2, 0.12); b.solid(sx, 1.1, 0, 0.2, 2.2, 0.2); }
   b.box('charred_timber_beams', 0, 2.15, 0, 3.4, 0.05, 0.05);
@@ -345,7 +345,7 @@ function washingLine(b: WorldBuilder, x: number, y: number, z: number, yaw: numb
   b.at(0, 0, 0);
 }
 
-function firewood(b: WorldBuilder, x: number, y: number, z: number, yaw: number, rand: () => number): void {
+export function firewood(b: WorldBuilder, x: number, y: number, z: number, yaw: number, rand: () => number): void {
   b.at(x, z, yaw, y);
   for (let row = 0; row < 3; row++) {
     for (let i = 0; i < 6 - row; i++) {
