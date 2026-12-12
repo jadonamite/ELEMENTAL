@@ -4,6 +4,7 @@ import {
   Color,
   DirectionalLight,
   FogExp2,
+  Group,
   HalfFloatType,
   HemisphereLight,
   PCFShadowMap,
@@ -28,17 +29,20 @@ import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { FXAAPass } from 'three/examples/jsm/postprocessing/FXAAPass.js';
 import balance from '../../../shared/balance.json';
 import { CHROMARA_SPAWN } from '../../../shared/src/world/chromara/chromara.js';
-import { SANITIZE_SHADER, SHADOW_RADIUS } from '../env/postprocessing.js';
+import { SANITIZE_SHADER, SHADOW_RADIUS, SharpenPass } from '../env/postprocessing.js';
+import { installSpecularAA } from '../env/specular-aa.js';
 import { createAoMaterial, WorldBuilder, type Bucket } from './builder.js';
 import { buildChromara } from './chromara-city.js';
 import { skyUniforms, WorldClock } from './clock.js';
-import { createFires, createForgeMaterial, createLavaMaterial, createPaperMaterial, createWaterMaterial, createWetMaterial, createWindowMaterial, LightPool, nightness, worldTime } from './effects.js';
+import { createEmbers, createFires, createForgeMaterial, createLavaMaterial, createPaperMaterial, createSmoke, createWaterMaterial, createWetMaterial, createWindowMaterial, LightPool, nightness, STEAM, worldTime } from './effects.js';
+import { installHaze } from './haze.js';
 import { createSky } from './landscape.js';
 import { SurfaceLibrary, type Surface } from './materials.js';
 import { addTownPhysics } from './town-physics.js';
 import { inTurn, warm } from './warmup.js';
 import { ResolutionGovernor } from '../env/resolution.js';
-import type { Zone } from './zone.js';
+import { createPlants } from './trees.js';
+import { GRADE_SHADER, propKit, type Zone } from './zone.js';
 
 /** Where a rider steps down from the coach in Chromara, and which way they face. */
 export const CHROMARA_ARRIVAL = CHROMARA_SPAWN;
@@ -51,6 +55,8 @@ export async function createChromara(canvas: HTMLCanvasElement): Promise<Zone> {
   const params = new URLSearchParams(window.location.search);
   const low = params.get('fxQuality') === 'low';
   const clock = new WorldClock(params);
+  installHaze();
+  installSpecularAA();
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
@@ -128,16 +134,24 @@ export async function createChromara(canvas: HTMLCanvasElement): Promise<Zone> {
   scene.add(city);
   addTownPhysics(world, null, builder.colliders, builder.shells);
   world.step();
-  const fires = createFires(builder.fires);
-  scene.add(fires);
+  // Fire, chimney smoke, sparks and steam; the trees in their pits; the scanned props (braziers, crates, barrels,
+  // carts) as instances, as Sindr draws them.
+  scene.add(createFires(builder.fires), createSmoke(builder.chimneys, low ? 6 : 10), createEmbers(builder.embers, low ? 6 : 14),
+    createSmoke(builder.steam, low ? 4 : 7, STEAM));
+  scene.add(createPlants(builder.plants, lib.get('charred_timber_beams'), low));
   const pool = new LightPool(scene, builder.emitters, low ? 2 : 3);
+  const props = new Group();
+  const placeProps = propKit(renderer, low, lib.get('blackened_rusted_iron'));
+  const ready = Promise.all([placeProps(builder.props, props), lib.ready()]).then(() => { scene.add(props); });
 
   const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType }));
   composer.addPass(new RenderPass(scene, camera));
   composer.addPass(new ShaderPass(SANITIZE_SHADER));
   composer.addPass(new UnrealBloomPass(new Vector2(640, 360), 0.45, 0.6, 1.05));
+  composer.addPass(new ShaderPass(GRADE_SHADER));
   composer.addPass(new OutputPass());
   composer.addPass(low ? new FXAAPass() : new SMAAPass());
+  composer.addPass(new SharpenPass());
   const resolution = new ResolutionGovernor((ratio, w, h) => {
     renderer.setPixelRatio(ratio); renderer.setSize(w, h, false);
     composer.setPixelRatio(ratio); composer.setSize(w, h);
@@ -161,13 +175,13 @@ export async function createChromara(canvas: HTMLCanvasElement): Promise<Zone> {
   return {
     scene, camera, renderer, clock,
     physics: { world, step: () => world.step(), dispose: () => world.free() },
-    ready: lib.ready().then(() => undefined),
+    ready,
     sharpen: () => lib.sharpen((texture) => renderer.initTexture(texture)),
     posts: builder.posts,
     browse: builder.browse,
     sounds: {
-      market: builder.browse.map((spot) => new Vector3(spot.x, spot.y, spot.z)),
-      forge: [],
+      market: [...builder.browse, ...builder.posts.filter(post => post.kind === 'keeper')].map(spot => new Vector3(spot.x, spot.y, spot.z)),
+      forge: builder.posts.filter(post => post.kind === 'smith').map(post => new Vector3(post.x, post.y, post.z)),
     },
     surfaceAt: (x, y, z) => builder.treads.at(x, y, z) ?? 'worn_flagstones',
     warm: warmUp,

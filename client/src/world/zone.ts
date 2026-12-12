@@ -114,7 +114,7 @@ export interface Zone {
 }
 
 /** Grade: lift the shadows toward cool soot, warm the highlights, a soft vignette. */
-const GRADE_SHADER = {
+export const GRADE_SHADER = {
   uniforms: { tDiffuse: { value: null }, uVignette: { value: 0.32 } },
   vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
@@ -496,7 +496,7 @@ export type PlaceProps = (placements: WorldBuilder['props'], into: Group) => Pro
  * past the distance the haze swallows a thing of its size. On low quality only the low model is loaded.
  * Models are fetched once; the town and every settlement that streams in share them.
  */
-function propKit(renderer: WebGLRenderer, low: boolean, iron: Material): PlaceProps {
+export function propKit(renderer: WebGLRenderer, low: boolean, iron: Material): PlaceProps {
   const loader = loaders(renderer).gltf;
   const cache = new Map<string, Promise<{ parts: Part[]; radius: number }>>();
   // The procedural iron pieces export without textures; they take the scanned blackened iron.
