@@ -30,7 +30,7 @@ export interface RumourChain {
 }
 let chain: RumourChain | null = null;
 const inFlight = new Map<string, Promise<void>>();
-export function useRumourChain(c: RumourChain | null): void { chain = c; }
+export function useRumourChain(c: RumourChain | null): void { chain = c; openTried.clear(); }
 /** Waits for the chain calls under way (tests, and a clean shutdown). */
 export async function rumourChainSettled(): Promise<void> { while (inFlight.size) await Promise.all([...inFlight.values()]); }
 const track = (key: string, work: () => Promise<void>): void => {
@@ -38,6 +38,9 @@ const track = (key: string, work: () => Promise<void>): void => {
   const p = work().catch((e) => { console.log(`[rumours] ${key}: ${e instanceof Error ? e.message : e}`); }).finally(() => inFlight.delete(key));
   inFlight.set(key, p);
 };
+const OPEN_RETRY_MS = 60_000;
+const openTried = new Map<number, number>();
+
 /** A rumour on chain that would not open long after its time: taken down, freeing its place on the board. */
 export const WITHDRAWN = 2;
 /** How long past its latest time the director keeps trying to open a rumour on chain. */
@@ -121,6 +124,9 @@ export function tickRumours(now: number = Date.now(), db: DatabaseSync = getData
   if (chain) {
     const opener = chain;
     for (const r of db.prepare('SELECT * FROM rumours WHERE opened_at IS NULL AND chain = 1 AND opens_by <= ?').all(now) as unknown as RumourRow[]) {
+      // A refused open is tried again a minute later, not on every read of the board.
+      if (now - (openTried.get(r.id) ?? -Infinity) < OPEN_RETRY_MS) continue;
+      openTried.set(r.id, now);
       track(`open:${r.id}`, async () => {
         const o = await opener.openRumour(r.id).catch((e: unknown) => {
           // Sealing may never have reached the chain (a restart mid-seal): past the grace it comes down.
