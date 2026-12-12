@@ -873,6 +873,7 @@
   "hero": {
     "maxHealth": 120,
     "respawnSeconds": 3,
+    "potion": { "heal": 45, "drinkSeconds": 1.2 },
     "blockDamageScale": 0,
     "guardTurnRange": 6,
     "blockAngle": 1.3

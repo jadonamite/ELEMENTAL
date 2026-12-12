@@ -19,6 +19,7 @@ import {
 import { ensureSindrMerchants } from '../src/economy/agents/agentLoop.js';
 import { reportKill } from '../src/net/kill-hook.js';
 import { PURSE_LOCK_SECONDS } from '../src/net/money.js';
+import { addItems, getSatchel } from '../src/economy/satchelService.js';
 import { closeZone, enterRoom, leaveRoom, openZone, resetPresence } from '../src/net/presence.js';
 import { ZoneWorld, type Identity } from '../src/net/world.js';
 import { ZoneEconomy, type EconEvent } from '../src/net/zone-economy.js';
@@ -250,4 +251,24 @@ test('Online money: a player who falls carrying nothing leaves nothing on the gr
   assert.deepEqual(econ.death('A'), []);
   assert.equal(listLootPiles({ zone: 'sindr', now: Date.now() }, db).length, 0);
   econ.dispose();
+});
+
+test('Online money: a potion heals at once from the satchel, and the drinker stands open while drinking', () => {
+  const { db, econ, join } = setup();
+  createOrGetAccount('acct_d', db);
+  const p = join('D', { accountId: 'acct_d', role: 'Shaper', element: 'IGNIS' }, 0, 0);
+  assert.equal(ofType(econ.drink('D', 1), 'drink')[0]!.body.error, 'You carry no potion');
+  addItems({ accountId: 'acct_d', from: 'world', stacks: [{ itemId: 'potion', quantity: 2 }], reason: 'loot' }, db);
+  assert.equal(ofType(econ.drink('D', 1), 'drink')[0]!.body.error, 'You are not hurt');
+  p.hp = 20;
+  const drunk = ofType(econ.drink('D', 1), 'drink')[0]!.body as { ok: boolean; hp: number; healed: number; seconds: number };
+  assert.equal(drunk.ok, true);
+  assert.equal(drunk.hp, 20 + drunk.healed);
+  assert.equal(getSatchel('acct_d', db).potion, 1);
+  assert.equal(ofType(econ.drink('D', 1.1), 'drink')[0]!.body.error, 'You are still drinking');
+  // Mid-drink a raised guard keeps nothing off.
+  p.guard = true;
+  const before = p.hp;
+  p.takeStrike({ enemy: 'hound_1', target: 'D', damage: 18, fromX: 0, fromZ: 3 }, 1.2);
+  assert.ok(p.hp < before, 'the blow lands');
 });

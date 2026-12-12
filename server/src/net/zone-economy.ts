@@ -135,6 +135,26 @@ export class ZoneEconomy {
     return this.cancelTrade(id);
   }
 
+  /** Drinks a potion from the satchel. `now` is the world's clock, which judges the blows. */
+  drink(id: string, now: number): EconEvent[] {
+    const p = this.world.players.get(id);
+    if (!p) return [];
+    const fail = (error: string): EconEvent[] => [{ to: id, type: 'drink', body: { ok: false, error } }];
+    if (isGuest(p.accountId)) return fail('You carry nothing to drink');
+    if (!p.alive) return fail('The fallen drink nothing');
+    if ((getSatchel(p.accountId, this.db).potion ?? 0) < 1) return fail('You carry no potion');
+    if (p.hp >= p.maxHp) return fail('You are not hurt');
+    if (now < p.drinkingUntil) return fail('You are still drinking');
+    try {
+      removeItems({ accountId: p.accountId, to: 'world', stacks: [{ itemId: 'potion', quantity: 1 }], reason: 'item_use', now: this.clock() }, this.db);
+    } catch {
+      return fail('You carry no potion');
+    }
+    const drunk = p.drink(now);
+    if (!drunk) return fail('You are not hurt');
+    return [{ to: id, type: 'drink', body: { ok: true, hp: p.hp, max: p.maxHp, healed: drunk.healed, seconds: drunk.seconds } }, ...this.purse(id)];
+  }
+
   /** The player's coin and satchel as the server holds them. Guests carry nothing. */
   purse(id: string): EconEvent[] {
     const p = this.world.players.get(id);

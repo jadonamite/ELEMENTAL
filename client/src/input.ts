@@ -41,6 +41,7 @@ export class GameInput {
   onDuelToggle?: () => void;
   onSatchelToggle?: () => void;
   onMapsToggle?: () => void;
+  onDrink?: () => void;
   onTechnique?: () => void;
   onJump?: () => void;
 
@@ -163,6 +164,7 @@ export class GameInput {
     else if (action === 'duel') this.onDuelToggle?.();
     else if (action === 'satchel') this.onSatchelToggle?.();
     else if (action === 'maps') this.onMapsToggle?.();
+    else if (action === 'drink') this.onDrink?.();
     else if (action === 'menu') { this.clear(); this.onMenu?.(); }
     this.onAction?.(action);
     return true;

@@ -18,6 +18,7 @@ export const ACTIONS: readonly ActionDefinition[] = [
   { id: 'block', label: 'Block', group: 'Fighting', key: 'R', touch: 'Guard', hint: 'Hold' },
   { id: 'parry', label: 'Parry · raise guard as the blow lands', group: 'Fighting', key: 'R', touch: 'Guard' },
   { id: 'dodge', label: 'Dodge', group: 'Fighting', key: 'Alt', touch: 'Dodge', move: 'dodge' },
+  { id: 'drink', label: 'Drink a potion · you stand open while you drink', group: 'Fighting', key: 'H', touch: 'Potion' },
   { id: 'lock', label: 'Lock onto a foe', group: 'Fighting', key: 'Tab', touch: 'Foe' },
   { id: 'weapon', label: 'Draw weapon', group: 'Fighting', key: '1', touch: 'Weapon' },
   { id: 'hands', label: 'Fight with hands', group: 'Fighting', key: '2', touch: 'Hands' },
@@ -50,5 +51,5 @@ export const KEY_BINDINGS: Readonly<Record<string, ControlAction>> = {
   Space: 'jump', Tab: 'lock', Digit1: 'weapon', Numpad1: 'weapon', Digit2: 'hands', Numpad2: 'hands',
   Digit3: 'legs', Numpad3: 'legs', KeyX: 'stance', KeyB: 'bending', KeyE: 'interact',
   KeyQ: 'rise', KeyT: 'spark', KeyF: 'bend_move', KeyG: 'ultimate', KeyR: 'block', AltLeft: 'dodge', AltRight: 'dodge',
-  KeyC: 'interact', KeyK: 'duel', KeyI: 'satchel', KeyM: 'maps', KeyV: 'technique', Escape: 'menu',
+  KeyC: 'interact', KeyK: 'duel', KeyI: 'satchel', KeyM: 'maps', KeyH: 'drink', KeyV: 'technique', Escape: 'menu',
 };

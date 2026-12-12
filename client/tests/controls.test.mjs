@@ -45,3 +45,12 @@ test('all actions have authored device glyphs; arbitrary key text is escaped', (
   assert.match(keyGlyph('<&'), /&lt;&amp;/);
   assert.match(keyGlyph('mouse-scroll'), /<svg/);
 });
+
+test('H drinks a potion, for every fighter at every tier', async () => {
+  const { KEY_BINDINGS } = await import('../src/controls/actions.ts');
+  assert.equal(KEY_BINDINGS.KeyH, 'drink');
+  for (let tier = 0; tier <= 7; tier++) for (const hush of [false, true]) {
+    assert.ok(availableActions(tier, hush).some(a => a.id === 'drink'));
+  }
+  assert.match(actionGlyph('drink', 'touch'), /<svg|<path/);
+});

@@ -742,6 +742,23 @@ async function main(): Promise<void> {
   }, params.get('maps') === 'sample' ? sampleMaps() : []) : null;
   cleanup.push(() => treasureMaps?.dispose());
   input.onMapsToggle = () => treasureMaps?.toggle();
+  // H drinks a potion from the satchel: the health comes back at once, and the drinker stands open for a moment.
+  let drinking = false;
+  input.onDrink = () => {
+    if (drinking || !fight.heroAlive) return;
+    if (fight.heroHealth.current >= fight.heroHealth.maximum) { notice('You are not hurt'); return; }
+    if (!townEconomy) { notice('You carry no potion'); return; }
+    drinking = true;
+    void townEconomy.drink().then((r) => {
+      if (r.hp !== undefined && r.max !== undefined && Number.isFinite(r.hp)) fight.heroHealth = { current: Math.min(r.hp, r.max), maximum: r.max };
+      else fight.healHero(r.healed);
+      notice(`You drink a potion and feel ${r.healed} health come back`);
+      window.setTimeout(() => { drinking = false; }, r.seconds * 1000);
+    }).catch((e: unknown) => {
+      drinking = false;
+      notice(e instanceof Error ? e.message : 'You could not drink');
+    });
+  };
   if (params.get('maps') === 'sample' && params.has('mapsOpen')) treasureMaps?.open();
   // Offline nothing is held, so every plot stands free; ?plots=sample shows a settled field to look at.
   if (fieldZone && !playingOnline) fieldZone.plots.show(params.get('plots') === 'sample' ? samplePlots(fieldOfSindr) : freePlotViews(fieldOfSindr));

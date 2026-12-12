@@ -103,6 +103,8 @@ export class ServerPlayer implements Attacker {
   guardSince = -Infinity;
   /** A broken guard counts for nothing until this server time. */
   guardBrokenUntil = -Infinity;
+  /** Drinking a potion: until this server time neither guard nor dodge keeps a blow off. */
+  drinkingUntil = -Infinity;
   /** Whether the last move reports showed a run, and when that report came. */
   running = false;
   private ranAt = -Infinity;
@@ -309,16 +311,27 @@ export class ServerPlayer implements Attacker {
     return true;
   }
 
+  /** Drinks a potion: the health comes back at once, and the drinker stands open for the drink's length. */
+  drink(now: number): { healed: number; seconds: number } | null {
+    if (!this.alive || now < this.drinkingUntil || this.hp >= this.maxHp) return null;
+    const potion = balance.hero.potion ?? { heal: 45, drinkSeconds: 1.2 };
+    const before = this.hp;
+    this.hp = Math.min(this.maxHp, this.hp + potion.heal);
+    this.drinkingUntil = now + potion.drinkSeconds;
+    return { healed: this.hp - before, seconds: potion.drinkSeconds };
+  }
+
   /**
    * A blow from an enemy; null when a paid dodge let it pass. A raised guard facing the blow takes the guard's
    * share and costs stamina; raised just in time it parries and gives stamina back; a winded guard breaks.
    */
   takeStrike(s: Strike, now: number): number | null {
     if (!this.alive) return 0;
-    if (now - this.dodgeAt <= staminaTune.dodgeProtectSeconds) return null;
+    const drinking = now < this.drinkingUntil;
+    if (!drinking && now - this.dodgeAt <= staminaTune.dodgeProtectSeconds) return null;
     const toward = Math.atan2(s.fromX - this.x, s.fromZ - this.z);
     const facing = Math.abs(Math.atan2(Math.sin(toward - this.facing), Math.cos(toward - this.facing))) <= balance.hero.blockAngle;
-    let guarded = this.guard && facing && now >= this.guardBrokenUntil;
+    let guarded = !drinking && this.guard && facing && now >= this.guardBrokenUntil;
     if (guarded) {
       if (now - this.guardSince <= rules.parryWindow(this.hush)) this.stamina.refund();
       else if (this.stamina.soak(rules.calculateDamage(s.damage, this.armour)) === 'broken') {

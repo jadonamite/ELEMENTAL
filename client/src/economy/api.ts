@@ -107,6 +107,14 @@ export async function setWornArmour(item: string | null): Promise<{ item: string
   });
 }
 
+/** Drinks or uses an item from the satchel; offline the browser applies what it does. */
+export async function useItem(itemId: string): Promise<{ consumed: string; items: Record<string, number> }> {
+  return call('/api/economy/items/use', {
+    method: 'POST',
+    body: JSON.stringify({ itemId }),
+  });
+}
+
 export async function fetchBalance(accountId: string): Promise<number> {
   const data = await call<{ balance: number }>(`/api/economy/balance/${encodeURIComponent(accountId)}`);
   return data.balance;

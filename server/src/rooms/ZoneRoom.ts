@@ -436,6 +436,7 @@ export class ZoneRoom extends Room {
     this.onMessage('trade_offer', (client: Client, message: unknown) => this.pay(this.economy.offer(client.sessionId, message)));
     this.onMessage('trade_accept', (client: Client) => this.pay(this.economy.accept(client.sessionId)));
     this.onMessage('trade_cancel', (client: Client) => this.pay(this.economy.cancelTrade(client.sessionId)));
+    this.onMessage('drink', (client: Client) => this.pay(this.economy.drink(client.sessionId, this.now())));
     // The browser is listening: the zone's piles and its purse, as at join.
     this.onMessage('mission', (client: Client, message: unknown) => this.pay(this.economy.story(client.sessionId, message)));
     this.onMessage('econ_sync', (client: Client) => this.pay(this.economy.join(client.sessionId)));

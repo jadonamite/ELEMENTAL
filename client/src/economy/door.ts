@@ -1,3 +1,4 @@
+import balance from '../../../shared/balance.json';
 import {
   EconomyError,
   buy,
@@ -7,6 +8,7 @@ import {
   haggleOffer,
   sell,
   setWornArmour,
+  useItem,
   withdrawCountingHouse,
   type CountingHouseNote,
   type HaggleReply,
@@ -53,7 +55,14 @@ export interface MoneyDoor {
   cancelTrade(): void;
   listenTrade(listener: ((state: TradeState) => void) | null): void;
   wear(item: string | null): Promise<{ item: string | null; outfit: string; armour: number }>;
+  /** Drinks a potion. Online the room heals the hero and says their health; offline the browser heals. */
+  drink(): Promise<DrinkResult>;
 }
+
+/** What a potion did: the room's word on the hero's health when it holds it. */
+export interface DrinkResult { healed: number; seconds: number; hp?: number; max?: number }
+
+const POTION = (balance.hero as { potion?: { heal: number; drinkSeconds: number } }).potion ?? { heal: 45, drinkSeconds: 1.2 };
 
 export const httpDoor: MoneyDoor = {
   online: false,
@@ -68,6 +77,7 @@ export const httpDoor: MoneyDoor = {
   cancelTrade: () => {},
   listenTrade: () => {},
   wear: (item) => setWornArmour(item),
+  drink: async () => { await useItem('potion'); return { healed: POTION.heal, seconds: POTION.drinkSeconds }; },
 };
 
 /** The part of the room connection the money needs. */
@@ -84,6 +94,7 @@ export class RoomDoor implements MoneyDoor {
   private nextReq = 1;
   private readonly replies = new Map<number, (body: Record<string, unknown>) => void>();
   private readonly claims = new Map<string, (body: Record<string, unknown>) => void>();
+  private readonly drinkResolvers: Array<(body: Record<string, unknown>) => void> = [];
   private readonly wearResolvers: Array<(body: { item?: string | null; outfit?: string; armour?: number; error?: string }) => void> = [];
   private tradeListener: ((state: TradeState) => void) | null = null;
 
@@ -107,6 +118,24 @@ export class RoomDoor implements MoneyDoor {
       const body = m as { item?: string | null; outfit?: string; armour?: number; error?: string };
       const resolver = this.wearResolvers.shift();
       resolver?.(body);
+    });
+    room.on('drink', (m) => this.drinkResolvers.shift()?.(m as Record<string, unknown>));
+  }
+
+  drink(): Promise<DrinkResult> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const idx = this.drinkResolvers.indexOf(handle);
+        if (idx !== -1) this.drinkResolvers.splice(idx, 1);
+        reject(new EconomyError('The world server did not answer', 504));
+      }, ANSWER_TIMEOUT_MS);
+      const handle = (body: Record<string, unknown>): void => {
+        clearTimeout(timer);
+        if (!body.ok) reject(new EconomyError(String(body.error ?? 'Refused'), 400));
+        else resolve({ healed: Number(body.healed), seconds: Number(body.seconds), hp: Number(body.hp), max: Number(body.max) });
+      };
+      this.drinkResolvers.push(handle);
+      this.room.send('drink', {});
     });
   }
 

@@ -17,10 +17,11 @@ import {
   fetchDailyChronicle,
   fetchDeclaration,
   declareAtGate,
+  EconomyError,
 } from './api.js';
 import type { HaggleReply, LootPile, Merchant, Quote, SentryFine, Standing } from './api.js';
 import { CountingHouseWindow } from './counting-house-window.js';
-import { httpDoor, RoomDoor, type MoneyDoor, type RoomChannel, type TradeState } from './door.js';
+import { httpDoor, RoomDoor, type DrinkResult, type MoneyDoor, type RoomChannel, type TradeState } from './door.js';
 import { describeLoot, itemName } from './items.js';
 import { NoticeBoardWindow, type NoticeBoardRumours } from './notice-board-window.js';
 import { SatchelWindow } from './satchel-window.js';
@@ -245,6 +246,14 @@ export class TownEconomy {
 
   toggleSatchel(): void {
     this.satchelWindow?.toggle();
+  }
+
+  /** Drinks a potion from the satchel; says why not when there is none. */
+  async drink(): Promise<DrinkResult> {
+    if (!this.enabled || (this.items.potion ?? 0) < 1) throw new EconomyError('You carry no potion', 400);
+    const result = await this.door.drink();
+    await this.refresh();
+    return result;
   }
 
   async wear(itemId: string | null): Promise<{ item: string | null; outfit: string; armour: number }> {
