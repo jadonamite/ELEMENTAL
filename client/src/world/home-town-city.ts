@@ -9,164 +9,296 @@ import { clutter, lampPost, lanternString, paperLantern, parkedCart, paveStreet,
 import { planter } from './walls.js';
 
 /**
- * The home towns of AQUES, TERRA and AURA (shared/src/world/home/hometowns.ts places every anchor), built from the
- * same kit as Sindr and Chromara: town-house fronts, curved tiled roofs, patterned paving, lamp posts and lantern
- * strings, the scanned props. All three share one plan: the arrival at the west end, the master's post beside it,
- * the main street east past the square with its notice board and counting house, the market, the east arch and the
- * post coach. What makes each its nation's (docs/LORE.md) is built over the plan:
+ * The home towns of AQUES, TERRA and AURA, each on its own street plan (shared/src/world/home/hometowns.ts places
+ * every street, gate and anchor), built from the same kit as Sindr and Chromara: town-house fronts, curved tiled
+ * roofs, patterned paving, lamp posts and lantern strings, the scanned props.
  *
- * - Varda, AQUES: a river-delta town. A tidal basin and pier at the arrival, a canal along the south side with stilt
- *   houses over the water, indigo cloth and grey stone.
- * - Halda, TERRA: a canyon fortress. Ochre cliffs rise beyond both walls, house fronts are cut into the south cliff
- *   on terraces, the arrival is a basalt altar, the cloth is terracotta.
- * - Naust, AURA: a town on the high cliffs. Pale stone and lime, wind towers with vanes, rope bridges strung
- *   between them, the arrival a railed terrace over the drop.
+ * Every town gets the same bones from its plan: its streets paved, its walls with a gatehouse at each gate, the
+ * arrival, the master's post, the square and notice board, the counting house, the market, the arch and the post
+ * coach; then houses fill every street front, two and three deep, with yards between. What makes each its nation's
+ * (docs/LORE.md) is built over that:
+ *
+ * - Varda, AQUES (a river delta of stilt houses and canals, the healers): the tidal basin and pier at the arrival, the
+ *   Grand Canal along the south of Quay Street with three bridges, the stilt quarter over the water beyond it, and the
+ *   House of Mending by the Mending Gate.
+ * - Halda, TERRA (a canyon fortress cut into ochre cliffs, the richest nation): the north cliff the Depository is cut
+ *   into, rock rising over every wall, Anvil Row's open forges from the Basalt Altar to the Forum, the terrace quarter.
+ * - Naust, AURA (high cliffs, wind towers and rope bridges): the great tower over the Gull Court, wind towers round the
+ *   town with rope bridges strung between them, the Kite Market's kites, and a low parapet where the town meets the drop.
  */
 
 const WALL_H = 8;
 const WALL_T = 3;
 const EAST = Math.PI / 2, WEST = -Math.PI / 2;
-/** House fronts on the main street stand this far either side of its centre line (z 0). */
-const FRONT = 7;
 
 interface Style {
-  wall: Surface; band: Surface; cap: Surface; cloth: Surface; timber: Surface;
+  wall: Surface; band: Surface; cap: Surface; cloth: Surface; timber: Surface; heart: Surface; ground: Surface;
   tile: 'roof_tile_red' | 'roof_tile_charcoal';
   ranks: Rank[];
   street: Strip[];
+  lane: Strip[];
+  wet: number;
 }
 
 const STYLES: Record<HomeNation, Style> = {
   AQUES: {
     wall: 'ashlar_stone_blocks', band: 'indigo_cloth', cap: 'pale_stone', cloth: 'indigo_cloth', timber: 'raw_timber',
-    tile: 'roof_tile_charcoal', ranks: ['merchant', 'common', 'merchant', 'guild'],
+    heart: 'worn_flagstones', ground: 'worn_flagstones', tile: 'roof_tile_charcoal', ranks: ['merchant', 'common', 'merchant', 'guild', 'common'],
     street: [{ w: 1.4, surface: 'river_cobbles' }, { w: 1, surface: 'basalt_cobblestone' }, { w: 5.2, surface: 'worn_flagstones' },
       { w: 1, surface: 'basalt_cobblestone' }, { w: 1.4, surface: 'river_cobbles' }],
+    lane: [{ w: 0.8, surface: 'basalt_cobblestone' }, { w: 2.4, surface: 'river_cobbles' }, { w: 0.8, surface: 'basalt_cobblestone' }],
+    wet: 0.6,
   },
   TERRA: {
     wall: 'basalt_rock_face', band: 'terracotta', cap: 'ashlar_stone_blocks', cloth: 'terracotta', timber: 'charred_timber_beams',
-    tile: 'roof_tile_red', ranks: ['common', 'merchant', 'common', 'guild'],
+    heart: 'ashlar_stone_blocks', ground: 'packed_dirt_road', tile: 'roof_tile_red', ranks: ['common', 'merchant', 'guild', 'merchant', 'noble'],
     street: [{ w: 1.6, surface: 'packed_dirt_road' }, { w: 0.9, surface: 'basalt_cobblestone' }, { w: 5, surface: 'ashlar_stone_blocks' },
       { w: 0.9, surface: 'basalt_cobblestone' }, { w: 1.6, surface: 'packed_dirt_road' }],
+    lane: [{ w: 0.8, surface: 'basalt_cobblestone' }, { w: 2.4, surface: 'packed_dirt_road' }, { w: 0.8, surface: 'basalt_cobblestone' }],
+    wet: 0.15,
   },
   AURA: {
     wall: 'pale_stone', band: 'lime_plaster', cap: 'pale_stone', cloth: 'indigo_cloth', timber: 'raw_timber',
-    tile: 'roof_tile_charcoal', ranks: ['guild', 'noble', 'guild', 'merchant'],
+    heart: 'pale_stone', ground: 'pale_stone', tile: 'roof_tile_charcoal', ranks: ['merchant', 'common', 'guild', 'merchant', 'common', 'noble'],
     street: [{ w: 1.4, surface: 'pale_stone' }, { w: 0.9, surface: 'river_cobbles' }, { w: 5.4, surface: 'pale_stone' },
       { w: 0.9, surface: 'river_cobbles' }, { w: 1.4, surface: 'pale_stone' }],
+    lane: [{ w: 0.8, surface: 'river_cobbles' }, { w: 2.4, surface: 'pale_stone' }, { w: 0.8, surface: 'river_cobbles' }],
+    wet: 0.2,
   },
 };
 
-function ground(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number): void {
+// --- The plan's free ground -----------------------------------------------------------------------------------------
+
+interface Rect { x0: number; x1: number; z0: number; z1: number }
+
+/** What is already taken inside the walls: streets, anchors, nation features, houses. Houses fill the rest. */
+class Ground {
+  private readonly taken: Rect[] = [];
+  /** Where the town's floor is cut away to show water below it: canals, basins, the shallows under stilts. */
+  readonly holes: Rect[] = [];
+  constructor(private readonly inner: Rect) {}
+
+  take(r: Rect, pad = 0): void { this.taken.push({ x0: r.x0 - pad, x1: r.x1 + pad, z0: r.z0 - pad, z1: r.z1 + pad }); }
+  takeCircle(x: number, z: number, r: number): void { this.take({ x0: x - r, x1: x + r, z0: z - r, z1: z + r }); }
+  free(r: Rect): boolean {
+    if (r.x0 < this.inner.x0 || r.x1 > this.inner.x1 || r.z0 < this.inner.z0 || r.z1 > this.inner.z1) return false;
+    return !this.taken.some((t) => r.x0 < t.x1 && r.x1 > t.x0 && r.z0 < t.z1 && r.z1 > t.z0);
+  }
+}
+
+const rect = (x: number, z: number, w: number, d: number): Rect => ({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
+
+// --- Bones ----------------------------------------------------------------------------------------------------------
+
+function ground(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g: Ground): void {
   const { x0, x1, z0, z1 } = town.bounds;
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0 + 2 * WALL_T, d = z1 - z0 + 2 * WALL_T;
   b.at(0, 0, 0);
-  b.box(town.nation === 'TERRA' ? 'packed_dirt_road' : 'worn_flagstones', cx, -0.05, cz, w, 0.1, d);
-  b.solid(cx, -0.5, cz, w + 20, 1, d + 20);
-  // The main street from the arrival to the coach, and the lane north past the counting house.
-  paveStreet(b, { x0: -50, z0: 0, x1: 62, z1: 0, y: 0.012, strips: s.street, crossEvery: 9, wet: town.nation === 'AQUES' ? 0.6 : 0.25, keepClear: [[36, 64]] }, rand);
-  paveStreet(b, { x0: -12, z0: -5, x1: -12, z1: -15, y: 0.014, strips: s.street.slice(1, 4), wet: 0.2 }, rand);
+  b.solid(cx, -0.5, cz, w, 1, d);
+  for (const st of town.streets) {
+    const long = st.x1 - st.x0 >= st.z1 - st.z0;
+    const width = long ? st.z1 - st.z0 : st.x1 - st.x0;
+    const square = Math.min(st.x1 - st.x0, st.z1 - st.z0) > 14;
+    if (square) {
+      b.box('river_cobbles', (st.x0 + st.x1) / 2, 0.012, (st.z0 + st.z1) / 2, st.x1 - st.x0, 0.03, st.z1 - st.z0);
+      b.box(s.heart, (st.x0 + st.x1) / 2, 0.018, (st.z0 + st.z1) / 2, st.x1 - st.x0 - 2, 0.03, st.z1 - st.z0 - 2);
+    } else {
+      const strips = width >= 8 ? s.street : s.lane;
+      const total = strips.reduce((n, p) => n + p.w, 0);
+      const scaled = strips.map((p) => ({ ...p, w: (p.w * width) / total }));
+      if (long) paveStreet(b, { x0: st.x0, z0: (st.z0 + st.z1) / 2, x1: st.x1, z1: (st.z0 + st.z1) / 2, y: 0.012, strips: scaled, crossEvery: 9, wet: s.wet }, rand);
+      else paveStreet(b, { x0: (st.x0 + st.x1) / 2, z0: st.z0, x1: (st.x0 + st.x1) / 2, z1: st.z1, y: 0.014, strips: scaled, crossEvery: 9, wet: s.wet * 0.6 }, rand);
+    }
+    g.take(st);
+  }
   // The square: a ring of cobbles round paving of the town's stone, a well at its heart.
-  const heart: Surface = town.nation === 'AURA' ? 'pale_stone' : town.nation === 'TERRA' ? 'ashlar_stone_blocks' : 'worn_flagstones';
-  b.cylinder('river_cobbles', 0, 0.02, 0, 13.5, 13.5, 0.04, 56);
-  b.cylinder(heart, 0, 0.026, 0, 12.6, 12.6, 0.04, 56);
-  b.cylinder('basalt_cobblestone', 0, 0.032, 0, 4.6, 4.6, 0.04, 32);
-  well(b, 0, 0, 0);
-  // The arrival's ground at the street's west end.
-  b.box(heart, -54, 0.016, 0, 14, 0.03, 16);
-  b.box('river_cobbles', -54, 0.02, 0, 10, 0.03, 12);
+  const sq = homeAnchor(town, 'square');
+  const r = sq.reach + 1.5;
+  b.cylinder('river_cobbles', sq.x, 0.02, sq.z, r + 0.9, r + 0.9, 0.04, 56);
+  b.cylinder(s.heart, sq.x, 0.026, sq.z, r, r, 0.04, 56);
+  b.cylinder('basalt_cobblestone', sq.x, 0.032, sq.z, 4.6, 4.6, 0.04, 32);
+  well(b, sq.x, sq.z, 0);
+  g.takeCircle(sq.x, sq.z, r + 1);
+  // The first walk stays open all the way.
+  for (let i = 0; i < town.route.length - 1; i++) {
+    const a = town.route[i]!, c = town.route[i + 1]!;
+    g.take({ x0: Math.min(a.x, c.x) - 3.5, x1: Math.max(a.x, c.x) + 3.5, z0: Math.min(a.z, c.z) - 3.5, z1: Math.max(a.z, c.z) + 3.5 });
+  }
 }
 
-/** A run of the town wall centred (x, z), sx by sz, in the nation's stone. */
-function wallRun(b: WorldBuilder, s: Style, x: number, z: number, sx: number, sz: number): void {
+/** The town's floor, a slab of its ground stone, cut round every hole the plan left for water. */
+function floor(b: WorldBuilder, town: HomeTown, s: Style, holes: Rect[]): void {
+  const { x0, x1, z0, z1 } = town.bounds;
+  const r = { x0: x0 - WALL_T, x1: x1 + WALL_T, z0: z0 - WALL_T, z1: z1 + WALL_T };
+  const xs = [...new Set([r.x0, r.x1, ...holes.flatMap((h) => [h.x0, h.x1])])].filter((v) => v >= r.x0 && v <= r.x1).sort((p, q) => p - q);
+  const zs = [...new Set([r.z0, r.z1, ...holes.flatMap((h) => [h.z0, h.z1])])].filter((v) => v >= r.z0 && v <= r.z1).sort((p, q) => p - q);
+  for (let j = 0; j < zs.length - 1; j++) {
+    const za = zs[j]!, zb = zs[j + 1]!;
+    let run: number | null = null;
+    for (let i = 0; i <= xs.length - 1; i++) {
+      const xa = xs[i]!, xb = xs[i + 1];
+      const open = xb !== undefined && !holes.some((h) => (xa + xb) / 2 > h.x0 && (xa + xb) / 2 < h.x1 && (za + zb) / 2 > h.z0 && (za + zb) / 2 < h.z1);
+      if (open && run === null) run = xa;
+      if (!open && run !== null) { b.box(s.ground, (run + xa) / 2, -0.05, (za + zb) / 2, xa - run, 0.1, zb - za); run = null; }
+    }
+  }
+}
+
+/** A run of the town wall centred (x, z), sx by sz, in the nation's stone; `h` lower for a parapet. */
+function wallRun(b: WorldBuilder, s: Style, x: number, z: number, sx: number, sz: number, h = WALL_H): void {
   const long = sx > sz, len = long ? sx : sz, thick = long ? sz : sx;
+  if (len < 0.5) return;
   b.at(x, z, long ? Math.PI / 2 : 0);
   b.box('basalt_rock_face', 0, 0.6, 0, thick + 0.5, 1.2, len);
-  b.box(s.wall, 0, WALL_H / 2, 0, thick, WALL_H, len);
-  b.box(s.band, 0, WALL_H - 0.5, 0, thick + 0.12, 0.45, len);
-  b.box(s.cap, 0, WALL_H + 0.05, 0, thick + 0.4, 0.12, len);
-  for (let t = -len / 2 + 1.5; t < len / 2 - 0.8; t += 3.4) b.box(s.wall, 0, WALL_H + 0.65, t, thick, 1.1, 1.5);
+  b.box(s.wall, 0, h / 2, 0, thick, h, len);
+  if (h >= 4) b.box(s.band, 0, h - 0.5, 0, thick + 0.12, 0.45, len);
+  b.box(s.cap, 0, h + 0.05, 0, thick + 0.4, 0.12, len);
+  if (h >= 4) for (let t = -len / 2 + 1.5; t < len / 2 - 0.8; t += 3.4) b.box(s.wall, 0, h + 0.65, t, thick, 1.1, 1.5);
   for (const side of [-1, 1]) b.ao([side * (thick / 2 + 0.26), 0.02, -len / 2], [side * (thick / 2 + 0.26), 0.02, len / 2], [side * 1.4, 0, 0], 0.6);
-  b.solid(0, WALL_H / 2, 0, thick, WALL_H, len);
+  b.solid(0, Math.max(h, 2.4) / 2, 0, thick, Math.max(h, 2.4), len);
   b.at(0, 0, 0);
 }
 
+/** A tower of the wall at (x, z), under the town's roof. */
+function tower(b: WorldBuilder, s: Style, x: number, z: number, rand: () => number, size = 6, height = 11, trim = false): void {
+  b.at(x, z, 0);
+  b.box('basalt_rock_face', 0, 0.8, 0, size + 0.6, 1.6, size + 0.6);
+  b.box(s.wall, 0, height / 2, 0, size, height, size);
+  b.box(s.band, 0, height + 0.1, 0, size + 0.2, 0.3, size + 0.2);
+  for (const [fx, fz] of [[0, 1], [0, -1], [1, 0], [-1, 0]] as const) b.box('window', fx * (size / 2 - 0.02), height - 1.4, fz * (size / 2 - 0.02), fx ? 0.04 : 0.8, 1.1, fz ? 0.04 : 0.8);
+  roof(b, { w: size + 0.2, d: size + 0.2, base: height + 0.2, pitch: 0.62, overhang: 0.9, curve: 0.22, cornerLift: 0.3, gableRatio: 0.5, tile: s.tile, trim }, rand);
+  b.solid(0, height / 2, 0, size, height, size);
+  b.at(0, 0, 0);
+}
+
+/** The walls, cut at each gate; a gatehouse over every gate; towers at the corners. Naust's drop side is a parapet. */
 function walls(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number): void {
   const { x0, x1, z0, z1 } = town.bounds;
-  const span = x1 - x0 + 2 * WALL_T;
-  wallRun(b, s, (x0 + x1) / 2, z0 - WALL_T / 2, span, WALL_T);
-  wallRun(b, s, (x0 + x1) / 2, z1 + WALL_T / 2, span, WALL_T);
-  wallRun(b, s, x0 - WALL_T / 2, (z0 + z1) / 2, WALL_T, z1 - z0);
-  wallRun(b, s, x1 + WALL_T / 2, (z0 + z1) / 2, WALL_T, z1 - z0);
-  // The coach road's gate in the east wall, its leaves shut behind the coach.
-  b.at(x1 + WALL_T / 2, 0, 0);
-  for (let i = -2; i <= 2; i++) b.box(s.timber, -WALL_T / 2 - 0.05, 2.6, i * 1.15, 0.3, 5.2, 1.0);
-  for (const y of [1.2, 4.0]) b.box('blackened_rusted_iron', -WALL_T / 2 - 0.15, y, 0, 0.12, 0.25, 6);
-  b.at(0, 0, 0);
-  // Corner towers under the town's roofs.
+  const sides = { n: { a: x0 - WALL_T, b: x1 + WALL_T }, s: { a: x0 - WALL_T, b: x1 + WALL_T }, w: { a: z0, b: z1 }, e: { a: z0, b: z1 } } as const;
+  for (const side of ['n', 's', 'w', 'e'] as const) {
+    const gaps = town.gates.filter((q) => q.side === side).map((q) => [q.at - q.width / 2 - 2.2, q.at + q.width / 2 + 2.2] as const).sort((p, q) => p[0] - q[0]);
+    let from: number = sides[side].a;
+    const parapet = town.nation === 'AURA' && side === 's';
+    const run = (a: number, c: number): void => {
+      if (c - a < 0.5) return;
+      const m = (a + c) / 2, len = c - a;
+      if (side === 'n') wallRun(b, s, m, z0 - WALL_T / 2, len, WALL_T, parapet ? 1.1 : WALL_H);
+      else if (side === 's') wallRun(b, s, m, z1 + WALL_T / 2, len, WALL_T, parapet ? 1.1 : WALL_H);
+      else if (side === 'w') wallRun(b, s, x0 - WALL_T / 2, m, WALL_T, len);
+      else wallRun(b, s, x1 + WALL_T / 2, m, WALL_T, len);
+    };
+    for (const [ga, gb] of gaps) { run(from, ga); from = gb; }
+    run(from, sides[side].b);
+  }
+  for (const gate of town.gates) gatehouse(b, town, s, gate, rand);
   for (const [tx, tz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]] as const) {
-    const ox = tx + (tx === x0 ? -WALL_T / 2 : WALL_T / 2), oz = tz + (tz === z0 ? -WALL_T / 2 : WALL_T / 2);
-    b.at(ox, oz, 0);
-    b.box('basalt_rock_face', 0, 0.8, 0, 6.6, 1.6, 6.6);
-    b.box(s.wall, 0, 5.5, 0, 6, 11, 6);
-    b.box(s.band, 0, 11.1, 0, 6.2, 0.3, 6.2);
-    for (const [fx, fz] of [[0, 1], [0, -1], [1, 0], [-1, 0]] as const) b.box('window', fx * 2.98, 9.6, fz * 2.98, fx ? 0.04 : 0.8, 1.1, fz ? 0.04 : 0.8);
-    roof(b, { w: 6.2, d: 6.2, base: 11.2, pitch: 0.62, overhang: 0.9, curve: 0.22, cornerLift: 0.3, gableRatio: 0.5, tile: s.tile, trim: town.nation === 'AURA' }, rand);
-    b.solid(0, 5.5, 0, 6, 11, 6);
-    b.at(0, 0, 0);
+    if (town.nation === 'AURA' && tz === z1) continue;
+    tower(b, s, tx + (tx === x0 ? -WALL_T / 2 : WALL_T / 2), tz + (tz === z0 ? -WALL_T / 2 : WALL_T / 2), rand, 6, 11, town.nation === 'AURA');
   }
 }
 
-/** A row of town houses along the main street, fronts on z = ±FRONT, from x xa to xb. */
-function streetRow(b: WorldBuilder, s: Style, side: -1 | 1, xa: number, xb: number, rand: () => number): void {
-  let x = xa, i = 0;
-  while (x < xb - 5) {
-    const w = 6.2 + rand() * 2.6;
-    if (x + w > xb) break;
-    const d = 6.5 + rand() * 1.5;
-    townHouse(b, {
-      x: x + w / 2, z: side * (FRONT + d / 2), y: 0, yaw: side < 0 ? 0 : Math.PI, w, d,
-      floors: rand() < 0.8 ? 2 : 1, rank: s.ranks[i % s.ranks.length]!, shop: rand() < 0.5, balcony: rand() < 0.5,
-      sign: rand() < 0.6 ? 2 + Math.floor(rand() * 2) : 0, awning: rand() < 0.5, lantern: true, footing: 0.6, wares: rand() < 0.3,
-    }, rand);
-    b.at(0, 0, 0);
-    if (i % 3 === 1) clutter(b, x + w / 2 + (rand() < 0.5 ? -1 : 1) * (w / 2 - 1.1), side * (FRONT - 0.6), 0, side < 0 ? 0 : Math.PI, rand);
-    x += w + 0.3; i++;
+/** Twin towers either side of a gate's gap, a roofed span over it, its leaves swung open, the gate's name board. */
+function gatehouse(b: WorldBuilder, town: HomeTown, s: Style, gate: HomeTown['gates'][number], rand: () => number): void {
+  const { x0, x1, z0, z1 } = town.bounds;
+  const [cx, cz, yaw] = gate.side === 'n' ? [gate.at, z0 - WALL_T / 2, 0] : gate.side === 's' ? [gate.at, z1 + WALL_T / 2, Math.PI]
+    : gate.side === 'w' ? [x0 - WALL_T / 2, gate.at, WEST] : [x1 + WALL_T / 2, gate.at, EAST];
+  const half = gate.width / 2 + 1.1;
+  b.at(cx, cz, yaw);
+  for (const side of [-1, 1]) {
+    b.box('basalt_rock_face', side * (half + 0.6), 0.8, 0, 3.4, 1.6, 4.4);
+    b.box(s.wall, side * (half + 0.6), 5.5, 0, 2.6, 11, 4);
+    b.box(s.band, side * (half + 0.6), 9.2, 0, 2.7, 0.4, 4.1);
+    b.solid(side * (half + 0.6), 5.5, 0, 2.6, 11, 4);
+    // The leaves, swung back against the gate's flanks.
+    b.box(s.timber, side * (half - 0.5), 2.8, 1.6 + gate.width / 4, 0.3, 5.4, gate.width / 2 - 0.4);
+    b.box('blackened_rusted_iron', side * (half - 0.32), 1.4, 1.6 + gate.width / 4, 0.06, 0.25, gate.width / 2 - 0.6);
+    b.box('blackened_rusted_iron', side * (half - 0.32), 4.2, 1.6 + gate.width / 4, 0.06, 0.25, gate.width / 2 - 0.6);
   }
+  b.box(s.wall, 0, 9.6, 0, half * 2 + 3.6, 2.6, 4);
+  b.box(s.band, 0, 8.4, 0, half * 2, 0.3, 4.1);
+  b.box('paper', 0, 9.7, 2.03, 3.4, 0.8, 0.03);
+  b.box('gold_trim', 0, 9.7, 2.02, 3.6, 0.95, 0.02);
+  b.solid(0, 9.6, 0, half * 2 + 3.6, 2.6, 4);
+  roof(b, { w: half * 2 + 5, d: 5.4, base: 10.9, pitch: 0.6, overhang: 1.1, curve: 0.24, cornerLift: 0.36, gableRatio: 0.5, tile: s.tile, trim: true }, rand);
+  b.at(0, 0, 0);
+  b.inside(0, 0, 0, 0, () => {
+    b.at(cx, cz, yaw);
+    for (const side of [-1, 1]) paperLantern(b, side * (half - 0.4), 7.6, 2.4, 0.3);
+    b.post('guard', half - 1.4, 3.6, Math.PI, 0, 'always');
+    b.at(0, 0, 0);
+  });
 }
 
-/** A row of houses along a north-south lane at x, fronts facing it from `side`, from z za to zb. */
-function laneRow(b: WorldBuilder, s: Style, x: number, side: -1 | 1, za: number, zb: number, rand: () => number): void {
-  let z = za, i = 0;
-  while (z < zb - 5) {
-    const w = 6.4 + rand() * 2.4;
-    if (z + w > zb) break;
-    const d = 7;
-    townHouse(b, {
-      x: x + side * (3.5 + d / 2), z: z + w / 2, y: 0, yaw: side < 0 ? EAST : WEST, w, d,
-      floors: rand() < 0.7 ? 2 : 1, rank: s.ranks[(i + 1) % s.ranks.length]!, shop: rand() < 0.25, balcony: rand() < 0.5,
-      lantern: true, footing: 0.6, weeds: rand() < 0.4,
-    }, rand);
+function arrival(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g: Ground): void {
+  const a = homeAnchor(town, 'arrival');
+  g.takeCircle(a.x, a.z, 9);
+  if (town.nation === 'AQUES') {
+    // The Tidal Pier: a timber pier from the west wall over the tidal basin, the newcomer's landing at its head.
+    const { x0 } = town.bounds;
+    const bx = (x0 + a.x + 6) / 2, bw = a.x + 6 - x0;
+    for (const side of [-1, 1]) {
+      const zc = side * 11, len = 16;
+      b.box('fresh_water', bx, -0.3, zc, bw - 0.6, 0.02, len - 0.8);
+      b.box('basalt_cobblestone', bx, -1.1, zc, bw - 0.6, 0.04, len - 0.8);
+      g.holes.push(rect(bx, zc, bw - 0.6, len - 0.8));
+      g.take(rect(bx, zc, bw + 1, len + 1.6));
+      b.box('ashlar_stone_blocks', bx, 0.35, side * 3.2, bw, 0.7, 0.8);
+      b.box(s.cap, bx, 0.73, side * 3.2, bw + 0.2, 0.06, 0.95);
+      b.box('ashlar_stone_blocks', bx, 0.35, side * 19.2, bw, 0.7, 0.8);
+      b.box('ashlar_stone_blocks', a.x + 6, 0.35, zc, 0.8, 0.7, len);
+      b.solid(bx, 0.6, zc, bw + 0.8, 1.2, len + 1.6);
+      for (let px = x0 + 2; px < a.x + 5; px += 4) b.cylinder(s.timber, px, 0.8, side * 3.8, 0.13, 0.15, 1.0, 8);
+    }
+    b.box(s.timber, bx, 0.12, 0, bw, 0.14, 6.2);
+    b.podium(a.x + 2, 0, 5, 6, 0.3);
+    for (const z of [-2.6, 2.6]) b.cylinder('blackened_rusted_iron', a.x - 2, 0.45, z, 0.22, 0.28, 0.9, 10);
+    // A skiff tied at the pier.
+    b.at(a.x - 6, 8, 0.15);
+    b.box(s.timber, 0, -0.1, 0, 1.5, 0.35, 5);
+    b.box(s.timber, 0, 0.1, 0, 1.2, 0.08, 0.2);
     b.at(0, 0, 0);
-    z += w + 0.3; i++;
+    b.post('porter', a.x + 3, -2.6, EAST);
+  } else if (town.nation === 'TERRA') {
+    // The Basalt Altar: a stepped basalt block with an ochre cloth over it and braziers at its corners.
+    b.podium(a.x, a.z, 7, 7, 0.6, 3);
+    b.box('basalt_rock_face', a.x, 0.6 + 0.8, a.z + 1, 2.6, 1.6, 1.8);
+    b.box('terracotta', a.x, 0.6 + 1.62, a.z + 1, 2.8, 0.06, 1.0);
+    b.solid(a.x, 1.4, a.z + 1, 2.6, 1.6, 1.8);
+    for (const [dx, dz] of [[-2.9, -2.9], [2.9, -2.9], [-2.9, 2.9], [2.9, 2.9]] as const) brazier(b, a.x + dx, a.z + dz, 0.6);
+  } else {
+    // The Wind Terrace: a raised pale floor at the town's edge, a vane on a mast, open to the sky and the drop.
+    b.box('pale_stone', a.x, 0.15, a.z, 16, 0.3, 12);
+    b.solid(a.x, 0.15, a.z, 16, 0.3, 12);
+    b.box('lime_plaster', a.x, 0.32, a.z - 6, 16, 0.04, 0.4);
+    b.cylinder(s.timber, a.x - 6, 4.4, a.z + 3, 0.14, 0.18, 8, 10);
+    b.box('indigo_cloth', a.x - 6, 7.2, a.z + 4, 0.04, 1.4, 2.0);
+    for (let v = 0; v < 4; v++) b.box('lime_plaster', a.x - 6, 8.4, a.z + 3, 0.5, 3.2, 0.06, { z: (v * Math.PI) / 4 });
   }
+  lampPost(b, a.x + (town.nation === 'AQUES' ? 4 : -5), a.z + (town.nation === 'AQUES' ? -6 : -6), 0, 0);
+  lampPost(b, a.x + (town.nation === 'AQUES' ? 4 : 5), a.z + (town.nation === 'AQUES' ? 6 : -6), 0, Math.PI);
+  void rand;
 }
 
-function masterPost(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number): void {
+function masterPost(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g: Ground): void {
   const m = homeAnchor(town, 'master_post');
+  g.takeCircle(m.x, m.z, 6);
   // Where the master stands to meet newcomers: a mat of the town's stone, two braziers and a weapon rack behind.
-  b.box('pale_stone', m.x, 0.03, m.z, 4.6, 0.06, 4.6);
-  brazier(b, m.x - 2.6, m.z + 2.6, 0);
-  brazier(b, m.x + 2.6, m.z + 2.6, 0);
-  b.at(m.x, m.z + 3.6, 0);
+  b.at(m.x, m.z, m.yaw);
+  b.box('pale_stone', 0, 0.03, 0, 4.6, 0.06, 4.6);
+  b.at(0, 0, 0);
+  const back = (d: number, side: number): [number, number] => [m.x - Math.sin(m.yaw) * d + Math.cos(m.yaw) * side, m.z - Math.cos(m.yaw) * d - Math.sin(m.yaw) * side];
+  for (const side of [-2.6, 2.6]) { const [x, z] = back(2.4, side); brazier(b, x, z, 0); }
+  const [rx, rz] = back(3.6, 0);
+  b.at(rx, rz, m.yaw);
   for (const sx of [-1.2, 1.2]) { b.box(s.timber, sx, 0.9, 0, 0.14, 1.8, 0.14); b.solid(sx, 0.9, 0, 0.2, 1.8, 0.2); }
   for (const y of [0.7, 1.5]) b.box(s.timber, 0, y, 0, 2.6, 0.1, 0.1);
   for (let i = -3; i <= 3; i++) b.box('blackened_rusted_iron', i * 0.32, 1.1, 0.06, 0.05, 1.6, 0.05, { z: 0.12 });
   b.at(0, 0, 0);
-  planter(b, m.x - 4.5, 0, m.z - 2, 0.45, rand);
+  const [px, pz] = back(1.5, 4.4);
+  planter(b, px, 0, pz, 0.45, rand);
 }
 
-function countingHouse(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number): void {
+function countingHouse(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g: Ground): void {
   const a = homeAnchor(town, 'counting_house');
   const cz = a.door!.z - 7.5;
   hall(b, a.x, cz, 0, 0, 12, 8, 0.8, rand);
@@ -175,26 +307,41 @@ function countingHouse(b: WorldBuilder, town: HomeTown, s: Style, rand: () => nu
   b.box(s.band, a.x, 0.8 + 4.25, cz + 3.24, 12.1, 0.2, 0.04);
   lampPost(b, a.x - 5, a.door!.z - 0.6, 0, 0);
   lampPost(b, a.x + 5, a.door!.z - 0.6, 0, 0);
+  b.post('guard', a.x - 3.2, a.door!.z + 0.6, 0, 0, 'always');
+  g.take({ x0: a.x - 9, x1: a.x + 9, z0: cz - 7, z1: a.door!.z + 4 });
 }
 
-function market(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number): void {
+function market(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g: Ground): void {
+  const m = homeAnchor(town, 'market');
   const st = homeAnchor(town, 'stall_home');
   const z = st.keeper!.z + 0.2;
+  g.takeCircle(m.x, m.z, m.reach);
+  b.box('river_cobbles', m.x, 0.016, m.z, m.reach * 1.7, 0.03, m.reach * 1.5);
   // The town's own merchant: the stall that trades, its keeper on the anchor's keeper spot.
   marketStall(b, st.keeper!.x, z, 0, Math.PI, rand, s.cloth);
   b.at(st.keeper!.x, z, Math.PI);
   b.box('gold_trim', 0, 2.62, 2.04, 5.2, 0.06, 0.03);
   b.at(0, 0, 0);
-  for (const x of [32]) marketStall(b, x, z, 0, Math.PI, rand, s.cloth);
-  for (const x of [18, 30]) marketStall(b, x, -9.6, 0, 0, rand, s.cloth);
-  lanternString(b, [16, 5.0, -7.4], [24, 5.0, 8.4], 6);
-  lanternString(b, [28, 5.0, -7.4], [34, 5.0, 8.4], 6);
-  timberStack(b, 38, -10, 0, rand);
-  parkedCart(b, 37, 11, 0, 0.3, rand);
+  // Two rows of stalls facing each other across the market, keepers behind, buyers between.
+  const rows: Array<[number, number]> = [[st.keeper!.z + 0.2, Math.PI], [st.keeper!.z - 7.2, 0]];
+  for (const [rz, yaw] of rows) {
+    for (let dx = -m.reach + 3; dx <= m.reach - 3; dx += 6.2) {
+      const x = m.x + dx;
+      if (Math.abs(x - st.keeper!.x) < 5.5 && rz === rows[0]![0]) continue;
+      marketStall(b, x, rz, 0, yaw, rand, rand() < 0.5 ? s.cloth : 'indigo_cloth');
+      b.post('keeper', x, rz + (yaw === 0 ? -1.4 : 1.4), yaw, 0);
+    }
+  }
+  for (let dx = -m.reach + 4; dx <= m.reach - 4; dx += 8) lanternString(b, [m.x + dx, 5.0, rows[1]![0]], [m.x + dx + 3, 5.0, rows[0]![0]], 6);
+  timberStack(b, m.x + m.reach - 2, m.z - m.reach + 3, 0, rand);
+  parkedCart(b, m.x - m.reach + 3, m.z + m.reach - 3, 0, 0.3, rand);
+  b.post('porter', m.x - m.reach + 5, m.z, EAST, 0);
+  b.post('porter', m.x + m.reach - 5, m.z + 1.5, WEST, 0);
 }
 
-function eastArch(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number): void {
+function arch(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g: Ground): void {
   const a = homeAnchor(town, 'east_arch');
+  g.take(rect(a.x, a.z, 8, 22));
   b.at(a.x, a.z, 0);
   for (const side of [-1, 1]) {
     b.box('basalt_rock_face', 0, 0.6, side * 6.5, 3.4, 1.2, 3.4);
@@ -208,13 +355,16 @@ function eastArch(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number)
   roof(b, { w: 4.8, d: 17.6, base: 10.3, pitch: 0.6, overhang: 1.2, curve: 0.24, cornerLift: 0.36, gableRatio: 0.5, tile: s.tile, trim: true }, rand);
   b.at(0, 0, 0);
   for (const z of [-3.2, 0, 3.2]) paperLantern(b, a.x, 7.4, a.z + z, 0.3);
+  b.post('guard', a.x - 3, a.z - 4.8, WEST, 0, 'always');
+  b.post('guard', a.x - 3, a.z + 4.8, WEST, 0, 'always');
 }
 
-function coach(b: WorldBuilder, town: HomeTown, rand: () => number): void {
+function coach(b: WorldBuilder, town: HomeTown, rand: () => number, g: Ground): void {
   const stop = COACH_STOPS[town.zone];
+  g.take(rect(stop.x, stop.z, 24, 24));
   b.box('river_cobbles', stop.x, 0.035, stop.z, 18, 0.07, 20);
   coachCarriage(b, stop.x + 1, stop.z - 4.6);
-  // A coachman's shelter by the wall, the fare board and a brazier.
+  // A coachman's shelter, the fare board and a brazier.
   b.at(stop.x + 3, stop.z + 7.5, Math.PI);
   for (const sx of [-2.4, 2.4]) { b.box('charred_timber_beams', sx, 1.4, -0.9, 0.18, 2.8, 0.18); b.solid(sx, 1.4, -0.9, 0.25, 2.8, 0.25); }
   b.box('ashlar_stone_blocks', 0, 1.2, 0.9, 5.2, 2.4, 0.4);
@@ -226,236 +376,314 @@ function coach(b: WorldBuilder, town: HomeTown, rand: () => number): void {
   brazier(b, stop.x - 4, stop.z - 8, 0);
   lampPost(b, stop.x - 8, stop.z - 6.4, 0, 0);
   lampPost(b, stop.x - 8, stop.z + 6.4, 0, Math.PI);
-}
-
-function people(b: WorldBuilder, town: HomeTown): void {
-  b.at(0, 0, 0);
-  // Porters by the coach and the market, a guard at each end of the street, households at their doors.
-  const stop = COACH_STOPS[town.zone];
   b.post('porter', stop.x - 3, stop.z + 4, Math.PI, 0);
-  b.post('porter', 36, -6.4, 0, 0);
-  b.post('guard', homeAnchor(town, 'east_arch').x - 3, -4.8, WEST, 0, 'always');
-  b.post('guard', homeAnchor(town, 'east_arch').x - 3, 4.8, WEST, 0, 'always');
-  b.post('household', -8, -6.4, Math.PI, 0, 'always');
-  b.post('household', 4, 9.5, 0, 0);
 }
 
-// --- What makes each town its nation's ------------------------------------------------------------------------
+// --- Houses on every street front -------------------------------------------------------------------------------
 
-/** Varda: the tidal basin and pier at the arrival, the south canal with its stilt houses, mooring posts, nets. */
-function varda(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number): void {
+/**
+ * Houses along both fronts of every street, the first row facing it, then rows behind facing the same way across a
+ * narrow alley, until the ground runs out. Shops on the main streets, homes behind, a forge or two where the nation
+ * works metal.
+ */
+function fronts(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g: Ground, forges: Rect[]): void {
+  const streets = [...town.streets].sort((p, q) => Math.max(q.x1 - q.x0, q.z1 - q.z0) - Math.max(p.x1 - p.x0, p.z1 - p.z0));
+  let n = 0;
+  // Every street's front row first, so a long street's back rows never take a cross street's frontage.
+  for (let row = 0; row < 6; row++) for (const st of streets) {
+    const long = st.x1 - st.x0 >= st.z1 - st.z0;
+    const main = Math.min(st.x1 - st.x0, st.z1 - st.z0) >= 8;
+    for (const side of [-1, 1] as const) {
+      {
+        const from = long ? st.x0 : st.z0, to = long ? st.x1 : st.z1;
+        let t = from + 0.4;
+        while (t < to - 5) {
+          const w = 6.2 + rand() * 2.6, d = row === 0 ? 6.5 + rand() * 1.5 : 6 + rand();
+          const back = 0.3 + row * 9.4;
+          // Centre and footprint: across the street edge on `side`, `back` metres off it.
+          const edge = long ? (side < 0 ? st.z0 : st.z1) : (side < 0 ? st.x0 : st.x1);
+          const off = edge + side * (back + d / 2);
+          const cx = long ? t + w / 2 : off, cz = long ? off : t + w / 2;
+          const foot = long ? rect(cx, cz, w + 0.3, d + 0.3) : rect(cx, cz, d + 0.3, w + 0.3);
+          if (!g.free(foot)) { t += 2.2; continue; }
+          g.take(foot);
+          const yaw = long ? (side < 0 ? 0 : Math.PI) : (side < 0 ? EAST : WEST);
+          const forge = row === 0 && forges.some((f) => cx > f.x0 && cx < f.x1 && cz > f.z0 && cz < f.z1);
+          const shop = row === 0 && main && !forge && rand() < 0.55;
+          townHouse(b, {
+            x: cx, z: cz, y: 0, yaw, w, d,
+            floors: rand() < (row === 0 ? 0.8 : 0.55) ? 2 : 1, rank: s.ranks[(n + row) % s.ranks.length]!,
+            shop, balcony: rand() < 0.5, sign: shop && rand() < 0.7 ? 2 + Math.floor(rand() * 2) : 0, awning: shop && rand() < 0.6,
+            lantern: row === 0 || rand() < 0.4, footing: 0.6, wares: row === 0 && !shop && !forge && rand() < 0.3, weeds: row > 0 && rand() < 0.5,
+            ...(forge ? { room: { x: 0, w: Math.min(4.4, w - 1.6), d: 3.6, kind: 'forge' as const } } : {}),
+          }, rand);
+          b.at(0, 0, 0);
+          // The kit puts the keeper, smith or householder at each front; street clutter against every fourth.
+          if (row === 0 && n % 4 === 1) clutter(b, long ? cx + (w / 2 - 1.1) : edge - side * 0.6, long ? edge - side * 0.6 : cz + (w / 2 - 1.1), 0, yaw, rand);
+          n++;
+          t += w + 0.3;
+        }
+      }
+    }
+  }
+}
+
+/** Lamps along every street, a lantern string across the main ones. */
+function lamps(b: WorldBuilder, town: HomeTown, g: Ground): void {
+  void g;
+  for (const st of town.streets) {
+    const long = st.x1 - st.x0 >= st.z1 - st.z0;
+    const len = long ? st.x1 - st.x0 : st.z1 - st.z0;
+    if (Math.min(st.x1 - st.x0, st.z1 - st.z0) > 14) continue;
+    for (let t = 6, k = 0; t < len - 4; t += 13, k++) {
+      const side = k % 2 === 0 ? -1 : 1;
+      if (long) lampPost(b, st.x0 + t, side < 0 ? st.z0 + 0.7 : st.z1 - 0.7, 0, side < 0 ? 0 : Math.PI);
+      else lampPost(b, side < 0 ? st.x0 + 0.7 : st.x1 - 0.7, st.z0 + t, 0, side < 0 ? EAST : WEST);
+      if (Math.min(st.x1 - st.x0, st.z1 - st.z0) >= 8 && k % 2 === 1) {
+        if (long) lanternString(b, [st.x0 + t + 3, 6.2, st.z0 - 0.5], [st.x0 + t + 5, 6.0, st.z1 + 0.5], 6);
+        else lanternString(b, [st.x0 - 0.5, 6.2, st.z0 + t + 3], [st.x1 + 0.5, 6.0, st.z0 + t + 5], 6);
+      }
+    }
+  }
+}
+
+/** Every patch of ground no house took becomes a yard: a tree, planters, a woodpile, a cart. */
+function yards(b: WorldBuilder, town: HomeTown, rand: () => number, g: Ground): void {
+  const { x0, x1, z0, z1 } = town.bounds;
+  for (let x = x0 + 5; x < x1 - 4; x += 9) {
+    for (let z = z0 + 5; z < z1 - 4; z += 9) {
+      const r = rect(x, z, 6, 6);
+      if (!g.free(r)) continue;
+      g.take(r);
+      const pick = rand();
+      if (town.nation === 'AURA' && pick < 0.4) { b.plant('fern', x, z, 1 + rand() * 0.4); b.plant('weed', x + 1.5, z - 1, 1); continue; }
+      if (pick < 0.45) b.plant(rand() < 0.5 ? 'ginkgo' : 'maple', x, z, 0.8 + rand() * 0.5);
+      else if (pick < 0.65) planter(b, x, 0, z, 0.5, rand);
+      else if (pick < 0.8) timberStack(b, x, z, rand() * Math.PI, rand);
+      else parkedCart(b, x, z, 0, rand() * Math.PI, rand);
+      if (rand() < 0.5) b.plant('weed', x + (rand() - 0.5) * 4, z + (rand() - 0.5) * 4, 1);
+    }
+  }
+}
+
+// --- What makes each town its nation's ----------------------------------------------------------------------------
+
+/** Varda: the Grand Canal with its bridges, the stilt quarter over the water beyond it, the House of Mending. */
+function varda(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g: Ground): void {
   const { x0, x1 } = town.bounds;
-  // The tidal basin inside the west wall: dark water behind a stone kerb, the pier running out over it.
-  const bx = x0 + 4, bw = 8, bd = 28;
-  b.box('basalt_cobblestone', bx, 0.02, 0, bw, 0.03, bd);
-  b.box('water', bx, 0.05, 0, bw - 0.4, 0.02, bd - 0.4);
-  for (const [z0k, z1k] of [[-bd / 2, -1.9], [1.9, bd / 2]] as const) {
-    const zc = (z0k + z1k) / 2, len = z1k - z0k;
-    b.box('ashlar_stone_blocks', bx + bw / 2, 0.35, zc, 0.8, 0.7, len);
-    b.box(s.cap, bx + bw / 2, 0.73, zc, 0.95, 0.06, len);
-    // The water itself is kept off: the kerb and the basin are one solid the hero stops at.
-    b.solid(bx, 0.6, zc, bw + 0.8, 1.2, len);
-  }
-  for (const side of [-1, 1]) b.box('ashlar_stone_blocks', bx, 0.35, side * (bd / 2 + 0.4), bw + 0.8, 0.7, 0.8);
-  b.at(x0 + 6, 0, 0);
-  b.box(s.timber, 0, 0.25, 0, 9, 0.14, 3.4);
-  b.solid(0, 0.16, 0, 9, 0.32, 3.4);
-  for (const px of [-4, -1.4, 1.2, 3.8]) for (const pz of [-1.6, 1.6]) {
-    b.cylinder(s.timber, px, 0.75, pz, 0.12, 0.14, 1.1, 8);
-    b.cylinder('charred_timber_beams', px, 1.32, pz, 0.15, 0.15, 0.06, 8);
-  }
-  b.at(0, 0, 0);
-  // The south canal, kerbed and railed, from the basin to the market's end.
-  const cz = 21, half = 4;
-  b.box('basalt_cobblestone', (x0 + 2 + 40) / 2, 0.03, cz, 40 - x0 - 2, 0.04, half * 2 + 2);
-  b.box('water', (x0 + 2 + 40) / 2, 0.08, cz, 40 - x0 - 2, 0.02, half * 2);
+  const cz = 21, half = 3.6, cx0 = x0, cx1 = x1;
+  const len = cx1 - cx0, mid = (cx0 + cx1) / 2;
+  // The Grand Canal, wall to wall, kerbed and capped, water low between the kerbs; bridges at the three crossings.
+  g.take({ x0: cx0, x1: cx1, z0: cz - half - 1.2, z1: cz + half + 1.2 });
+  g.holes.push({ x0: cx0 - WALL_T, x1: cx1 + WALL_T, z0: cz - half, z1: cz + half });
+  b.box('fresh_water', mid, -0.4, cz, len, 0.02, half * 2);
+  b.box('basalt_cobblestone', mid, -1.2, cz, len, 0.1, half * 2);
+  const bridges = [-44, 0, 48];
   for (const side of [-1, 1]) {
     const kz = cz + side * (half + 0.4);
-    b.box('ashlar_stone_blocks', (x0 + 2 + 40) / 2, 0.35, kz, 40 - x0 - 2, 0.7, 0.8);
-    b.box(s.cap, (x0 + 2 + 40) / 2, 0.73, kz, 40 - x0 - 1.8, 0.06, 0.95);
-    b.solid((x0 + 2 + 40) / 2, 0.8, kz, 40 - x0 - 2, 1.6, 0.8);
-  }
-  b.solid((x0 + 2 + 40) / 2, 0.4, cz, 40 - x0 - 2, 0.8, half * 2);
-  // Stilt houses over the canal's south half: fronts to the water, posts down into it.
-  let x = x0 + 12;
-  while (x < 34) {
-    const w = 6.4 + rand() * 2;
-    const d = 7, hz = cz + half + d / 2 - 2.5;
-    b.at(x + w / 2, hz, 0);
-    for (const px of [-w / 2 + 0.4, 0, w / 2 - 0.4]) b.cylinder(s.timber, px, 0.6, -d / 2 + 0.4, 0.14, 0.16, 1.6, 8);
-    b.at(0, 0, 0);
-    townHouse(b, { x: x + w / 2, z: hz, y: 1.2, yaw: Math.PI, w, d, floors: rand() < 0.6 ? 2 : 1, rank: rand() < 0.5 ? 'merchant' : 'common',
-      balcony: rand() < 0.6, lantern: true, footing: 1.4, awning: rand() < 0.4 }, rand);
-    b.at(0, 0, 0);
-    x += w + 1.2;
-  }
-  // Mooring posts and drying nets along the north kerb; a skiff tied up in the water.
-  for (let px = x0 + 14; px < 38; px += 7) {
-    b.cylinder(s.timber, px, 0.95, cz - half - 0.4, 0.13, 0.15, 0.9, 8);
-    b.box('indigo_cloth', px + 3.5, 1.6, cz - half - 1.4, 2.6, 1.4, 0.03);
-    for (const dx of [2.2, 4.8]) b.cylinder(s.timber, px + dx, 1.1, cz - half - 1.4, 0.05, 0.05, 2.2, 6);
-  }
-  b.at(-14, cz, 0.1);
-  b.box(s.timber, 0, 0.22, 0, 5, 0.3, 1.5);
-  b.box(s.timber, 0, 0.42, 0, 4.4, 0.12, 0.2);
-  b.at(0, 0, 0);
-  // The north lane's houses, and canal lamps.
-  laneRow(b, s, -40, 1, -40, -12, rand);
-  laneRow(b, s, 30, -1, -40, -16, rand);
-  // The east quarter by the arch: houses facing the coach road, north and south of it.
-  laneRow(b, s, 52, -1, -40, -12, rand);
-  laneRow(b, s, 52, -1, 14, 37, rand);
-  for (let px = -44; px <= 30; px += 12) lampPost(b, px, cz - half - 1.2, 0, Math.PI);
-  void x1;
-}
-
-/** Halda: ochre cliffs beyond the walls, house fronts cut into the south cliff on terraces, the basalt altar. */
-function halda(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number): void {
-  const { x0, x1, z0, z1 } = town.bounds;
-  // The canyon walls: ragged masses of rock rising beyond the north and south walls.
-  for (const [side, edge] of [[-1, z0], [1, z1]] as const) {
-    for (let x = x0 - 12; x < x1 + 12; x += 9) {
-      const h = 22 + rand() * 18, d = 10 + rand() * 6, w = 9 + rand() * 4;
-      const z = edge + side * (WALL_T + d / 2 + rand() * 2);
-      b.box(rand() < 0.7 ? 'basalt_rock_face' : 'ashlar_stone_blocks', x, h / 2, z, w, h, d, { y: (rand() - 0.5) * 0.3 });
-      b.box('terracotta', x, h * (0.3 + rand() * 0.4), z - side * (d / 2 - 0.1), w * 0.98, 0.7 + rand() * 1.2, 0.3);
+    b.box('ashlar_stone_blocks', mid, -0.2, kz, len, 1.4, 0.8);
+    b.box(s.cap, mid, 0.53, kz, len, 0.06, 0.95);
+    // A low kerb a body stops at, broken only where a bridge lands.
+    let from = cx0;
+    for (const bx of [...bridges, cx1 + 4]) {
+      const a = from, c = Math.min(cx1, bx - 2.6);
+      if (c > a) { b.box(s.cap, (a + c) / 2, 0.75, kz, c - a, 0.4, 0.5); b.solid((a + c) / 2, 0.8, kz, c - a, 1.6, 0.8); }
+      from = bx + 2.6;
     }
   }
-  // The south terrace: a stone shelf the cliff houses stand on, its stair down to the street.
-  b.at(-6, 30, Math.PI);
-  b.podium(0, 0, 88, 14, 1.4, 6);
-  b.at(0, 0, 0);
-  b.box('terracotta', -6, 1.42, 23.2, 88, 0.08, 0.3);
-  // Fronts cut into the south cliff above the terrace: dark doorways, lit windows, balconies hung on the rock.
-  b.box('basalt_rock_face', -6, 9, 40, 92, 18, 8);
-  b.solid(-6, 9, 40, 92, 18, 8);
-  for (let x = -46; x <= 34; x += 8) {
-    const y = 1.4;
-    b.box('charred_timber_beams', x, y + 1.3, 35.9, 1.5, 2.6, 0.1);
-    b.box('window', x - 2.2, y + 1.8, 35.95, 1.0, 1.1, 0.04);
-    b.box('window', x + 2.2, y + 1.8, 35.95, 1.0, 1.1, 0.04);
-    if (rand() < 0.6) {
-      b.box('window', x, y + 6.4, 35.95, 1.4, 1.2, 0.04);
-      b.box(s.timber, x, y + 5.3, 35.2, 4.4, 0.16, 1.6);
-      b.box(s.timber, x, y + 5.9, 34.45, 4.4, 1.0, 0.08);
+  b.solid(mid, -0.4, cz, len, 0.4, half * 2);
+  for (const bx of bridges) {
+    // A humped stone bridge: deck, parapets with lanterns, the arch's face over the water.
+    b.at(bx, cz, 0);
+    b.box('ashlar_stone_blocks', 0, 0.1, 0, 4.4, 0.2, half * 2 + 2.6);
+    b.box(s.heart, 0, 0.21, 0, 3.6, 0.03, half * 2 + 2.6);
+    for (const sx of [-1, 1]) {
+      b.box(s.cap, sx * 2.0, 0.95, 0, 0.35, 0.9, half * 2 + 2.6);
+      b.solid(sx * 2.0, 0.95, 0, 0.35, 1.2, half * 2 + 2.6);
     }
-    b.box('terracotta', x, y + 3.2, 35.7, 3.4, 0.5, 0.6);
-  }
-  // Houses along the terrace front, facing the street, and in the north lane.
-  for (let x = -44, i = 0; x < 30; x += 9.5, i++) {
-    townHouse(b, { x, z: 28.5, y: 1.4, yaw: Math.PI, w: 7.2, d: 6, floors: i % 3 === 0 ? 2 : 1, rank: i % 2 ? 'common' : 'merchant',
-      lantern: true, footing: 0.4, weeds: true, awning: i % 2 === 0 }, rand);
+    b.box('basalt_rock_face', 0, -0.6, 0, 3.8, 1.1, half * 2 - 1.6);
     b.at(0, 0, 0);
+    b.solid(bx, 0.1, cz, 3.6, 0.2, half * 2 + 2.6);
+    paperLantern(b, bx - 2, 1.7, cz - half - 0.6, 0.26);
+    paperLantern(b, bx + 2, 1.7, cz + half + 0.6, 0.26);
   }
-  laneRow(b, s, -40, 1, -40, -12, rand);
-  laneRow(b, s, 30, -1, -40, -16, rand);
-  // The east quarter by the arch: houses facing the coach road, north and south of it.
-  laneRow(b, s, 52, -1, -40, -12, rand);
-  laneRow(b, s, 52, -1, 14, 37, rand);
-  void x1;
+  // Mooring posts, nets drying, and skiffs tied along the canal.
+  for (let px = cx0 + 8; px < cx1 - 6; px += 11) {
+    if (bridges.some((q) => Math.abs(q - px) < 6)) continue;
+    b.cylinder(s.timber, px, 0.95, cz - half - 0.5, 0.13, 0.15, 0.9, 8);
+    if (rand() < 0.55) {
+      b.at(px + 2.5, cz + (rand() - 0.5) * 2, 0.08 * (rand() - 0.5));
+      b.box(s.timber, 0, -0.25, 0, 1.4, 0.32, 4.6);
+      b.box(s.timber, 0, -0.06, 0, 1.1, 0.08, 0.2);
+      b.at(0, 0, 0);
+    }
+  }
+  // The stilt quarter: houses on posts over the shallows south of the Quay Street, between the street and the wall.
+  for (let x = x0 + 6; x < x1 - 8;) {
+    const w = 6.4 + rand() * 2, d = 7;
+    for (const hz of [40.5, 52.5]) {
+      const foot = rect(x + w / 2, hz, w + 1.2, d + 4);
+      if (!g.free(foot)) continue;
+      g.take(foot);
+      b.box('fresh_water', x + w / 2, -0.35, hz, w + 1.2, 0.02, d + 4);
+      b.box('river_cobbles', x + w / 2, -0.9, hz, w + 1.2, 0.04, d + 4);
+      g.holes.push(rect(x + w / 2, hz, w + 1.2, d + 4));
+      b.at(x + w / 2, hz, 0);
+      for (const px of [-w / 2 + 0.4, 0, w / 2 - 0.4]) for (const pz of [-d / 2 + 0.4, d / 2 - 0.4]) b.cylinder(s.timber, px, 0.2, pz, 0.14, 0.16, 1.6, 8);
+      // A boardwalk along the front, over the water.
+      b.box(s.timber, 0, 0.95, -d / 2 - 1, w, 0.12, 2);
+      b.solid(0, 0.95, -d / 2 - 1, w, 0.12, 2);
+      for (const px of [-w / 2 + 0.3, w / 2 - 0.3]) b.cylinder(s.timber, px, 0.3, -d / 2 - 1.8, 0.1, 0.12, 1.4, 8);
+      b.at(0, 0, 0);
+      townHouse(b, { x: x + w / 2, z: hz, y: 1.0, yaw: Math.PI, w, d, floors: rand() < 0.6 ? 2 : 1, rank: rand() < 0.5 ? 'merchant' : 'common',
+        balcony: rand() < 0.6, lantern: true, footing: 1.4, awning: rand() < 0.3, weeds: rand() < 0.3 }, rand);
+      b.at(0, 0, 0);
+      if (rand() < 0.4) b.post('household', x + w / 2, hz - d / 2 - 0.9, Math.PI, 1.0);
+    }
+    x += w + 1.4;
+  }
+  // The House of Mending: the healers' hall by the Mending Gate, its courtyard of herb beds and a healer at the door.
+  const hx = 18, hz = 46;
+  g.take(rect(hx, hz, 20, 20));
+  hall(b, hx, hz, 0, WEST, 12, 9, 0.6, rand);
+  b.box('indigo_cloth', hx - 5.2, 4.6, hz, 0.04, 0.9, 6);
+  for (const [px, pz] of [[hx - 8, hz - 7], [hx - 8, hz + 7]] as const) planter(b, px, 0, pz, 0.6, rand);
+  b.post('keeper', hx - 7.5, hz, WEST, 0);
+  b.post('household', hx - 9, hz + 3, WEST, 0);
+  b.post('household', hx - 9, hz - 3.5, Math.PI, 0);
 }
 
-/** Naust: wind towers with vanes, rope bridges between them, the town's edge over the drop, pale stone. */
-function naust(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number): void {
+/** Halda: rock over every wall, the north cliff the Depository is cut into, Anvil Row's forges, the terrace quarter. */
+function halda(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g: Ground): void {
   const { x0, x1, z0, z1 } = town.bounds;
-  // The cliff the town stands on falls away beyond the walls: pale rock skirts going down.
-  for (const [side, edge] of [[-1, z0], [1, z1]] as const) {
-    for (let x = x0 - 10; x < x1 + 10; x += 10) b.box('pale_stone', x, -14, edge + side * (WALL_T + 5), 10.5, 28, 8 + rand() * 4, { y: (rand() - 0.5) * 0.2 });
+  // The north cliff, sheer behind the Depository, banded ochre.
+  for (let x = x0 - 18; x < x1 + 18; x += 9) {
+    const h = 36 + rand() * 22, d = 18 + rand() * 6, w = 9.5 + rand() * 3;
+    const z = z0 - WALL_T - d / 2 - 0.5;
+    b.box(rand() < 0.7 ? 'basalt_rock_face' : 'ashlar_stone_blocks', x, h / 2 - 1, z, w, h, d, { y: (rand() - 0.5) * 0.25 });
+    for (let k = 0; k < 3; k++) b.box('terracotta', x, h * (0.25 + k * 0.22), z + d / 2 - 0.1, w * 0.98, 0.5 + rand(), 0.3);
+    b.solid(x, h / 2, z, w, h, d);
   }
-  for (const x of [x0 - WALL_T - 5, x1 + WALL_T + 5]) b.box('pale_stone', x, -14, (z0 + z1) / 2, 8, 28, z1 - z0 + 16);
-  // Wind towers: slender pale shafts, a lime lantern room, four vanes on the windward side.
-  const towers: Array<[number, number]> = [[-48, -24], [-48, 24], [12, 26], [46, -26], [46, 26]];
-  for (const [tx, tz] of towers) {
+  // Ragged rock beyond the south, east and west walls, lower, with gaps where the gates open onto the roads.
+  const gapAt = (side: 'n' | 's' | 'e' | 'w', t: number): boolean => town.gates.some((q) => q.side === side && Math.abs(q.at - t) < q.width / 2 + 9);
+  for (let x = x0 - 12; x < x1 + 12; x += 10) {
+    if (gapAt('s', x)) continue;
+    const h = 14 + rand() * 12, d = 9 + rand() * 4;
+    b.box('basalt_rock_face', x, h / 2 - 1, z1 + WALL_T + d / 2 + 1, 10 + rand() * 2, h, d, { y: (rand() - 0.5) * 0.3 });
+    b.box('terracotta', x, h * 0.5, z1 + WALL_T + 1.1, 9.6, 0.8, 0.3);
+  }
+  for (const [side, wx] of [['w', x0 - WALL_T], ['e', x1 + WALL_T]] as const) {
+    for (let z = z0; z < z1; z += 10) {
+      if (gapAt(side, z)) continue;
+      const h = 16 + rand() * 12, d = 9 + rand() * 4;
+      b.box('basalt_rock_face', wx + (side === 'w' ? -1 : 1) * (d / 2 + 1), h / 2 - 1, z, d, h, 10 + rand() * 2, { y: (rand() - 0.5) * 0.3 });
+    }
+  }
+  // The Depository's rock face: a carved frontage in the cliff behind the hall, lit windows, ochre banners.
+  const ch = homeAnchor(town, 'counting_house');
+  b.box('ashlar_stone_blocks', ch.x, 9, z0 + 0.5, 30, 18, 1);
+  for (let k = -2; k <= 2; k++) {
+    b.box('window', ch.x + k * 5.5, 11, z0 + 1.02, 1.4, 2.2, 0.04);
+    b.box('terracotta', ch.x + k * 5.5, 15.5, z0 + 1.04, 1.6, 4, 0.04);
+  }
+  // Anvil Row's front rooms are forges (see fronts); the Forum gets statues of the old masters on plinths.
+  const sq = homeAnchor(town, 'square');
+  for (const [dx, dz] of [[-10, -10], [10, -10], [-10, 10], [10, 10]] as const) {
+    b.box('basalt_rock_face', sq.x + dx, 0.6, sq.z + dz, 1.8, 1.2, 1.8);
+    b.box('ashlar_stone_blocks', sq.x + dx, 2.4, sq.z + dz, 0.9, 2.4, 0.7);
+    b.box('ashlar_stone_blocks', sq.x + dx, 3.9, sq.z + dz, 0.6, 0.6, 0.6);
+    b.solid(sq.x + dx, 1.8, sq.z + dz, 1.8, 3.6, 1.8);
+  }
+  b.post('guard', 0, -36.5, 0, 0, 'always');
+}
+
+/** Naust: the great tower over the Gull Court, wind towers round the town with rope bridges, the Kite Market's kites. */
+function naust(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g: Ground): void {
+  const { x0, x1, z0, z1 } = town.bounds;
+  const windTower = (tx: number, tz: number, h: number, r: number): void => {
+    g.take(rect(tx, tz, r * 2 + 3, r * 2 + 3));
     b.at(tx, tz, 0);
-    b.box('ashlar_stone_blocks', 0, 0.6, 0, 4.2, 1.2, 4.2);
-    b.cylinder('pale_stone', 0, 8, 0, 1.4, 1.8, 16, 12);
-    b.cylinder('lime_plaster', 0, 17.2, 0, 2.2, 2.2, 2.4, 12);
-    b.cylinder('window', 0, 17.2, 0, 2.24, 2.24, 0.9, 12, true);
-    b.cylinder('roof_tile_charcoal', 0, 19.2, 0, 0.2, 2.8, 1.8, 12);
-    b.cylinder(s.timber, 0, 17.4, 2.5, 0.16, 0.16, 0.8, 8);
-    for (let v = 0; v < 4; v++) b.box('lime_plaster', 0, 17.4, 2.9, 0.5, 5.2, 0.06, { z: (v * Math.PI) / 4 });
-    b.solid(0, 8, 0, 3, 16, 3);
+    b.box('ashlar_stone_blocks', 0, 0.6, 0, r * 2 + 1.2, 1.2, r * 2 + 1.2);
+    b.cylinder('pale_stone', 0, h / 2, 0, r * 0.8, r, h, 12);
+    b.cylinder('lime_plaster', 0, h + 1.2, 0, r * 1.2, r * 1.2, 2.4, 12);
+    b.cylinder('window', 0, h + 1.2, 0, r * 1.22, r * 1.22, 0.9, 12, true);
+    b.cylinder('roof_tile_charcoal', 0, h + 3.2, 0, 0.2, r * 1.5, 1.8, 12);
+    b.cylinder(s.timber, 0, h + 1.4, r * 1.3, 0.16, 0.16, 0.8, 8);
+    for (let v = 0; v < 4; v++) b.box('lime_plaster', 0, h + 1.4, r * 1.3 + 0.4, 0.5, r * 2.8, 0.06, { z: (v * Math.PI) / 4 });
+    b.solid(0, h / 2, 0, r * 1.7, h, r * 1.7);
     b.at(0, 0, 0);
-  }
-  // Rope bridges strung high between the towers on each side of the street.
-  const span = (a: [number, number], c: [number, number]): void => {
+    b.light(tx, h + 1.2, tz, 0xfff0d0, 2.2, 18, 0.1);
+  };
+  // The great tower north-west of the court.
+  windTower(-20, -20, 30, 3.4);
+  const towers: Array<[number, number]> = [[x0 + 10, z0 + 12], [x0 + 10, 30], [-50, -48], [50, -50], [x1 - 12, 28], [20, 30], [-30, 22]];
+  for (const [tx, tz] of towers) windTower(tx, tz, 14 + rand() * 6, 1.8);
+  // Rope bridges strung high between the towers.
+  const span = (a: [number, number], c: [number, number], y: number): void => {
     const [ax, az] = a, [cx, cz] = c;
     const len = Math.hypot(cx - ax, cz - az), yaw = Math.atan2(cx - ax, cz - az);
     b.at((ax + cx) / 2, (az + cz) / 2, yaw);
     const n = Math.floor(len / 0.7);
     for (let i = 0; i < n; i++) {
-      const t = i / (n - 1) - 0.5, sag = 1.6 * (1 - 4 * t * t);
-      b.box(s.timber, 0, 15 - sag, t * (len - 4), 1.4, 0.08, 0.5);
+      const t = i / (n - 1) - 0.5, sag = 1.8 * (1 - 4 * t * t);
+      b.box(s.timber, 0, y - sag, t * (len - 4), 1.4, 0.08, 0.5);
     }
-    for (const sx of [-0.75, 0.75]) b.box('charred_timber_beams', sx, 15.8, 0, 0.04, 0.04, len - 4);
+    for (const sx of [-0.75, 0.75]) b.box('charred_timber_beams', sx, y + 0.8, 0, 0.04, 0.04, len - 4);
     b.at(0, 0, 0);
   };
-  span(towers[0]!, towers[3]!);
-  span(towers[1]!, towers[2]!);
-  span(towers[2]!, towers[4]!);
-  // The Wind Terrace's rail over the drop at the west end, and the lane houses.
-  b.at(x0 + 3, 0, 0);
-  for (let z = -10; z <= 10; z += 2) { b.box('pale_stone', 0, 0.55, z, 0.3, 1.1, 0.3); }
-  b.box('lime_plaster', 0, 1.15, 0, 0.4, 0.14, 21);
-  b.solid(0, 0.8, 0, 0.5, 1.6, 21);
-  b.at(0, 0, 0);
-  laneRow(b, s, -40, 1, -40, -12, rand);
-  laneRow(b, s, 30, -1, -40, -16, rand);
-  // The south quarter: houses on either side of a lane under the tower at its middle.
-  laneRow(b, s, -40, 1, 17, 40, rand);
-  laneRow(b, s, 30, -1, 16, 40, rand);
-  for (let x = -26; x <= 30; x += 14) lanternString(b, [x, 6.4, -FRONT], [x + 3, 6.2, FRONT], 6);
-}
-
-function arrival(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number): void {
-  const a = homeAnchor(town, 'arrival');
-  if (town.nation === 'AQUES') {
-    // The Tidal Pier's head: a stone landing with bollards, where the tide brought the newcomer in.
-    b.podium(a.x, a.z + 9, 6, 3, 0.5);
-    for (const z of [-4, 4]) b.cylinder('blackened_rusted_iron', a.x + 3, 0.45, a.z + z, 0.22, 0.28, 0.9, 10);
-  } else if (town.nation === 'TERRA') {
-    // The Basalt Altar: a stepped basalt block with an ochre cloth over it and braziers at its corners.
-    b.podium(a.x, a.z, 6, 6, 0.6, 3);
-    b.box('basalt_rock_face', a.x, 0.6 + 0.8, a.z, 2.6, 1.6, 1.8);
-    b.box('terracotta', a.x, 0.6 + 1.62, a.z, 2.8, 0.06, 1.0);
-    b.solid(a.x, 1.4, a.z, 2.6, 1.6, 1.8);
-    for (const [dx, dz] of [[-2.6, -2.6], [2.6, -2.6], [-2.6, 2.6], [2.6, 2.6]] as const) brazier(b, a.x + dx, a.z + dz, 0.6);
-  } else {
-    // The Wind Terrace: a raised pale floor with a vane on a mast, open to the sky.
-    b.box('pale_stone', a.x, 0.15, a.z, 10, 0.3, 14);
-    b.box('pale_stone', a.x + 5.4, 0.08, a.z, 0.8, 0.16, 6);
-    b.solid(a.x + 5.4, 0.08, a.z, 0.8, 0.16, 6);
-    b.solid(a.x, 0.15, a.z, 10, 0.3, 14);
-    b.cylinder(s.timber, a.x - 3, 4.4, a.z - 5, 0.14, 0.18, 8, 10);
-    b.box('indigo_cloth', a.x - 3, 7.2, a.z - 4, 0.04, 1.4, 2.0);
+  span([-20, -20], towers[2]!, 14);
+  span([-20, -20], towers[6]!, 14);
+  span(towers[6]!, towers[5]!, 13);
+  span(towers[0]!, towers[2]!, 13);
+  span(towers[3]!, towers[4]!, 13);
+  span(towers[1]!, towers[6]!, 13);
+  // The Kite Market: kites on long poles over the stalls, cloth tails streaming.
+  const m = homeAnchor(town, 'market');
+  for (let k = 0; k < 6; k++) {
+    const kx = m.x - 9 + k * 3.6, kz = m.z - 8 + (k % 2) * 3;
+    b.cylinder(s.timber, kx, 4.5, kz, 0.06, 0.08, 9, 6);
+    b.at(kx, kz, 0.4 * k);
+    b.box(k % 2 ? 'indigo_cloth' : 'lime_plaster', 0, 9.2, 0, 1.4, 1.4, 0.04, { z: Math.PI / 4 });
+    b.box(k % 3 ? 'terracotta' : 'indigo_cloth', 0, 7.9, 0, 0.12, 1.6, 0.03);
+    b.at(0, 0, 0);
   }
-  lampPost(b, a.x + 4, a.z - 6, 0, 0);
-  lampPost(b, a.x + 4, a.z + 6, 0, Math.PI);
-  void rand;
+  // Over the parapet at the south edge: nothing but sky; a rail runs inside it.
+  for (let x = x0 + 4; x < x1 - 4; x += 2) b.box('pale_stone', x, 1.7, z1 + WALL_T / 2, 0.24, 1.2, 0.24);
+  b.box('lime_plaster', (x0 + x1) / 2, 2.35, z1 + WALL_T / 2, x1 - x0 - 6, 0.14, 0.36);
 }
 
 /** Builds the whole home town into `b`. */
 export function buildHomeTown(b: WorldBuilder, town: HomeTown): void {
   const s = STYLES[town.nation];
   const rand = seeded(town.nation === 'AQUES' ? 23 : town.nation === 'TERRA' ? 29 : 31);
-  ground(b, town, s, rand);
+  const { x0, x1, z0, z1 } = town.bounds;
+  const g = new Ground({ x0: x0 + 0.6, x1: x1 - 0.6, z0: z0 + 0.6, z1: z1 - 0.6 });
+  // Gates keep a clear way in.
+  for (const q of town.gates) {
+    const w = q.width + 6;
+    if (q.side === 'n') g.take({ x0: q.at - w / 2, x1: q.at + w / 2, z0: z0 - 2, z1: z0 + 14 });
+    if (q.side === 's') g.take({ x0: q.at - w / 2, x1: q.at + w / 2, z0: z1 - 14, z1: z1 + 2 });
+    if (q.side === 'w') g.take({ x0: x0 - 2, x1: x0 + 14, z0: q.at - w / 2, z1: q.at + w / 2 });
+    if (q.side === 'e') g.take({ x0: x1 - 14, x1: x1 + 2, z0: q.at - w / 2, z1: q.at + w / 2 });
+  }
+  ground(b, town, s, rand, g);
   walls(b, town, s, rand);
-  arrival(b, town, s, rand);
-  masterPost(b, town, s, rand);
+  arrival(b, town, s, rand, g);
+  masterPost(b, town, s, rand, g);
   const board = homeAnchor(town, 'notice_board');
   noticeBoard(b, board.x, board.z, 0, 0, rand);
-  countingHouse(b, town, s, rand);
-  market(b, town, s, rand);
-  eastArch(b, town, s, rand);
-  coach(b, town, rand);
-  // The main street's houses between the arrival and the square, and between the market and the arch.
-  streetRow(b, s, -1, -34, -19, rand);
-  streetRow(b, s, 1, -34, -14, rand);
-  streetRow(b, s, -1, 37, 43, rand);
-  for (let x = -32; x <= -16; x += 8) { lampPost(b, x, -FRONT + 0.8, 0, 0); lampPost(b, x + 4, FRONT - 0.8, 0, Math.PI); }
-  if (town.nation === 'AQUES') varda(b, town, s, rand);
-  else if (town.nation === 'TERRA') halda(b, town, s, rand);
-  else naust(b, town, s, rand);
-  people(b, town);
+  g.takeCircle(board.x, board.z, 3.5);
+  countingHouse(b, town, s, rand, g);
+  market(b, town, s, rand, g);
+  arch(b, town, s, rand, g);
+  coach(b, town, rand, g);
+  const forges: Rect[] = [];
+  if (town.nation === 'AQUES') varda(b, town, s, rand, g);
+  else if (town.nation === 'TERRA') { halda(b, town, s, rand, g); forges.push({ x0: -12, x1: 12, z0: 12, z1: 44 }); }
+  else naust(b, town, s, rand, g);
+  fronts(b, town, s, rand, g, forges);
+  lamps(b, town, g);
+  yards(b, town, rand, g);
   b.at(0, 0, 0);
+  floor(b, town, s, g.holes);
 }

@@ -1,6 +1,10 @@
 import { Color } from 'three';
 import type { HomeNation, HomeTown } from '../../../shared/src/world/home/hometowns.js';
+import { buildTownField } from './home-field.js';
 import { buildHomeTown } from './home-town-city.js';
+import { NATION_LANDS } from '../../../shared/src/world/home/nation-world.js';
+import { buildNationLand } from './nation-land-build.js';
+import { createLandView } from './nation-land-view.js';
 import { createWalledTown, type TownLook } from './walled-town.js';
 import type { Zone } from './zone.js';
 
@@ -26,7 +30,21 @@ const LOOKS: Record<HomeNation, TownLook> = {
   },
 };
 
-/** A nation's home town as a place to walk, in the walled-town scene Chromara uses. */
+/**
+ * A nation's home town and the land round it as a place to walk, in the walled-town scene Chromara uses: the town in
+ * its walls, the open land beyond the gates with its roads, rivers, settlements and people.
+ */
 export function createHomeTown(canvas: HTMLCanvasElement, town: HomeTown): Promise<Zone> {
-  return createWalledTown(canvas, { build: (b) => buildHomeTown(b, town), focus: town.spawn, look: LOOKS[town.nation] });
+  const land = NATION_LANDS[town.zone];
+  return createWalledTown(canvas, {
+    build: (b) => {
+      buildHomeTown(b, town);
+      buildNationLand(b, land);
+      buildTownField(b, town);
+    },
+    plots: true,
+    focus: town.spawn,
+    look: LOOKS[town.nation],
+    land: ({ surface, water }) => createLandView(land, town, surface, water),
+  });
 }
