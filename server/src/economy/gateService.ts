@@ -10,6 +10,7 @@ import { gateInspection, gateWaveThrough, roadBand, TREASURY_ACCOUNT_ID, type Ga
 import { getDatabase } from '../db.js';
 import { valueOf } from './catalogue.js';
 import { getAccountBalance, recordTransaction } from './ledgerService.js';
+import { addRedFlag } from './crimeService.js';
 import { getSatchel } from './satchelService.js';
 
 /** How long a road scan describes a traveller before the road judges them afresh. */
@@ -40,6 +41,18 @@ export interface GatePassage {
   owed: number;
   paid: number;
   declared: boolean;
+  /** Caught smuggling with too little coin for duty and fine: a red flag is set against their name. */
+  flagged?: boolean;
+}
+
+/** Why a traveller who could not pay at the gate is flagged. */
+export const GATE_UNPAID_FLAG = 'Caught smuggling at the gate and could not pay the fine';
+
+/** A smuggler who cannot pay is not let off: the watch sets a red flag against their name, as the Edict does. */
+function flagIfUnpaid(accountId: string, verdict: GateVerdict | null | undefined, db: DatabaseSync): boolean {
+  if (verdict !== 'caught_unpaid') return false;
+  addRedFlag(accountId, GATE_UNPAID_FLAG, db);
+  return true;
 }
 
 /** Whether the watch opens this traveller's packs. Decided on what the watch can see: a declaration or none. */
@@ -71,13 +84,17 @@ function passGateNow(accountId: string, gate: string, inspect: boolean, db: Data
   }
   db.prepare('INSERT INTO gate_passages (id, account_id, gate, action, verdict, paid, on_chain, at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)')
     .run(randomUUID(), accountId, gate, out.action, out.verdict ?? null, out.paid, now);
+  if (flagIfUnpaid(accountId, out.verdict, db)) out.flagged = true;
   return out;
 }
 
-/** A passage settled on chain: the opened verdict, when there was one. */
-export function recordChainPassage(accountId: string, gate: string, action: 'wave' | 'inspect', verdict: GateVerdict | null, db: DatabaseSync = getDatabase(), now = Date.now()): void {
-  db.prepare('INSERT INTO gate_passages (id, account_id, gate, action, verdict, paid, on_chain, at) VALUES (?, ?, ?, ?, ?, NULL, 1, ?)')
-    .run(randomUUID(), accountId, gate, action, verdict, now);
+/** A passage settled on chain: the opened verdict, when there was one. Answers whether the traveller was flagged. */
+export function recordChainPassage(accountId: string, gate: string, action: 'wave' | 'inspect', verdict: GateVerdict | null, db: DatabaseSync = getDatabase(), now = Date.now()): boolean {
+  return withSavepoint(db, () => {
+    db.prepare('INSERT INTO gate_passages (id, account_id, gate, action, verdict, paid, on_chain, at) VALUES (?, ?, ?, ?, ?, NULL, 1, ?)')
+      .run(randomUUID(), accountId, gate, action, verdict, now);
+    return flagIfUnpaid(accountId, verdict, db);
+  });
 }
 
 /** The road's band for a traveller, as scanned on leaving a gate (on chain, the opened band). */

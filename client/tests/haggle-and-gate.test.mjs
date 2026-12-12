@@ -49,4 +49,5 @@ test('Gate news: verdicts and road bands in words, sums only when the server kno
   assert.doesNotMatch(sealed, /\d/);
   assert.equal(gateNotice({ gate: 'east_gate', action: 'wave', onChain: true, pending: true }), null);
   assert.match(gateNotice({ gate: 'east_gate', error: 'refused' }), /could not settle/);
+  assert.match(gateNotice({ gate: 'east_gate', action: 'inspect', verdict: 'caught_unpaid', flagged: true, onChain: true }), /could not cover the fine, so they set a red flag against your name\./);
 });

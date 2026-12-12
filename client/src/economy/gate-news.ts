@@ -10,6 +10,8 @@ export interface GateNews {
   owed?: number;
   paid?: number;
   declared?: boolean;
+  /** Caught and could not pay: the watch set a red flag against the traveller's name. */
+  flagged?: boolean;
   band?: 'empty' | 'modest' | 'rich' | null;
   onChain?: boolean;
   /** On chain: the watch has the traveller and the contract is still counting. */
@@ -34,7 +36,7 @@ export function gateNotice(n: GateNews): string | null {
   if (n.action === 'inspect') {
     if (n.verdict === 'honest') parts.push(`The watch at ${where} opened your packs and found your papers true.`);
     else if (n.verdict === 'caught') parts.push(`The watch at ${where} found goods left off your papers and took the fine.`);
-    else if (n.verdict === 'caught_unpaid') parts.push(`The watch at ${where} found goods left off your papers. Your purse could not cover the fine.`);
+    else if (n.verdict === 'caught_unpaid') parts.push(`The watch at ${where} found goods left off your papers. Your purse could not cover the fine${n.flagged ? ', so they set a red flag against your name' : ''}.`);
     else parts.push(`The watch at ${where} opened your packs.`);
   } else if (n.action === 'wave') {
     parts.push(n.declared || (n.paid ?? 0) > 0 ? `The watch at ${where} waved you through on your papers.` : `The watch at ${where} waved you through.`);

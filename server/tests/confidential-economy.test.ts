@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { TREASURY_ACCOUNT_ID } from '@elements/shared';
 import { migrateDatabase, setDatabase } from '../src/db.js';
-import { addItems, ensureSindrMerchants, getAccountBalance, getItemCount, getMerchant, grantPlayerStartingPurse, recordTransaction } from '../src/economy/index.js';
+import { addItems, ensureSindrMerchants, getAccountBalance, getActiveRedFlags, getItemCount, getMerchant, grantPlayerStartingPurse, recordTransaction } from '../src/economy/index.js';
 import { makeOffer } from '../src/economy/haggleService.js';
-import { declarationOf, declareAtGate, passGate, roadBandOf, scanRoad, ROAD_SCAN_FRESH_MS } from '../src/economy/gateService.js';
+import { declarationOf, declareAtGate, GATE_UNPAID_FLAG, passGate, recordChainPassage, roadBandOf, scanRoad, ROAD_SCAN_FRESH_MS } from '../src/economy/gateService.js';
 import { gateSide, ServerGateWatch } from '../src/net/gate-watch.js';
 
 function freshDb(): DatabaseSync {
@@ -94,6 +94,20 @@ test('Gate: a fine the purse cannot cover moves nothing', () => {
   assert.equal(caught.verdict, 'caught_unpaid');
   assert.equal(caught.paid, 0);
   assert.equal(getAccountBalance('p5', db), 0);
+});
+
+test('Gate: a smuggler who cannot pay is red-flagged, off chain and on, and an honest traveller is not', () => {
+  const db = freshDb();
+  addItems({ accountId: 'p7', from: 'world', stacks: [{ itemId: 'warden_core', quantity: 2 }], reason: 'grant', now: NOW }, db);
+  const caught = passGate('p7', 'east_gate', true, db, NOW);
+  assert.equal(caught.flagged, true);
+  assert.deepEqual(getActiveRedFlags('p7', db).map((f) => f.reason), [GATE_UNPAID_FLAG]);
+
+  assert.equal(recordChainPassage('p8', 'east_gate', 'inspect', 'caught_unpaid', db, NOW), true);
+  assert.deepEqual(getActiveRedFlags('p8', db).map((f) => f.reason), [GATE_UNPAID_FLAG]);
+  assert.equal(recordChainPassage('p9', 'east_gate', 'inspect', 'caught', db, NOW), false);
+  assert.equal(recordChainPassage('p9', 'west_gate', 'wave', null, db, NOW), false);
+  assert.deepEqual(getActiveRedFlags('p9', db), []);
 });
 
 test('Gate: a passage that fails part way leaves the declaration and the purse as they were', () => {

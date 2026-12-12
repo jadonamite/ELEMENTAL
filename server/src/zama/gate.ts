@@ -16,6 +16,8 @@ export interface ChainGateReport {
   action: 'wave' | 'inspect';
   verdict: GateVerdict | null;
   band: RoadBand | null;
+  /** Caught and could not pay: a red flag was set against their name. */
+  flagged?: boolean;
 }
 
 export class GateDesk extends Desk {
@@ -46,7 +48,7 @@ export class GateDesk extends Desk {
         await this.send(accountId, accountId, 'gate.verdict', { to: gate, data: confirm }, `gate.verdict:${ev.inspectionId}`);
         report.verdict = gateVerdictOf(Number(value));
       }
-      recordChainPassage(accountId, gateName, report.action, report.verdict, this.db, now);
+      if (recordChainPassage(accountId, gateName, report.action, report.verdict, this.db, now)) report.flagged = true;
     }
     const roads = this.d.settings.deployment.roads;
     if (roads) {
