@@ -32,6 +32,8 @@ export const TERRA_LAND: NationLand = {
     { id: 'bastion', name: "The Lord's Bastion", kind: 'fort', x: 1250, z: -150, yaw: -EAST, radius: 65 },
     { id: 'deepstone_shrine', name: 'Shrine of the Deep Stone', kind: 'shrine', x: -380, z: 640, yaw: EAST, radius: 30 },
     { id: 'kilns', name: 'The Old Kilns', kind: 'ruin', x: -720, z: -330, yaw: EAST, radius: 40 },
+    // Where the Gulch track ends: the robbers' camp in the dry wash.
+    { id: 'rattlegulch', name: 'Rattlegulch', kind: 'camp', x: -255, z: -785, yaw: 0, radius: 30 },
   ],
   roads: [
     { id: 'saltroad', name: 'The Saltroad', width: 7, points: [[-84, 0], [-130, 0], [-300, -40], [-700, 90], [-995, 82]] },

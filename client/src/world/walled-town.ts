@@ -37,9 +37,11 @@ import { installHaze } from './haze.js';
 import { createSky } from './landscape.js';
 import { SurfaceLibrary, type Surface } from './materials.js';
 import { addTownPhysics } from './town-physics.js';
+import type { Field } from './landscape.js';
 import { inTurn, warm } from './warmup.js';
 import { ResolutionGovernor } from '../env/resolution.js';
 import { createPlants } from './trees.js';
+import { FieldPlots } from './field-plots.js';
 import { GRADE_SHADER, propKit, type Zone } from './zone.js';
 
 /** How a walled town's light reads through the day: sky and ground colours for the hemisphere, the fog's tints. */
@@ -61,6 +63,13 @@ export interface WalledTownOptions {
   look: TownLook;
   /** Where the shadows start, before the hero is followed. */
   focus: { x: number; z: number };
+  /**
+   * Open land round the walls, drawn and walked: its ground meshes and the height field the physics stands on. A town
+   * with land is seen from further off, under thinner haze.
+   */
+  land?(ctx: { surface(name: Surface): Material; water: Material }): { group: Object3D; field: Field; dispose(): void };
+  /** The town has a field of plots in its land, whose buildings the room's `land_plots` draws (see `FieldZone`). */
+  plots?: boolean;
   /** Pieces raised after the town: the portcullis, a turning vane. */
   extras?(ctx: { scene: Scene; world: RAPIER.World; surface(name: Surface): Material }): TownExtras;
 }
@@ -87,12 +96,12 @@ export async function createWalledTown(canvas: HTMLCanvasElement, opts: WalledTo
   win.elements = { ...(win.elements ?? {}), renderer };
 
   const scene = new Scene();
-  const fog = new FogExp2(0xd8cdbd, 0.0016);
+  const fog = new FogExp2(0xd8cdbd, opts.land ? 0.0009 : 0.0016);
   scene.fog = fog;
-  const camera = new PerspectiveCamera(balance.camera.fov, 1, balance.camera.near, 2400);
+  const camera = new PerspectiveCamera(balance.camera.fov, 1, balance.camera.near, opts.land ? 4200 : 2400);
 
   const sky = createSky();
-  sky.scale.setScalar(1800);
+  sky.scale.setScalar(opts.land ? 3600 : 1800);
   scene.add(sky);
   const pmrem = new PMREMGenerator(renderer);
   const skyScene = new Scene();
@@ -146,7 +155,9 @@ export async function createWalledTown(canvas: HTMLCanvasElement, opts: WalledTo
   };
   const city = builder.build((bucket: Bucket) => glows[bucket] ?? lib.get(bucket as Surface));
   scene.add(city);
-  addTownPhysics(world, null, builder.colliders, builder.shells);
+  const land = opts.land?.({ surface: (name) => lib.get(name), water: glows.fresh_water! }) ?? null;
+  if (land) scene.add(land.group);
+  addTownPhysics(world, land?.field ?? null, builder.colliders, builder.shells);
   world.step();
   // Fire, chimney smoke, sparks and steam; the trees in their pits; the scanned props (braziers, crates, barrels,
   // carts) as instances, as Sindr draws them.
@@ -157,6 +168,8 @@ export async function createWalledTown(canvas: HTMLCanvasElement, opts: WalledTo
   const props = new Group();
   const placeProps = propKit(renderer, low, lib.get('blackened_rusted_iron'));
   const ready = Promise.all([placeProps(builder.props, props), lib.ready()]).then(() => { scene.add(props); });
+  const material = (bucket: Bucket): Material => glows[bucket] ?? lib.get(bucket as Surface);
+  const plots = opts.plots ? new FieldPlots({ scene, world, material, placeProps, lights: (extra) => pool.setExtra(extra), low }) : null;
 
   const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType }));
   composer.addPass(new RenderPass(scene, camera));
@@ -203,6 +216,7 @@ export async function createWalledTown(canvas: HTMLCanvasElement, opts: WalledTo
     warm: warmUp,
     surface: (name) => lib.get(name),
     ...(extras.hollowGate ? { hollowGate: extras.hollowGate } : {}),
+    ...(plots ? { plots } : {}),
     follow(point) { followed = point; },
     groundStep: () => true,
     setSize(w, h) { resolution.resize(w, h); },
@@ -228,6 +242,8 @@ export async function createWalledTown(canvas: HTMLCanvasElement, opts: WalledTo
       composer.render();
     },
     dispose() {
+      land?.dispose();
+      plots?.dispose();
       pool.dispose();
       composer.dispose();
       lib.dispose();

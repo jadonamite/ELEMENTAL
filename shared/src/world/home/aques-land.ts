@@ -34,6 +34,8 @@ export const AQUES_LAND: NationLand = {
     { id: 'tidewatch', name: "The Lord's Tidewatch", kind: 'fort', x: 1300, z: 450, yaw: -EAST, radius: 60 },
     { id: 'stillpool_shrine', name: 'Shrine of the Still Pool', kind: 'shrine', x: -650, z: -620, yaw: EAST, radius: 30 },
     { id: 'barrows', name: 'The Sunken Barrows', kind: 'ruin', x: 950, z: 720, yaw: -EAST, radius: 40 },
+    // Where the Fen track gives out: a robbers' hide on a dry hump in the reeds.
+    { id: 'fen_hide', name: 'The Fen Hide', kind: 'camp', x: -1085, z: -300, yaw: 0, radius: 30 },
   ],
   roads: [
     { id: 'salt_road', name: 'The Salt Road', width: 7, points: [[0, 64], [0, 110], [60, 200], [160, 420], [230, 620], [290, 790]] },
@@ -60,5 +62,6 @@ export const AQUES_LAND: NationLand = {
     { id: 'barrows', name: 'The Sunken Barrows', x: 950, z: 720, radius: 60, creature: 'deserter' },
     { id: 'thickets', name: 'The Reed Thickets', x: -560, z: 178, radius: 40, creature: 'robber' },
     { id: 'tilt_ford', name: 'Tilt Ford', x: 760, z: -175, radius: 40, creature: 'robber' },
+    { id: 'fen_hide', name: 'The Fen Hide', x: -1085, z: -300, radius: 40, creature: 'robber' },
   ],
 };
