@@ -173,3 +173,18 @@
 @media (prefers-reduced-motion: reduce) {
   .notice-board-panel { animation: none; }
 }
+
+.notice-board-buy {
+  justify-self: start;
+  margin-top: var(--space-2);
+  font: inherit;
+  font-size: 0.85rem;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-ignis-ember, #c92a2a);
+  background: rgba(201, 42, 42, 0.16);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+.notice-board-buy:disabled { opacity: 0.5; cursor: default; }
+.notice-board-proof { font-size: 0.72rem; font-family: var(--font-family-mono, monospace); color: var(--color-text-secondary); opacity: 0.75; }

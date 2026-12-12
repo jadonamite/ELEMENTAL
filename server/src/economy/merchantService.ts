@@ -17,6 +17,7 @@ import {
   shardItemId,
   stockKeyForItem,
   DIRECTOR_CONFIG,
+  RUMOURS,
 } from '@elements/shared';
 import { getDatabase, getActiveShopOwnership, insertShopSale } from '../db.js';
 import { recordTransaction } from './ledgerService.js';
@@ -24,6 +25,7 @@ import { getNpcMemory } from './npcMemoryService.js';
 import { addItems, getLedgerItemBalance, recordItemMove, removeItems, withSavepoint } from './satchelService.js';
 import { reportMerchantTrade } from './agents/events/worldEvents.js';
 import { getActiveFirestorm } from './worldDirectorService.js';
+import { activeCaravan } from '../story/rumourService.js';
 import { SURGE_SHARD_PRICE, surgingElement } from '@elements/shared';
 
 /** The boss's coming element, unless prices are pinned (tests set ELEMENTS_BOSS_SURGE=off to keep prices still). */
@@ -308,6 +310,7 @@ export function quoteMerchantTrade(
 
   const firestorm = getActiveFirestorm(merchant.nation, now, db);
   const firestormMultiplier = firestorm ? DIRECTOR_CONFIG.firestormPriceMultiplier : undefined;
+  const caravanMultiplier = activeCaravan(merchant.nation, now, db) ? RUMOURS.caravanPrice : undefined;
 
   const quote = calculateQuote({
     itemType: params.itemType,
@@ -323,6 +326,7 @@ export function quoteMerchantTrade(
     nation: merchant.nation,
     ownerMultiplier,
     firestormMultiplier,
+    caravanMultiplier,
     surgeElement: bossSurge(now),
     surgeMultiplier: SURGE_SHARD_PRICE,
   });

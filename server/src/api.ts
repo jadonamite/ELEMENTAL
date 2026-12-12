@@ -53,6 +53,7 @@ import { climbTerms, enrol, recordWin, trialWon } from './economy/climbService.j
 import { allbornFound, readAllborn } from './story/allbornService.js';
 import { makeOffer } from './economy/haggleService.js';
 import { declarationOf, declareAtGate } from './economy/gateService.js';
+import { boardRumours } from './story/rumourService.js';
 import { residenceOf } from './economy/coachService.js';
 
 function extractToken(req: Request): string | null {
@@ -508,6 +509,18 @@ export function setupApi(app: Application): void {
     if (!accountId) return;
     const result = addRedFlag(accountId, 'Brawling in the street, seen by the town watch');
     res.json({ accountId, convertedToBounty: result.convertedToBounty, ...getStanding(accountId) });
+  });
+
+  // The rumours on the notice board: sealed ones (and what this player paid to read), and the latest opened.
+  app.get('/api/rumours', async (req: Request, res: Response) => {
+    let accountId: string | null = null;
+    const token = extractToken(req);
+    if (token) { try { accountId = (await verifyToken(token)).userId; } catch { accountId = null; } }
+    try {
+      res.json(boardRumours(accountId));
+    } catch (err: unknown) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'The board could not be read' });
+    }
   });
 
   // The Allborn's trail: which records the player has read, and reading one. Nothing rides on it but the story.

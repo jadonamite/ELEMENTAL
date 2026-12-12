@@ -37,6 +37,15 @@ import { relicMight } from '../economy/forgeService.js';
 import { reportCrimeNear } from '../economy/agents/events/worldEvents.js';
 import { dropForDeath, dropForKill, flagFromRoom, isGuest, isOutsider, killerFor, lockedPurse, releaseForKill, tradeableChroma } from './money.js';
 import type { ServerPlayer, ZoneWorld } from './world.js';
+import { buyRumour } from '../story/rumourService.js';
+import { dig as digForCache, mapFromChest, mapsOf, takePinnedMap } from '../story/treasureService.js';
+import { armour } from './balance.js';
+import { chainLootTables, digLine, rollLootTable, TREASURE } from '@elements/shared';
+import { createLootPile } from '../economy/lootService.js';
+
+let cache: ReturnType<typeof chainLootTables>[number] | null = null;
+/** The buried cache's odds, the same table the chain rolls from. */
+const cacheTable = () => (cache ??= chainLootTables(armour).find((t) => t.key === TREASURE.lootTable)!);
 import { networkPosition, persistentPosition } from './coordinates.js';
 
 /** A message for one player (`to`) or for everyone in the room. */
@@ -308,6 +317,76 @@ export class ZoneEconomy {
     } catch (err) { return reply({ error: err instanceof Error ? err.message : 'Mission unavailable' }); }
   }
 
+  /** The maps a player carries, with their marks. */
+  maps(id: string): EconEvent[] {
+    const p = this.world.players.get(id);
+    if (!p || isGuest(p.accountId)) return [];
+    return [{ to: id, type: 'maps', body: { maps: mapsOf(p.accountId, this.db) } }];
+  }
+
+  /** Takes the map pinned to the notice board, standing at it. */
+  takeMap(id: string): EconEvent[] {
+    const p = this.world.players.get(id);
+    const fail = (error: string): EconEvent[] => [{ to: id, type: 'map_reply', body: { ok: false, error } }];
+    if (!p || isGuest(p.accountId)) return fail('Sign in to keep a map');
+    const board = placesFor(this.world.zone).noticeBoard;
+    if (!board || !atPlace(board, p.x, p.z)) return fail('Stand at the notice board');
+    try {
+      const map = takePinnedMap(p.accountId, this.db);
+      return [{ to: id, type: 'map_reply', body: { ok: true, id: map.id, name: map.name } }, ...this.maps(id)];
+    } catch (err) { return fail(err instanceof Error ? err.message : 'The board could not be read'); }
+  }
+
+  /** Reads a sealed rumour early, paying its price, standing at the notice board. */
+  buyRumour(id: string, raw: unknown): EconEvent[] {
+    const m = asRecord(raw);
+    const p = this.world.players.get(id);
+    const fail = (error: string): EconEvent[] => [{ to: id, type: 'rumour_reply', body: { ok: false, error } }];
+    if (!p || isGuest(p.accountId)) return fail('Sign in to buy a rumour');
+    const board = placesFor(this.world.zone).noticeBoard;
+    if (!board || !atPlace(board, p.x, p.z)) return fail('Stand at the notice board');
+    if (typeof m.id !== 'number' || !Number.isInteger(m.id)) return fail('invalid_input');
+    try {
+      const rumour = buyRumour(p.accountId, m.id, this.clock(), this.db);
+      return [{ to: id, type: 'rumour_reply', body: { ok: true, rumour } }, ...this.purse(id)];
+    } catch (err) { return fail(err instanceof Error ? err.message : 'Rumour unavailable'); }
+  }
+
+  private dugAt = new Map<string, number>();
+
+  /** Digs where the room has the player standing on the national map; a find drops the cache at their feet. */
+  dig(id: string): EconEvent[] {
+    const p = this.world.players.get(id);
+    const fail = (error: string): EconEvent[] => [{ to: id, type: 'dig_result', body: { ok: false, error } }];
+    if (!p || isGuest(p.accountId)) return fail('Sign in to dig');
+    if (!p.alive || p.inFight) return fail('Not now');
+    if (!p.region) return fail('There is nothing to dig for here');
+    const now = this.clock();
+    if (now - (this.dugAt.get(p.accountId) ?? 0) < TREASURE.digCooldownMs) return fail('Catch your breath first');
+    this.dugAt.set(p.accountId, now);
+    const at = persistentPosition(this.world.zone, p);
+    const out = digForCache(p.accountId, at, now, this.db);
+    if (!out.found) return [{ to: id, type: 'dig_result', body: { ok: true, found: false, line: digLine(false, out.square) } }];
+    const table = cacheTable();
+    const rolled = rollLootTable(table, this.rng);
+    const shards: Record<string, number> = {};
+    const gear: Record<string, number> = {};
+    for (const [item, n] of Object.entries(rolled.items)) {
+      if (item.startsWith('shard_')) shards[item.slice(6).toUpperCase()] = (shards[item.slice(6).toUpperCase()] ?? 0) + n;
+      else gear[item] = (gear[item] ?? 0) + n;
+    }
+    const pile = createLootPile({
+      x: out.at.x, z: out.at.z, zone: this.world.zone, source: 'villain', nation: 'IGNIS', ownerId: p.accountId, now,
+      contents: { chroma: rolled.coin, shards: shards as LootPile['contents']['shards'], materials: {}, gear },
+    }, this.db);
+    this.piles.set(pile.id, pile);
+    return [
+      { to: id, type: 'dig_result', body: { ok: true, found: true, line: digLine(true, out.square), pile: pile.id } },
+      { type: 'loot_new', body: { pile: this.pileView(pile) } },
+      ...this.maps(id),
+    ];
+  }
+
   /** "Pick up pile N": checked against where the room has the player. */
   claim(id: string, raw: unknown): EconEvent[] {
     const m = asRecord(raw);
@@ -327,9 +406,12 @@ export class ZoneEconomy {
       if (pile?.source === 'player_death' && pile.ownerId !== p.accountId) {
         reportCrimeNear({ zone: this.world.zone, x: pile.x, z: pile.z, kind: 'theft', now: this.clock() });
       }
+      // A foe's chest now and then holds a treasure map.
+      const map = pile && pile.source !== 'player_death' && !pile.chest ? mapFromChest(p.accountId, this.clock(), this.db, this.rng) : null;
       return [
         { to: id, type: 'loot_result', body: { pile: pileId, ok: true, contents } },
         { type: 'loot_gone', body: { id: pileId, by: id } },
+        ...(map ? [{ to: id, type: 'map_found', body: { maps: mapsOf(p.accountId, this.db), id: map.mapId, name: map.square.name } }] : []),
         ...this.purse(id),
       ];
     } catch (err) {

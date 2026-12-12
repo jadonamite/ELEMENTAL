@@ -22,7 +22,7 @@ import type { HaggleReply, LootPile, Merchant, Quote, SentryFine, Standing } fro
 import { CountingHouseWindow } from './counting-house-window.js';
 import { httpDoor, RoomDoor, type MoneyDoor, type RoomChannel, type TradeState } from './door.js';
 import { describeLoot, itemName } from './items.js';
-import { NoticeBoardWindow } from './notice-board-window.js';
+import { NoticeBoardWindow, type NoticeBoardRumours } from './notice-board-window.js';
 import { SatchelWindow } from './satchel-window.js';
 import { ShopWindow } from './shop-window.js';
 import { TradeWindow } from './trade-window.js';
@@ -72,6 +72,8 @@ export interface TownEconomyEvents {
   deathDropped?(pile: LootPile): void;
   /** The outlaw holding the hero's drop was killed; it now lies where he fell. */
   dropReleased?(pile: LootPile): void;
+  /** The notice board's rumours and pinned maps, when the world is online. */
+  board?: NoticeBoardRumours;
 }
 
 export class TownEconomy {
@@ -163,6 +165,7 @@ export class TownEconomy {
       accountId: () => this.accountId,
       bounties: () => fetchOpenBounties(),
       chronicle: () => fetchDailyChronicle(),
+      ...(events.board ? { rumours: events.board } : {}),
       isGuest: () => isGuestSession(),
     });
     this.tradeWindow = new TradeWindow({

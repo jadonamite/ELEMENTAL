@@ -26,6 +26,7 @@ export type LedgerReason =
   | 'loot_expired'
   | 'training_tithe'
   | 'awakening_burn'
+  | 'rumour_bought'
   | 'repair_fee'
   | 'upkeep_fee'
   | 'shop_purchase'

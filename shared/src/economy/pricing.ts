@@ -35,6 +35,7 @@ export interface QuoteParams {
   now?: number;
   nation?: string;
   firestormMultiplier?: number | undefined;
+  caravanMultiplier?: number | undefined;
   surgeElement?: string | null | undefined;
   surgeMultiplier?: number | undefined;
 }

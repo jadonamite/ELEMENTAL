@@ -2,6 +2,7 @@ import type { ArmourCatalogue } from './armour.js';
 import { DROPS_CONFIG } from './constants.js';
 import { calculateVillainDrop } from './loot.js';
 import { COLOURS } from './worldLoot.js';
+import { TREASURE } from '../world/treasure.js';
 
 /**
  * The game's drop odds as on-chain loot tables. A table pays a fixed coin amount and, per group, at
@@ -51,7 +52,35 @@ export function chainLootTables(armour: ArmourCatalogue): ChainLootTable[] {
       tables.push({ key: `villain.${kind}.${nation}`, coin: odds.chroma, groups });
     }
   }
+  // A buried cache: its coin, a shard of any colour three times in four, and IGNIS armour at twice a foe's odds.
+  const quarter = LOOT_ROLL_RANGE / 4 * 0.75;
+  const ignisArmour = Object.values(armour.pieces)
+    .filter((p) => p.nation === 'IGNIS' && p.dropChance > 0)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const cacheArmour: ChainLootOption[] = [];
+  let cat = 0;
+  for (const p of ignisArmour) {
+    const to = Math.min(LOOT_ROLL_RANGE, cat + slice(p.dropChance * 2));
+    if (to > cat) cacheArmour.push({ item: p.id, from: cat, to, count: 1 });
+    cat = to;
+  }
+  tables.push({
+    key: TREASURE.lootTable,
+    coin: TREASURE.coin,
+    groups: [COLOURS.map((c, i) => ({ item: shardOf(c), from: Math.round(i * quarter), to: Math.round((i + 1) * quarter), count: 1 })), ...(cacheArmour.length ? [cacheArmour] : [])],
+  });
   const each = slice(DROPS_CONFIG.monsterChromaraDropChance / COLOURS.length);
   tables.push({ key: 'monster.chromara', coin: 0, groups: [COLOURS.map((c, i) => ({ item: shardOf(c), from: i * each, to: (i + 1) * each, count: 1 }))] });
   return tables;
+}
+
+/** A table rolled off chain, with the same odds the contract uses: its coin and at most one item per group. */
+export function rollLootTable(table: ChainLootTable, rng: () => number = Math.random): { coin: number; items: Record<string, number> } {
+  const items: Record<string, number> = {};
+  for (const group of table.groups) {
+    const roll = Math.floor(rng() * LOOT_ROLL_RANGE);
+    const hit = group.find((o) => roll >= o.from && roll < o.to);
+    if (hit) items[hit.item] = (items[hit.item] ?? 0) + hit.count;
+  }
+  return { coin: table.coin, items };
 }

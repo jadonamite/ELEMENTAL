@@ -254,6 +254,42 @@ export function migrateDatabase(database: DatabaseSync): void {
       awakened INTEGER NOT NULL,
       PRIMARY KEY (account_id, season)
     );
+    CREATE TABLE IF NOT EXISTS rumours (
+      id INTEGER PRIMARY KEY,
+      sealed_at INTEGER NOT NULL,
+      opens_by INTEGER NOT NULL,
+      seal TEXT NOT NULL,
+      kind INTEGER NOT NULL,
+      target INTEGER NOT NULL,
+      at INTEGER NOT NULL,
+      salt TEXT NOT NULL,
+      opened_at INTEGER,
+      applied_at INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS rumour_reads (
+      rumour_id INTEGER NOT NULL,
+      account_id TEXT NOT NULL,
+      read_at INTEGER NOT NULL,
+      PRIMARY KEY (rumour_id, account_id)
+    );
+    CREATE TABLE IF NOT EXISTS caches (
+      id INTEGER PRIMARY KEY,
+      square TEXT NOT NULL,
+      spot_x INTEGER NOT NULL,
+      spot_z INTEGER NOT NULL,
+      buried_at INTEGER NOT NULL,
+      rumour_id INTEGER,
+      claimed_by TEXT,
+      claimed_at INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS treasure_maps (
+      id INTEGER PRIMARY KEY,
+      cache_id INTEGER NOT NULL,
+      holder TEXT,
+      drawn_at INTEGER NOT NULL,
+      source TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_treasure_maps_holder ON treasure_maps(holder);
     CREATE TABLE IF NOT EXISTS allborn_found (
       account_id TEXT NOT NULL,
       record_id TEXT NOT NULL,

@@ -40,6 +40,7 @@ export class GameInput {
   conversation?: { active(): boolean; choose(index: number): boolean; step(direction: number): void; confirm(): boolean };
   onDuelToggle?: () => void;
   onSatchelToggle?: () => void;
+  onMapsToggle?: () => void;
   onTechnique?: () => void;
   onJump?: () => void;
 
@@ -161,6 +162,7 @@ export class GameInput {
     else if (action === 'technique') this.onTechnique?.();
     else if (action === 'duel') this.onDuelToggle?.();
     else if (action === 'satchel') this.onSatchelToggle?.();
+    else if (action === 'maps') this.onMapsToggle?.();
     else if (action === 'menu') { this.clear(); this.onMenu?.(); }
     this.onAction?.(action);
     return true;

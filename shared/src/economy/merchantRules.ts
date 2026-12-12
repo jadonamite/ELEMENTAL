@@ -371,6 +371,8 @@ export interface QuoteEvaluationParams {
   nation?: string;
   ownerMultiplier?: number | undefined;
   firestormMultiplier?: number | undefined;
+  /** A rich caravan in town (a rumour come true): prices times this. */
+  caravanMultiplier?: number | undefined;
   /** While the world boss sleeps, the element it will wake in: that element's shards cost more. */
   surgeElement?: string | null | undefined;
   surgeMultiplier?: number | undefined;
@@ -512,6 +514,16 @@ export function evaluateMerchantQuote(params: QuoteEvaluationParams): Quote {
       rule: 'world_director_firestorm',
       effect: fireMult - 1,
       words: fireWords,
+    });
+  }
+
+  // Rule 6a: a rich caravan in town sells cheap while it stays.
+  if (typeof params.caravanMultiplier === 'number' && params.caravanMultiplier !== 1.0) {
+    runningPrice = Math.round(runningPrice * params.caravanMultiplier);
+    steps.push({
+      rule: 'rumour_caravan',
+      effect: params.caravanMultiplier - 1,
+      words: 'A rich caravan is in town and its goods are everywhere; the merchants cut their prices to keep up.',
     });
   }
 

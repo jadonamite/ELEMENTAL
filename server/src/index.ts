@@ -9,6 +9,7 @@ import { recordWin } from './economy/climbService.js';
 import { onKill } from './net/kill-hook.js';
 import { isGuest } from './net/money.js';
 import { EmptyRoom } from './rooms/EmptyRoom.js';
+import { tickRumours } from './story/rumourService.js';
 import { ZoneRoom } from './rooms/ZoneRoom.js';
 
 try {
@@ -56,6 +57,8 @@ const host = process.env.HOST || '127.0.0.1';
 await server.listen(port, host);
 startEconomyLoop();
 startZama();
+// The world director seals, opens and applies the notice boards' rumours.
+setInterval(() => { try { tickRumours(); } catch (e) { console.log(`[rumours] ${e}`); } }, 60_000).unref();
 console.log(`ELEMENTS server listening on http://${host}:${port}`);
 
 export { server, transport, port };

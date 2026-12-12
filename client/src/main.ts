@@ -26,6 +26,8 @@ import { freePlotViews, samplePlots } from './world/plot-buildings.js';
 import { RecordPanel } from './ui/record-panel.js';
 import { AllbornTrail } from './story/allborn-trail.js';
 import { AwakeningShrine } from './story/awakening-shrine.js';
+import { sampleMaps, TreasureMaps } from './story/treasure-maps.js';
+import './story/treasure-maps.css';
 import { LandStation } from './economy/land-station.js';
 import { LAND_FIELDS } from '../../shared/src/economy/land.js';
 import { HOLLOW, HOLLOW_GATE, riseWindow } from '../../shared/src/economy/world-boss.js';
@@ -76,7 +78,7 @@ import { MissionTracker } from './story/mission-tracker.js';
 import { playerPerson } from './life/crowd.js';
 import { MasterPost } from './story/master-post.js';
 import { getNationIntroConfig } from '../../shared/src/story/nation-intro.js';
-import { enrolClimb, fetchAllborn, fetchClimb, readAllbornRecord, reportTrialWon } from './economy/api.js';
+import { enrolClimb, fetchAllborn, fetchClimb, fetchRumours, readAllbornRecord, reportTrialWon } from './economy/api.js';
 import { Group, MeshStandardMaterial, Vector3 } from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { ClientRobberGang } from './agents/outlaws/robberGang.js';
@@ -668,6 +670,16 @@ async function main(): Promise<void> {
     hush: () => isDim && !isVakna,
     awakened: () => { window.setTimeout(() => window.location.reload(), 6000); },
   }) : null;
+  // Treasure maps: read with M; dug with E inside a marked square of the IGNIS land, which Sindr's scene streams.
+  // ?maps=sample shows two maps offline, for a screenshot of the window.
+  const treasureMaps = zone ? new TreasureMaps({
+    notice: (msg) => notice(msg),
+    here: () => (inSindr ? toGlobal(controller.position, LEGACY_SINDR_ORIGIN) : null),
+    dug: () => sound.playImpact(false, true),
+  }, params.get('maps') === 'sample' ? sampleMaps() : []) : null;
+  cleanup.push(() => treasureMaps?.dispose());
+  input.onMapsToggle = () => treasureMaps?.toggle();
+  if (params.get('maps') === 'sample' && params.has('mapsOpen')) treasureMaps?.open();
   // Offline nothing is held, so every plot stands free; ?plots=sample shows a settled field to look at.
   if (fieldZone && !playingOnline) fieldZone.plots.show(params.get('plots') === 'sample' ? samplePlots(fieldOfSindr) : freePlotViews(fieldOfSindr));
   const forgeStation = zone && (inSindr || inField) ? new ForgeStation(inField ? fieldOfSindr.zone : 'sindr', {
@@ -688,6 +700,7 @@ async function main(): Promise<void> {
     () => landStation?.contextOffer() ?? null,
     () => allbornTrail?.contextOffer(controller.position) ?? null,
     () => awakeningShrine?.contextOffer() ?? null,
+    () => treasureMaps?.contextOffer(controller.position) ?? null,
     () => storyMission?.contextOffer() ?? null,
     () => masterPost?.contextOffer(controller.position) ?? null,
     () => {
@@ -969,6 +982,7 @@ async function main(): Promise<void> {
     stallOpened: (m, quotes) => void lifeSystem?.stallSays(m.id, m.nation, 'talk', stallFacts(m, quotes, balance.speech.stall.priceMoved)),
     stallBought: (m) => void lifeSystem?.stallSays(m.id, m.nation, 'sale_made'),
     stallSold: (m) => void lifeSystem?.stallSays(m.id, m.nation, 'bought_from_player'),
+    ...(treasureMaps ? { board: treasureMaps.board(fetchRumours) } : {}),
     lootClaimed: (pileId) => { if (activeDropTarget?.pileId === pileId) showDrop(null); },
     deathDropped: (pile) => markDrop(pile, (fallPosition ?? controller.position).y),
     dropReleased: (pile) => {
@@ -1607,6 +1621,7 @@ async function main(): Promise<void> {
       fieldRoad?.goOnline(session.channel);
       landStation?.goOnline(session.channel);
       awakeningShrine?.goOnline(session.channel);
+      treasureMaps?.goOnline(session.channel);
       bossFight?.goOnline(session);
       chatBox?.goOnline(session.channel, () => session.you);
       forgeStation?.goOnline(session.channel);

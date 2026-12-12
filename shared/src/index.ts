@@ -20,3 +20,5 @@ export * from './growth/climb.js';
 export * from './growth/awakening.js';
 export * from './story/missions.js';
 export * from './story/allborn.js';
+export * from './world/rumours.js';
+export * from './world/treasure.js';

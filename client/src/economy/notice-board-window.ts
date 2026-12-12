@@ -1,14 +1,23 @@
-import { type Bounty, type DailyChronicle, type Standing } from './api.js';
+import { type BoardRumours, type Bounty, type DailyChronicle, type SealedRumour, type Standing } from './api.js';
 import './notice-board-window.css';
 
 // The notice board in the market square: what the watch has against you, who else it is paying
 // for, and the daily market chronicle. It reads; it does not trade or change a thing.
+
+/** The rumours on the board and what a player may do with them (BUILD-LIST 7). */
+export interface NoticeBoardRumours {
+  read(): Promise<BoardRumours | null>;
+  /** Pays to read a sealed rumour early; resolves with it read, or throws the board's refusal. */
+  buy(id: number): Promise<SealedRumour>;
+  takeMap(): void;
+}
 
 export interface NoticeBoardEvents {
   standing(): Standing;
   accountId(): string | null;
   bounties(): Promise<Bounty[]>;
   chronicle?(): Promise<DailyChronicle | null>;
+  rumours?: NoticeBoardRumours;
   isGuest(): boolean;
 }
 
@@ -130,6 +139,8 @@ export class NoticeBoardWindow {
       </div>`
       : '';
 
+    const rumoursHtml = await this.rumoursHtml();
+
     this.el.innerHTML = `
       <div class="notice-board-panel">
         <div class="notice-board-header">
@@ -141,6 +152,7 @@ export class NoticeBoardWindow {
         </div>
         <div class="notice-board-body">
           ${standingHtml}
+          ${rumoursHtml}
           ${chronicleHtml}
           <div class="notice-board-section">
             <h3 class="notice-board-heading">Posted by the watch</h3>
@@ -152,5 +164,65 @@ export class NoticeBoardWindow {
     `;
 
     this.el.querySelector('.notice-board-close')?.addEventListener('click', () => this.close());
+    this.el.querySelectorAll<HTMLButtonElement>('[data-rumour]').forEach((b) => b.addEventListener('click', () => void this.buy(Number(b.dataset.rumour), b)));
+    this.el.querySelector<HTMLButtonElement>('[data-take-map]')?.addEventListener('click', (e) => {
+      (e.currentTarget as HTMLButtonElement).disabled = true;
+      this.events.rumours?.takeMap();
+      setTimeout(() => void this.render(), 900);
+    });
+  }
+
+  private async buy(id: number, button: HTMLButtonElement): Promise<void> {
+    button.disabled = true;
+    try {
+      await this.events.rumours!.buy(id);
+      await this.render();
+    } catch (err) {
+      button.disabled = false;
+      const row = button.closest('.notice-board-row');
+      const p = document.createElement('span');
+      p.className = 'notice-board-reason';
+      p.textContent = err instanceof Error ? err.message : 'The rumour could not be bought';
+      row?.appendChild(p);
+    }
+  }
+
+  /** Sealed rumours, the latest opened ones with their proof, and any map pinned to the board. */
+  private async rumoursHtml(): Promise<string> {
+    if (!this.events.rumours) return '';
+    const board = await this.events.rumours.read();
+    if (!board) return '';
+    const guest = this.events.isGuest();
+    const sealed = board.sealed.map((r) => `
+      <li class="notice-board-row">
+        <div class="notice-board-row-head">
+          <span class="notice-board-name">A sealed rumour</span>
+          <span class="notice-board-reward">${r.read ? escape(r.read.when) : `${r.price} CHROMA`}</span>
+        </div>
+        ${r.read
+          ? `<span class="notice-board-reason">${escape(r.read.words)}</span>`
+          : `<span class="notice-board-reason">Sealed ${escape(r.seal.slice(0, 12))}. Whoever pays may read it before it happens.</span>
+             ${guest ? '' : `<button class="notice-board-buy" type="button" data-rumour="${r.id}">Read it for ${r.price} CHROMA</button>`}`}
+      </li>`).join('');
+    const opened = board.opened.map((r) => `
+      <li class="notice-board-row">
+        <div class="notice-board-row-head">
+          <span class="notice-board-name">${r.holding ? 'Happening now' : 'Posted'}</span>
+          <span class="notice-board-reward">${escape(r.when)}</span>
+        </div>
+        <span class="notice-board-reason">${escape(r.words)}</span>
+        <span class="notice-board-proof" title="sha256 of id:kind:target:time:salt">Sealed ${escape(r.seal.slice(0, 12))}, opened with salt ${escape(r.proof.salt.slice(0, 12))}</span>
+      </li>`).join('');
+    const map = board.pinnedMaps > 0
+      ? `<p class="notice-board-marked">A treasure map is pinned here.${guest ? ' Sign in to take it.' : ''}</p>
+         ${guest ? '' : '<button class="notice-board-buy" type="button" data-take-map>Take the map</button>'}`
+      : '';
+    return `
+      <div class="notice-board-section">
+        <h3 class="notice-board-heading">Rumours</h3>
+        ${board.sealed.length ? `<ul class="notice-board-list">${sealed}</ul>` : '<p class="notice-board-empty">No rumour is going round today.</p>'}
+        ${map}
+        ${board.opened.length ? `<h3 class="notice-board-heading">Rumours come true</h3><ul class="notice-board-list">${opened}</ul>` : ''}
+      </div>`;
   }
 }

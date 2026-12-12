@@ -53,6 +53,8 @@ const VIEWS = [
   { town: 'chromara', name: 'allborn-chromara-arena', view: '82,-26,0' },
   { town: 'chromara', name: 'allborn-chromara-lantern-lane', view: '12,44,1.5708' },
   { town: 'sindr', name: 'sindr-shrine-kneel', view: '-4,-6,0' },
+  { town: 'sindr', name: 'treasure-maps-window', view: '-4,-6,0', extra: { maps: 'sample', mapsOpen: '' } },
+  { town: 'sindr', name: 'dig-square-back-hills', view: '437,-380,0' },
 ];
 const HOURS = [{ tag: 'day', night: 0 }, { tag: 'dusk', night: 0.5 }];
 
