@@ -1115,6 +1115,7 @@ async function main(): Promise<void> {
 
   const homeMenu = new HomeMenu({
     inTown,
+    zone: inHollow ? 'hollow' : inField ? fieldOfSindr.zone : homeTown ? homeTown.zone : inCity ? 'chromara' : 'sindr',
     getCharacterState: () => ({ element: kitElement, isDim, tier: fight.tier }),
     onOpenPicker: () => picker?.open(true),
     onOpenCreator: () => picker?.open(true),

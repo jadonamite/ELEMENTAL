@@ -341,6 +341,51 @@ body.selecting #home-hud-button {
 .nation-drop.is-outlaw { border-style: dashed; }
 .nation-you[hidden], .nation-drop[hidden] { display: none; }
 
+/* The world map: the painted world, IGNIS's own bake over it, roads, coach lines, names that come in as the map
+   zooms (.is-off below their zoom), the nations' names that fade once close. */
+.world-map { position: relative; background: #123a5c; }
+.world-ground, .world-roads { position: absolute; inset: 0; width: 100%; height: 100%; }
+.world-ground { display: block; object-fit: fill; user-select: none; pointer-events: none; }
+.world-ignis { position: absolute; image-rendering: auto; pointer-events: none; }
+.world-roads { pointer-events: none; overflow: visible; }
+.world-road { fill: none; stroke: rgb(240 228 196 / .85); stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.world-road.is-avenue, .world-road.is-ring { stroke: rgb(244 234 210 / .55); stroke-width: 1; }
+.world-road.is-track { stroke: rgb(240 228 196 / .6); stroke-width: 1; stroke-dasharray: 4 3; }
+.world-road.is-march { stroke: #fff2cf; stroke-width: 2.2; }
+.world-road.is-way { stroke: rgb(246 231 200 / .8); stroke-width: 1.4; stroke-dasharray: 7 5; }
+.world-coach { fill: none; stroke: rgb(255 154 60 / .7); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.world-place, .world-nation { position: absolute; pointer-events: none; white-space: nowrap; transform-origin: 0 50%; }
+.world-place {
+  transform: translate(-4px, -50%) scale(var(--inv, 1));
+  padding-left: 12px;
+  color: #fffaf0;
+  font: var(--font-weight-medium) 11px/1 var(--font-family-body);
+  text-shadow: 0 1px 2px #000, 0 0 5px rgb(0 0 0 / .85);
+  transition: opacity var(--duration-normal) var(--ease-out);
+}
+.world-place::before { content: ''; position: absolute; left: 0; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: #efe3c6; box-shadow: 0 0 0 1.5px #1a1210; }
+.world-place.tier-1 { font: var(--font-weight-bold) var(--font-size-sm)/1 var(--font-family-display); letter-spacing: var(--letter-spacing-widest); }
+.world-place.tier-1::before { width: 10px; height: 10px; margin-top: -5px; background: #fff5dc; }
+.world-place.is-fort::before { border-radius: 1px; }
+.world-place.is-shrine::before { border-radius: 1px; transform: rotate(45deg); background: #ff8a2a; }
+.world-place.is-isle, .world-place.is-wild, .world-place.is-camp { font-style: italic; }
+.world-place.is-isle::before, .world-place.is-wild::before, .world-place.is-ward::before, .world-place.is-dig::before { display: none; }
+.world-place.is-ward { color: rgb(255 250 240 / .8); letter-spacing: .12em; text-transform: uppercase; font-size: 10px; }
+.world-place.is-capital { display: none; }
+.world-nation {
+  display: grid;
+  justify-items: center;
+  transform: translate(-50%, -50%) scale(var(--inv, 1));
+  transform-origin: 50% 50%;
+  color: #fff6e0;
+  text-shadow: 0 1px 3px #000, 0 0 10px rgb(0 0 0 / .7);
+  transition: opacity var(--duration-normal) var(--ease-out);
+}
+.world-nation b { font: var(--font-weight-bold) clamp(18px, 2.2vw, 28px)/1 var(--font-family-display); letter-spacing: .28em; }
+.world-nation i { margin-top: 4px; font: italic var(--font-size-xs)/1 var(--font-family-body); opacity: .9; }
+.world-map.is-close .world-nation { opacity: 0; }
+.world-map .is-off { opacity: 0; visibility: hidden; }
+
 .atlas-scale {
   position: absolute;
   z-index: 2;

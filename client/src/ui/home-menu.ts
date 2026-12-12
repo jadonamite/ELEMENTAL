@@ -8,6 +8,8 @@ import type { WaypointDropTarget } from '../story/waypoint-marker.js';
 
 export interface HomeMenuOptions {
   inTown: boolean;
+  /** The zone the player stands in, to place them on the world map. */
+  zone?: string | undefined;
   getCharacterState: () => { element: string; isDim: boolean; tier: number };
   onOpenPicker: () => void;
   onOpenCreator: () => void;
@@ -72,7 +74,7 @@ export class HomeMenu {
 
         <div class="home-menu-body">
           <div class="home-tab-pane active" id="pane-missions"><div class="mission-journal"></div></div>
-          <div class="home-tab-pane" id="pane-map">${globalMapMarkup(options.inTown)}</div>
+          <div class="home-tab-pane" id="pane-map">${globalMapMarkup(options.inTown, options.zone)}</div>
           <div class="home-tab-pane" id="pane-abilities">${abilitiesMarkup(character.element, character.isDim, character.tier)}</div>
           <div class="home-tab-pane" id="pane-help"><div class="controls-help"></div></div>
           <div class="home-tab-pane" id="pane-modes">
@@ -195,6 +197,7 @@ export class HomeMenu {
     this.bindEvents();
     this.mapHandle = bindGlobalMap(this.overlay, {
       inTown: options.inTown,
+      zone: options.zone,
       navigateToSindr: () => this.navigate({ town: '' }, ['arena']),
       shrineState: options.shrineState,
       getPlayerPosition: options.getPlayerPosition,

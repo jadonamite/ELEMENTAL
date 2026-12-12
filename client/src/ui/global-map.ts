@@ -7,14 +7,16 @@ import {
 } from '../../../shared/src/index.js';
 import type { ShrineState } from '../shrine-state.js';
 import type { LandImage } from '../world/land-map.js';
-import { mapPercent, nationMapMarkup, paintNationMap } from './nation-map.js';
-import { IGNIS } from '../../../shared/src/world/ignis/coordinates.js';
-import { SETTLEMENTS } from '../../../shared/src/world/ignis/settlements.js';
+import { paintNationMap } from './nation-map.js';
+import { ZONE_NATION, isWorldZone, type WorldNation } from '../../../shared/src/world/atlas/world.js';
+import { REGION_FRAMES, WORLD_SPAN, regionPlaces, worldMapMarkup, worldPercent, zonePointToWorld } from './world-map.js';
 import type { WaypointDropTarget } from '../story/waypoint-marker.js';
 export type MapRegion = 'IGNIS' | 'AQUES' | 'TERRA' | 'AURA' | 'CHROMARA';
 
 export interface GlobalMapOptions {
   inTown: boolean;
+  /** The zone the player stands in ('sindr', 'chromara', 'varda' ...), to place them on the world map. */
+  zone?: string | undefined;
   navigateToSindr: () => void;
   shrineState?: ShrineState | undefined;
   getPlayerPosition?: (() => { x: number; y: number; z: number }) | undefined;
@@ -28,30 +30,26 @@ export interface GlobalMapOptions {
   close?: (() => void) | undefined;
 }
 
-/** Closest zoom: the ground image is 16 m a pixel, about twice as fine as a laptop-sized map; past 4x it only blurs. */
-const MAX_ZOOM = 4;
+/** Closest zoom: the whole world fits at 1x; at 14x a laptop-sized map shows a town and its roads. */
+const MAX_ZOOM = 14;
 
-const REGIONS: ReadonlyArray<{
-  id: MapRegion;
-  name: string;
-  subtitle: string;
-  detail: string;
-  places: readonly string[];
-  ready: boolean;
-}> = [
-  { id: 'IGNIS', name: 'IGNIS', subtitle: 'The forge nation', detail: 'Sixteen kilometres of ash, pine and lava from the East Border Fort to the sea. Light a shrine to wake there after a fall, and travel between the ones you have lit.', places: SETTLEMENTS.map(s => s.name), ready: true },
-  { id: 'AQUES', name: 'AQUES', subtitle: 'The river nation', detail: 'The nation is part of the world design. Its regional map and travel route are not in this build yet.', places: ['River delta', 'Glacial fjord', 'Polar sanctuary'], ready: false },
-  { id: 'TERRA', name: 'TERRA', subtitle: 'The ochre nation', detail: 'The nation is part of the world design. Its regional map and travel route are not in this build yet.', places: ['Canyon fortress', 'Quarry'], ready: false },
-  { id: 'AURA', name: 'AURA', subtitle: 'The high nation', detail: 'The nation is part of the world design. Its regional map and travel route are not in this build yet.', places: ['High spire sanctuary'], ready: false },
-  { id: 'CHROMARA', name: 'CHROMARA', subtitle: 'The neutral city', detail: 'The central city holds the main market, the Edict, the Lord’s treasury and the world boss. This location is not playable in the current build.', places: ['The main market', 'The Edict', 'The treasury', 'World boss'], ready: false },
+const REGIONS: ReadonlyArray<{ id: MapRegion; name: string; subtitle: string; detail: string }> = [
+  { id: 'CHROMARA', name: 'CHROMARA', subtitle: 'The Lord’s capital', detail: 'The capital at the heart of the world. The Edict Quarter, the market, the treasury and the Arena stand inside three rings of canals and wards, and the Hollow lies under the south gate. Four bridges carry the march roads over the straits to the nations.' },
+  { id: 'IGNIS', name: 'IGNIS', subtitle: 'The forge nation', detail: 'Ash, pine and lava under the Forge Mountain, from the East Border Fort on the strait to Salt Quay on the open sea. Light a shrine to wake there after a fall, and travel between the ones you have lit.' },
+  { id: 'AQUES', name: 'AQUES', subtitle: 'The river nation', detail: 'The Azure and the Tilt wind through water meadows and meres to Varda and the sea at Saltmere. The Delta Road crosses the south strait from the capital to Weir Station.' },
+  { id: 'TERRA', name: 'TERRA', subtitle: 'The ochre nation', detail: 'Mesas and canyons cut by the Ochre Rift, with Halda under the Lord’s Bastion. The West March Road crosses the strait from the capital to the Bastion.' },
+  { id: 'AURA', name: 'AURA', subtitle: 'The high nation', detail: 'A plateau over the North March cliffs, climbing north to the snows. Naust stands on the cliff edge facing the capital, with the Lord’s Spire above it.' },
 ];
 
-export function globalMapMarkup(inTown: boolean): string {
-  const current = inTown ? 'IGNIS' : '';
+/** The region a zone lies in, or none outside the world (the arena, the menus). */
+const regionOfZone = (zone: string | undefined): MapRegion | null => (zone && isWorldZone(zone) ? ZONE_NATION[zone] as WorldNation : null);
+
+export function globalMapMarkup(inTown: boolean, zone?: string): string {
+  const current = regionOfZone(zone ?? (inTown ? 'sindr' : undefined)) ?? '';
   return `
     <section class="atlas-screen" aria-label="World map">
-      <div class="atlas-map" role="group" aria-label="Map of Ignis to scale">
-        <div class="atlas-layer">${nationMapMarkup()}</div>
+      <div class="atlas-map" role="group" aria-label="Map of the world to scale">
+        <div class="atlas-layer">${worldMapMarkup()}</div>
         <div class="atlas-zoom" role="group" aria-label="Map zoom controls">
           <button type="button" class="atlas-zoom-out" aria-label="Zoom out">−</button>
           <output class="atlas-zoom-level" aria-live="polite">100%</output>
@@ -80,7 +78,7 @@ export function globalMapMarkup(inTown: boolean): string {
           <p class="atlas-travel-hint"></p>
         </div>
         <button type="button" class="home-btn primary atlas-enter" hidden>Enter Sindr</button>
-        <p class="atlas-travel-note">Travel between regions is not available yet.</p>
+        <p class="atlas-travel-note">Coaches leave Sindr’s East Gate for Chromara and for each nation’s home town, and run back the same way. The roads on the map are the ways they take.</p>
       </aside>
     </section>`;
 }
@@ -120,7 +118,7 @@ export function bindGlobalMap(
   let scale = 1;
   let panX = 0;
   let panY = 0;
-  let currentSelected: MapRegion = inTown ? 'IGNIS' : 'CHROMARA';
+  let currentSelected: MapRegion = regionOfZone(options.zone ?? (inTown ? 'sindr' : undefined)) ?? 'CHROMARA';
   let drag: { pointerId: number; x: number; y: number; panX: number; panY: number } | undefined;
   const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
   const paint = (): void => {
@@ -133,6 +131,8 @@ export function bindGlobalMap(
     layer.style.setProperty('--inv', String(1 / scale));
     if (zoomLevel) zoomLevel.value = `${Math.round(scale * 100)}%`;
     map.classList.toggle('is-zoomed', scale > 1.01);
+    for (const item of zoomed) item.classList.toggle('is-off', scale < Number(item.dataset.min ?? 1) - 0.01);
+    nation?.classList.toggle('is-close', scale > 3);
     drawScale();
   };
   const syncVisualTransform = (): void => {
@@ -159,35 +159,40 @@ export function bindGlobalMap(
     panY = y - rect.top - worldY * scale;
     paint();
   };
-  const nation = root.querySelector<HTMLElement>('.nation-map');
-  const ground = root.querySelector<HTMLCanvasElement>('.nation-ground');
-  const pending = root.querySelector<HTMLElement>('.nation-pending');
-  const you = root.querySelector<HTMLElement>('.nation-you');
-  const dropPin = root.querySelector<HTMLElement>('.nation-drop');
+  const nation = root.querySelector<HTMLElement>('.world-map');
+  const ground = root.querySelector<HTMLCanvasElement>('.world-ignis');
+  const you = root.querySelector<HTMLElement>('.world-you');
+  const dropPin = root.querySelector<HTMLElement>('.world-drop');
   const scaleBar = root.querySelector<HTMLElement>('.atlas-scale');
-  const pins = [...root.querySelectorAll<HTMLButtonElement>('.nation-shrine')];
+  const pins = [...root.querySelectorAll<HTMLButtonElement>('.world-shrine')];
+  /** Names and pins that come in as the map zooms: each carries the zoom it appears at. */
+  const zoomed = [...root.querySelectorAll<HTMLElement>('.world-map [data-min]')];
+  const zone = options.zone ?? (inTown ? 'sindr' : undefined);
+  const here = regionOfZone(zone);
   let drawnStep = Infinity;
-  /** Fits the whole nation inside the map area, centred, before any zoom. */
+  /** Fits the whole world inside the map area, centred, before any zoom. */
   const fit = (): void => {
     if (!map || !nation) return;
     const { width, height } = map.getBoundingClientRect();
-    const k = Math.min(width / IGNIS.width, height / IGNIS.depth);
-    nation.style.width = `${IGNIS.width * k}px`;
-    nation.style.height = `${IGNIS.depth * k}px`;
+    const side = Math.min(width, height);
+    nation.style.width = `${side}px`;
+    nation.style.height = `${side}px`;
   };
   /** A bar of a round distance, 60 to 150 px long at the current zoom. */
   function drawScale(): void {
     if (!scaleBar || !nation) return;
     // From the fitted width and the zoom it is heading to, not the box mid-animation.
-    const pxPerMetre = ((parseFloat(nation.style.width) || 1) * scale) / IGNIS.width;
-    const metres = [250, 500, 1000, 2000, 5000].find(m => m * pxPerMetre >= 60) ?? 5000;
+    const pxPerMetre = ((parseFloat(nation.style.width) || 1) * scale) / WORLD_SPAN;
+    const metres = [250, 500, 1000, 2000, 5000, 10000, 20000].find(m => m * pxPerMetre >= 60) ?? 20000;
     (scaleBar.firstElementChild as HTMLElement).style.width = `${Math.round(metres * pxPerMetre)}px`;
     scaleBar.lastElementChild!.textContent = metres >= 1000 ? `${metres / 1000} km` : `${metres} m`;
   }
-  /** Paints the ground from the game's bake; a finer bake replaces a coarser one. */
+  /**
+   * Lays IGNIS's own bake over the painted world when the game has made it (in IGNIS), finer than the world picture;
+   * its sea is left clear so the world's sea and coast show through. A finer bake replaces a coarser one.
+   */
   const drawGround = (): void => {
     const image = options.getLandImage?.();
-    if (pending) pending.textContent = image ? '' : options.getLandImage ? 'Charting Ignis' : 'The map of Ignis is drawn once you are in the nation';
     if (!image || !ground || image.step >= drawnStep) return;
     ground.width = image.nx;
     ground.height = image.nz;
@@ -195,6 +200,7 @@ export function bindGlobalMap(
     if (!ctx) return;
     const pixels = ctx.createImageData(image.nx, image.nz);
     paintNationMap(image, pixels.data);
+    for (let k = 0; k < image.water.length; k++) if (image.water[k] === 2) pixels.data[k * 4 + 3] = 0;
     ctx.putImageData(pixels, 0, 0);
     drawnStep = image.step;
   };
@@ -207,13 +213,16 @@ export function bindGlobalMap(
       pin.classList.toggle('is-lit', isLit);
       pin.setAttribute('aria-label', `${shrine?.name ?? 'Shrine'}, ${isLit ? 'lit' : 'unlit'}`);
     }
-    const at = (scene: { x: number; z: number }): { left: number; top: number } =>
-      mapPercent(scene.x + LEGACY_SINDR_ORIGIN.x, scene.z + LEGACY_SINDR_ORIGIN.z);
+    const at = (scene: { x: number; z: number }): { left: number; top: number } | null => {
+      const w = zonePointToWorld(zone, scene.x, scene.z);
+      return w ? worldPercent(w.x, w.z) : null;
+    };
     const player = inTown ? options.getPlayerPosition?.() : undefined;
+    const spot = player ? at(player) : null;
     if (you) {
-      you.hidden = !player;
-      if (player) {
-        const p = at(player);
+      you.hidden = !spot;
+      if (spot) {
+        const p = spot;
         you.style.left = `${p.left}%`; you.style.top = `${p.top}%`;
         // Forward is (sin, cos) on x and z; the map draws z downward, so the arrow turns by pi minus facing.
         you.style.setProperty('--turn', `${Math.PI - (options.getPlayerFacing?.() ?? Math.PI)}rad`);
@@ -221,10 +230,9 @@ export function bindGlobalMap(
     }
     const drop = options.getDropTarget?.();
     if (dropPin) {
-      const live = !!drop && drop.expiresAt > Date.now();
-      dropPin.hidden = !live;
-      if (live) {
-        const p = at(drop.getPosition());
+      const p = drop && drop.expiresAt > Date.now() ? at(drop.getPosition()) : null;
+      dropPin.hidden = !p;
+      if (p && drop) {
         dropPin.style.left = `${p.left}%`; dropPin.style.top = `${p.top}%`;
         dropPin.classList.toggle('is-outlaw', drop.kind === 'outlaw');
       }
@@ -241,9 +249,9 @@ export function bindGlobalMap(
     });
     title.textContent = region.name;
     description.textContent = region.detail;
-    status.textContent = region.ready ? (inTown ? 'You are here' : 'Available now') : 'Not available yet';
-    status.dataset.ready = String(region.ready);
-    places.replaceChildren(...region.places.map(name => {
+    status.textContent = id === here ? 'You are here' : id === 'IGNIS' || id === 'CHROMARA' ? 'By road and coach' : 'By coach from Sindr';
+    status.dataset.ready = 'true';
+    places.replaceChildren(...regionPlaces(id).map(name => {
       const item = document.createElement('li');
       item.textContent = name;
       return item;
@@ -251,7 +259,7 @@ export function bindGlobalMap(
 
     if (dropWrap) {
       const drop = options.getDropTarget?.();
-      if (drop && id === 'IGNIS') {
+      if (drop && id === (here ?? 'IGNIS')) {
         const remainingSec = Math.max(0, Math.round((drop.expiresAt - Date.now()) / 1000));
         if (remainingSec > 0) {
           dropWrap.hidden = false;
@@ -305,7 +313,7 @@ export function bindGlobalMap(
           return li;
         }));
 
-        const playerPos = options.getPlayerPosition?.();
+        const playerPos = zone === 'sindr' ? options.getPlayerPosition?.() : undefined;
         const currentShrine = playerPos
           ? shrineAt(litSet, playerPos.x + LEGACY_SINDR_ORIGIN.x, playerPos.z + LEGACY_SINDR_ORIGIN.z)
           : null;
@@ -352,13 +360,29 @@ export function bindGlobalMap(
       }
     }
 
-    enter.hidden = !region.ready || inTown;
-    if (inTown && region.ready) enter.textContent = 'Current region';
-    else enter.textContent = 'Enter Sindr';
-    enter.disabled = inTown && region.ready;
-    travelNote.hidden = region.ready;
+    // Out of the world (the arena), Sindr is the way in.
+    enter.hidden = id !== 'IGNIS' || inTown;
+    enter.textContent = 'Enter Sindr';
+    enter.disabled = false;
+    travelNote.hidden = false;
   };
-  buttons.forEach(button => button.addEventListener('click', () => select(button.dataset.region as MapRegion)));
+  /** Flies the map to a region: its centre in the middle of the map at its zoom. */
+  const flyTo = (id: MapRegion): void => {
+    if (!map || !nation) return;
+    const frame = REGION_FRAMES[id], rect = map.getBoundingClientRect();
+    const side = parseFloat(nation.style.width) || Math.min(rect.width, rect.height);
+    const offsetX = (rect.width - side) / 2, offsetY = (rect.height - side) / 2;
+    const at = worldPercent(frame.x, frame.z);
+    scale = frame.zoom;
+    panX = rect.width / 2 - (offsetX + (at.left / 100) * side) * scale;
+    panY = rect.height / 2 - (offsetY + (at.top / 100) * side) * scale;
+    paint();
+  };
+  buttons.forEach(button => button.addEventListener('click', () => {
+    const id = button.dataset.region as MapRegion;
+    select(id);
+    flyTo(id);
+  }));
   zoomIn?.addEventListener('click', () => {
     if (!map) return;
     const rect = map.getBoundingClientRect();
