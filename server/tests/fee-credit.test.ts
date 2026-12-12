@@ -193,6 +193,40 @@ test('two wallet players trade coin: the payer puts it up from the wallet, and t
   } finally { useChainPayout(null); }
 });
 
+test('a wallet player whose trade falls through gets the coin they put up sent back to the wallet', async () => {
+  const db = fresh();
+  onChain('a', db);
+  onChain('b', db, undefined, '0x00000000000000000000000000000000000000a2');
+  onChain('c', db, undefined, '0x00000000000000000000000000000000000000a3');
+  const paid: Array<[string, number]> = [];
+  useChainPayout(async (acct, n) => { paid.push([acct, n]); });
+  try {
+    const world = new ZoneWorld('sindr', () => 0.5);
+    const econ = new ZoneEconomy(world, db, () => 10_000_000, () => 0.99);
+    world.join('A', who('a'), 0);
+    world.join('B', who('b'), 0);
+    world.join('C', who('c'), 0);
+    addFeeCredit('a', H(92), 60, db);
+    econ.offer('A', { with: 'B', chroma: 50 });
+    // Turning to someone else with a smaller offer keeps what the new offer needs and sends back the rest.
+    econ.offer('A', { with: 'C', chroma: 20 });
+    assert.equal(feeCredit('a', db), 20);
+    econ.cancelTrade('A');
+    assert.equal(feeCredit('a', db), 0);
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(paid, [['a', 40], ['a', 20]]);
+    // Walking off sends it back too, but never past a fine they owe in the meantime.
+    addFeeCredit('a', H(93), 5, db);
+    econ.offer('A', { with: 'B', chroma: 5 });
+    chargeTown({ accountId: 'a', amount: 10, reason: 'edict_fine', owe: true, short: '' }, db);
+    econ.leave('A');
+    assert.equal(feeCredit('a', db), -5);
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(paid.length, 2);
+    econ.dispose();
+  } finally { useChainPayout(null); }
+});
+
 test('a wallet player buys a shop from the wallet, and its upkeep comes from what they paid in or else from its takings', async () => {
   const { getMerchant, saveMerchant } = await import('../src/economy/merchantService.js');
   const { ensureSindrMerchants } = await import('../src/economy/agents/agentLoop.js');

@@ -1,7 +1,7 @@
 import { MissionEncounter, townPosition } from '../story/missionEncounter.js';
 import { advanceMission, coachBoarding, coachRoutes, edictRuling, isHomeZone, roadBand, TREASURY_ACCOUNT_ID, type CoachTown, type RoadBand } from '@elements/shared';
 import { payFare } from '../economy/coachService.js';
-import { recordTransaction } from '../economy/ledgerService.js';
+import { adjustChainCredit, chainCredit, recordTransaction } from '../economy/ledgerService.js';
 import { hasActiveBounty } from '../economy/crimeService.js';
 import { nationalRegion } from './coordinates.js';
 import { gateSide } from './gate-watch.js';
@@ -678,7 +678,7 @@ export class ZoneEconomy {
     // A new offer to someone else drops the old one.
     const old = this.offers.get(id);
     const events: EconEvent[] = [];
-    if (old && old.with !== partnerId) events.push(...this.cancelTrade(id));
+    if (old && old.with !== partnerId) events.push(...this.cancelTrade(id, chroma));
     this.offers.set(id, { with: partnerId, chroma, items, accepted: false });
     const back = this.offers.get(partnerId);
     if (back?.with === id) back.accepted = false;
@@ -695,27 +695,50 @@ export class ZoneEconomy {
     return this.settle(id, mine.with);
   }
 
-  cancelTrade(id: string): EconEvent[] {
+  /** `keep`: coin of `id`'s that stays held, for a new offer that replaces the old one. */
+  cancelTrade(id: string, keep = 0): EconEvent[] {
     const mine = this.offers.get(id);
     if (!mine) {
       for (const [otherId, offer] of this.offers.entries()) {
         if (offer.with === id) {
           this.offers.delete(otherId);
+          this.returnHeld(otherId, offer);
           return [{ to: id, type: 'trade', body: { open: false } }, { to: otherId, type: 'trade', body: { open: false, error: 'They walked away' } }];
         }
       }
       return [];
     }
     this.offers.delete(id);
+    this.returnHeld(id, mine, keep);
     const theirs = this.offers.get(mine.with);
     const events: EconEvent[] = [{ to: id, type: 'trade', body: { open: false } }];
     if (theirs?.with === id) {
       this.offers.delete(mine.with);
+      this.returnHeld(mine.with, theirs);
       events.push({ to: mine.with, type: 'trade', body: { open: false, error: 'They walked away' } });
     } else {
       events.push({ to: mine.with, type: 'trade', body: { open: false } });
     }
     return events;
+  }
+
+  /**
+   * A wallet player paid their coin up front to make an offer (requireCoin). When the trade falls through, the
+   * treasury sends what is still held for them back to their wallet, so it doesn't sit there unseen.
+   */
+  private returnHeld(playerId: string, offer: Offer, keep = 0): void {
+    const p = this.world.players.get(playerId);
+    if (!p || offer.chroma <= 0 || !isChainAccount(p.accountId, this.db)) return;
+    const back = Math.min(offer.chroma, chainCredit(p.accountId, this.db) - keep);
+    if (back <= 0) return;
+    try {
+      withSavepoint(this.db, () => {
+        recordTransaction({ from: TREASURY_ACCOUNT_ID, to: p.accountId, amount: back, reason: 'trade_payment', metadata: { action: 'trade_cancelled' }, timestamp: this.clock() }, this.db);
+        adjustChainCredit(p.accountId, -back, this.db, this.clock());
+      });
+    } catch {
+      // No payout running: the coin stays as their credit for the next town charge.
+    }
   }
 
   /** Both accepted: check everything again from the room's own record, then swap in one step. */
