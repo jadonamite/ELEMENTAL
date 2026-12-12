@@ -1,5 +1,6 @@
 import { townPosition } from '../story/missionEncounter.js';
 import { FIRST_SHRINE, wakeShrine, withinLocalBounds } from '@elements/shared';
+import { withinWorld } from './walk.js';
 import { ServerBoss } from './boss.js';
 import type { ActionState, Element, Weapon } from '@elements/shared';
 import { armourOf, outfitOf, isForgedItem, GEAR_BLOWS, RELIC_HITS, standClear, Stamina, actStaminaCost, moveStaminaCost, MOVE_IDS, type MoveId, type StaminaTuning } from '@elements/shared';
@@ -87,6 +88,10 @@ export class ServerPlayer implements Attacker {
   private movedAt: number;
   transferUntil = 0;
   region: NationalRegion | null = null;
+  /** In the open world: where the player came out onto it, where they wake if they fall there. */
+  wildsWake: { x: number; y: number; z: number } | null = null;
+  /** The room's own test of a reported position, where it is not IGNIS's regions or a town's few kilometres. */
+  withinBounds: ((p: { x: number; y: number; z: number }) => boolean) | null = null;
   /** Shrines this player has lit (the first always); the room loads them on join. */
   lit = new Set<string>([FIRST_SHRINE]);
   readonly history = new PoseHistory(1.5);
@@ -280,7 +285,7 @@ export class ServerPlayer implements Attacker {
     const position = { x: x!, y: y!, z: z! };
     const town = this.region ? townPosition(this.region.id, position) : position;
     if (!this.arrivalRegistered && town.x > 51) return false;
-    if (this.region ? !regionContains(this.region, position) : !withinLocalBounds(position)) return false;
+    if (this.region ? !regionContains(this.region, position) : !(this.withinBounds ?? withinLocalBounds)(position)) return false;
     const elapsed = Math.max(0, now - this.movedAt);
     const moved = Math.hypot(x! - this.x, z! - this.z, this.region ? y! - this.y : 0);
     const warping = this.warpWindow > 0;
@@ -388,6 +393,7 @@ export class ZoneWorld {
     const region = nationalRegion(this.zone);
     if (region && this.zone !== SPAWN_REGION) throw new Error('A crossing token is required');
     const p = new ServerPlayer(id, who, this.layout.respawn, now);
+    if (this.zone === 'wilds') p.withinBounds = withinWorld;
     if (region) p.enterRegion(region, networkPosition(this.zone, NATIONAL_SPAWN), now);
     this.players.set(id, p);
     return p;
@@ -472,7 +478,14 @@ export class ZoneWorld {
    * region's shrine is reached by the room moving them there); in the old town, at its spawn.
    */
   private wake(p: ServerPlayer, now: number): WorldEvent {
-    if (!p.region) return { type: 'revived', to: p.id, x: this.layout.respawn.x, z: this.layout.respawn.z };
+    if (p.wildsWake) {
+      const at = p.wildsWake;
+      return { type: 'revived', to: p.id, x: at.x, y: at.y, z: at.z };
+    }
+    if (!p.region) {
+      const r = this.layout.respawn;
+      return { type: 'revived', to: p.id, x: r.x, z: r.z, ...(r.y !== undefined ? { y: r.y } : {}) };
+    }
     const fell = persistentPosition(this.zone, p);
     const shrine = wakeShrine(p.lit, fell.x, fell.z);
     const local = networkPosition(this.zone, { x: shrine.wake.x, y: shrine.y, z: shrine.wake.z });

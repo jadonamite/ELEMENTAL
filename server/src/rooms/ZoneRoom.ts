@@ -1,12 +1,14 @@
 import { roomPosition } from '../story/missionEncounter.js';
 import { zama } from '../zama/index.js';
 import { peekChainShort, takeChainShort } from '../economy/ledgerService.js';
-import { getMission, missionGateCheckpoint, missionSnapshot } from '../story/missionService.js';
+import { getMission, missionGateCheckpoint, missionSnapshot, saveMission } from '../story/missionService.js';
+import { clearWildsResume, grantWalk, roomToWorld, sceneOfRoom, setWildsResume, takeWalk, walkCheck, wildsResumeOf, WILDS, worldToIgnis, worldToTown } from '../net/walk.js';
+import { advanceMission } from '@elements/shared';
 import { Room, type Client } from '@colyseus/core';
 import { randomUUID } from 'node:crypto';
 import { cycleMinutes, ELEMENTS, type Element } from '@elements/shared';
 import { verifyToken } from '../auth.js';
-import { getRising } from '../db.js';
+import { getDatabase, getRising } from '../db.js';
 import { takeOffArmour, wearArmour, wornLook } from '../economy/armourService.js';
 import { balance } from '../net/balance.js';
 import { SNAPSHOT_RATE } from '../net/constants.js';
@@ -165,6 +167,7 @@ export class ZoneRoom extends Room {
     if (nationalRegion(zone)) {
       this.roadEncounters = new ServerRoadEncounters();
     }
+    if (zone === WILDS) this.roadEncounters = new ServerRoadEncounters(true);
     const dayNight = balance.world.dayNight;
     this.clockSpeed = typeof options?.speed === 'number' ? options.speed : 1;
     if (typeof options?.minute === 'number') {
@@ -229,7 +232,13 @@ export class ZoneRoom extends Room {
       if (this.roadEncounters) {
         const notices = this.roadEncounters.update(dt, this.now(), this.world, this.clockMinute);
         for (const text of notices) {
-          this.broadcast('notice', { text });
+          // The open world is a whole map: only the walkers near the ambush hear of it.
+          const at = this.world.zone === WILDS ? this.roadEncounters.lastAt : null;
+          if (!at) { this.broadcast('notice', { text }); continue; }
+          for (const c of this.clients) {
+            const p = this.world.players.get(c.sessionId);
+            if (p && Math.hypot(p.x - at.x, p.z - at.z) < 300) c.send('notice', { text });
+          }
         }
       }
       sincePiles += dt;
@@ -493,6 +502,7 @@ export class ZoneRoom extends Room {
 
     // The field road out of town and back, and the land in a field: plots, buildings, the mine, the dojo, the stalls.
     this.onMessage('field_enter', (client: Client) => this.toField(client));
+    this.onMessage('walk_out', (client: Client, message: unknown) => this.walkOut(client, (message as { to?: unknown } | undefined)?.to));
     this.onMessage('field_leave', (client: Client) => this.fromField(client));
     const land: Array<[string, (id: string, m: unknown) => EconEvent[] | undefined]> = [
       ['land_open', (id) => this.land?.view(id)], ['land_buy', (id, m) => this.land?.buy(id, m)],
@@ -515,6 +525,15 @@ export class ZoneRoom extends Room {
     // Until the room type is filtered by zone, refuse a player who landed in another zone's room.
     if (typeof options?.zone === 'string' && options.zone !== this.world.zone) throw new Error(`This room holds ${this.world.zone}`);
     const who = await identify(options, context?.token);
+    // Out in the open world: that is the only room to resume in until they walk into a place.
+    if (!isGuest(who.accountId) && this.world.zone !== WILDS && this.world.zone !== 'arena' && wildsResumeOf(who.accountId)) throw new Error(`Resume in ${WILDS}`);
+    if (this.world.zone === WILDS) {
+      if (isGuest(who.accountId)) throw new Error('Sign in to walk the roads between the nations');
+      if (!wildsResumeOf(who.accountId)) {
+        const home = residenceOf(who.accountId)?.town;
+        throw new Error(home && home !== 'sindr' ? `Resume in ${home}` : 'Walk out past the edge of a place to reach the open road');
+      }
+    }
     // A rider the coach set down in Chromara lives there until they ride back; nobody walks into the capital.
     if (!isGuest(who.accountId)) {
       const home = residenceOf(who.accountId)?.town;
@@ -609,7 +628,9 @@ export class ZoneRoom extends Room {
         const road = LAND_FIELDS.IGNIS!.road;
         stand({ x: road.x, z: road.z + 2, facing: -Math.PI / 2 });
       }
-      const gate = !isGuest(who.accountId) && !arriving ? missionGateCheckpoint(who.accountId) : null;
+      // On foot from the next place over: at the same world point they stepped over the edge.
+      const walked = this.arriveOnFoot(who.accountId, player, stand);
+      const gate = !isGuest(who.accountId) && !arriving && !walked ? missionGateCheckpoint(who.accountId) : null;
       if (gate && (region || this.world.zone === 'sindr')) {
         const checkpoint = roomPosition(this.world.zone, gate);
         if (region) player.enterRegion(region, checkpoint, this.now());
@@ -691,6 +712,77 @@ export class ZoneRoom extends Room {
     client.send('coach_depart', { to: ride.to, zone, fare: ride.fare, stop: COACH_STOPS[ride.to].name });
   }
 
+  /**
+   * Over the edge of this place on foot. The room works out from where it has the walker which place they have
+   * crossed into, lets them go, and tells the browser which room to join: the open world, IGNIS's region at that
+   * point, the Edict Quarter (where they now live, as by coach) or a home town. The next room stands them at the
+   * same world point.
+   */
+  private walkOut(client: Client, asked?: unknown): void {
+    const p = this.world.players.get(client.sessionId);
+    if (!p) return;
+    const refuse = (error: string): void => { client.send('walk_refused', { error }); };
+    const from = sceneOfRoom(this.world.zone);
+    const at = roomToWorld(this.world.zone, p);
+    if (!from || !at) return refuse('No road leads on from here');
+    const guest = isGuest(p.accountId);
+    const story = guest ? null : getMission(p.accountId);
+    const check = walkCheck(from, at, asked, {
+      alive: p.alive, inFight: p.inFight, guest,
+      registered: !!story?.flags.mission_1_complete,
+      huntersWatching: !!story?.flags.chromara_lead && !story.flags.hunters_survived,
+    });
+    if (!check.ok) return refuse(check.error);
+    const facing = p.facing, account = p.accountId, came = this.world.zone;
+    this.detach(client.sessionId);
+    let zone: string;
+    if (check.to === 'wilds') {
+      unsettle(account);
+      setWildsResume(account, at, facing);
+      grantWalk(account, WILDS, at, facing);
+      zone = WILDS;
+    } else if (check.to === 'sindr') {
+      clearWildsResume(account);
+      unsettle(account);
+      zone = resumeAt(account, worldToIgnis(at)) ?? 'sindr';
+    } else {
+      clearWildsResume(account);
+      settle(account, check.to, came);
+      grantWalk(account, check.to, at, facing);
+      zone = check.to;
+    }
+    client.send('walk_depart', { zone, scene: check.to, at, facing });
+  }
+
+  /** Stands a walker who came over the edge on foot where they crossed; true when they did. */
+  private arriveOnFoot(account: string, player: ServerPlayer, stand: (at: { x: number; z: number; facing: number }) => void): boolean {
+    if (isGuest(account)) return false;
+    const zone = this.world.zone;
+    if (zone === WILDS) {
+      const walked = takeWalk(account, WILDS);
+      const at = walked?.at ?? wildsResumeOf(account);
+      if (!at) return false;
+      const facing = walked?.facing ?? (at as { facing?: number }).facing ?? 0;
+      stand({ x: at.x, z: at.z, facing });
+      player.y = at.y;
+      player.wildsWake = { x: at.x, y: at.y, z: at.z };
+      return true;
+    }
+    if (zone !== 'chromara' && !isHomeZone(zone)) return false;
+    const walked = takeWalk(account, zone);
+    if (!walked) return false;
+    const local = worldToTown(zone as 'chromara', walked.at);
+    stand({ x: local.x, z: local.z, facing: walked.facing });
+    player.y = local.y;
+    // Mission 2: reaching the capital with the invitation, on foot as well as by coach.
+    if (zone === 'chromara') {
+      const db = getDatabase();
+      const story = getMission(account, db);
+      if (story.flags.hunters_survived && !story.flags.reached_chromara) saveMission(account, advanceMission(story, 'reach_chromara', false), db);
+    }
+    return true;
+  }
+
   /** Down Chromara's road gate into the Hollow, while the boss is up. The browser then joins a copy of the arena. */
   private toHollow(client: Client): void {
     const p = this.world.players.get(client.sessionId);
@@ -765,6 +857,8 @@ export class ZoneRoom extends Room {
     this.land?.leave(id);
     if (p && !isGuest(p.accountId)) leaveRoom(p.accountId);
     if (p?.region) rememberNationalPosition(p.accountId, p.region.id, p);
+    // Out in the open world, they come back where they left it.
+    if (p && this.world.zone === WILDS && !isGuest(p.accountId) && wildsResumeOf(p.accountId)) setWildsResume(p.accountId, p, p.facing);
     this.world.leave(id);
     this.broadcast('left', { id });
     // During transfer the account stays reserved even while neither room is mutating it.

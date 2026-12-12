@@ -230,19 +230,34 @@ export async function postRising(token?: string, guestTicket?: string | null): P
   return toDrawing(data.rising ?? data);
 }
 
-/** The towns a player can live in besides Sindr and the nation: the capital and the three home towns. */
-export type TravelTown = 'chromara' | 'varda' | 'halda' | 'naust';
-const TRAVEL_TOWNS: readonly string[] = ['chromara', 'varda', 'halda', 'naust'];
+/**
+ * Where a player can be besides Sindr and the nation: the capital, the three home towns, or out in the open world
+ * between the places, on foot.
+ */
+export type TravelTown = 'chromara' | 'varda' | 'halda' | 'naust' | 'wilds';
+const TRAVEL_TOWNS: readonly string[] = ['chromara', 'varda', 'halda', 'naust', 'wilds'];
+
+/** Where this player is, and for the open world the world point and facing they left it at. */
+export interface Travel { zone: TravelTown; at?: { x: number; y: number; z: number; facing: number } }
 
 /**
- * Where this player lives: 'chromara' when the coach left them in the capital, a home town's zone when they live
- * there, otherwise null (Sindr and the national world). Read before the world is built, so the page raises the right
- * town.
+ * Where this player lives or walks: 'chromara' when the coach left them in the capital, a home town's zone when they
+ * live there, 'wilds' (with the point) when they are out on the open road, otherwise null (Sindr and the national
+ * world). Read before the world is built, so the page raises the right place.
  */
-export async function fetchTravelWhere(token: string | null = getStoredAuthToken()): Promise<TravelTown | null> {
+export async function fetchTravel(token: string | null = getStoredAuthToken()): Promise<Travel | null> {
   if (!hasGameServer() || !token) return null;
   const response = await fetch(`${getServerUrl()}/api/travel/where`, { headers: { Authorization: `Bearer ${token}` } });
   if (!response.ok) return null;
-  const body = await response.json() as { zone?: string | null };
-  return body.zone && TRAVEL_TOWNS.includes(body.zone) ? body.zone as TravelTown : null;
+  const body = await response.json() as { zone?: string | null; at?: { x?: unknown; y?: unknown; z?: unknown; facing?: unknown } };
+  if (!body.zone || !TRAVEL_TOWNS.includes(body.zone)) return null;
+  const a = body.at;
+  const at = a && [a.x, a.y, a.z, a.facing].every(v => typeof v === 'number' && Number.isFinite(v))
+    ? { x: a.x as number, y: a.y as number, z: a.z as number, facing: a.facing as number } : undefined;
+  return { zone: body.zone as TravelTown, ...(at ? { at } : {}) };
+}
+
+/** Where this player lives or walks; see `fetchTravel`. */
+export async function fetchTravelWhere(token: string | null = getStoredAuthToken()): Promise<TravelTown | null> {
+  return (await fetchTravel(token))?.zone ?? null;
 }

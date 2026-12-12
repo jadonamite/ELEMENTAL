@@ -1,4 +1,5 @@
 import { walkSceneAt, zonePointToWorld, type WalkScene } from '../../../shared/src/world/atlas/ground.js';
+import type { CoachChannel } from './coach.js';
 
 /**
  * Walking between places. The world is one map, but each built place (Sindr and IGNIS, the Edict Quarter, a home
@@ -44,11 +45,35 @@ const NAMES: Record<WalkScene, string> = {
   naust: 'Naust and the heights', wilds: 'the open road',
 };
 
-/** Watches the walker each frame and carries them on when they cross into another scene. */
+/**
+ * Watches the walker each frame and carries them on when they cross into another scene. Offline the page simply
+ * goes there. Online the room has the last word: it is asked (`walk_out`), works out from where it has the walker
+ * which place they crossed into, and answers `walk_depart` with the room to join, or `walk_refused` with why not.
+ */
 export class WalkWatch {
   private leaving = false;
   private checked = 0;
+  private channel: CoachChannel | null = null;
+  /** After a refusal the walker is not asked again until they have stepped back and come out once more. */
+  private refusedAt: WalkScene | null = null;
   constructor(private readonly host: WalkHost) {}
+
+  goOnline(channel: CoachChannel): void {
+    this.channel = channel;
+    channel.on('walk_refused', (raw) => {
+      const error = (raw as { error?: unknown }).error;
+      this.host.notice(typeof error === 'string' ? error : 'You cannot go on from here now');
+      this.leaving = false;
+    });
+    channel.on('walk_depart', (raw) => {
+      const m = raw as { scene?: unknown; at?: { x?: unknown; y?: unknown; z?: unknown }; facing?: unknown };
+      const at = m.at;
+      if (typeof m.scene !== 'string' || !at || typeof at.x !== 'number' || typeof at.y !== 'number' || typeof at.z !== 'number') return;
+      const facing = typeof m.facing === 'number' ? m.facing : this.host.facing();
+      this.host.notice(`On to ${NAMES[m.scene as WalkScene] ?? 'the next place'}...`);
+      this.host.go(walkUrl(m.scene as WalkScene, { x: at.x, y: at.y, z: at.z }, facing, this.host.href()));
+    });
+  }
 
   /** The scene a world point belongs to, as seen from this scene. */
   sceneAt(x: number, z: number): WalkScene { return walkSceneAt(x, z, this.host.scene); }
@@ -62,8 +87,14 @@ export class WalkWatch {
     const p = this.host.position();
     const at = sceneToWorld(this.host.scene, p.x, p.y, p.z);
     const next = this.sceneAt(at.x, at.z);
-    if (next === this.host.scene || !this.host.free()) return;
+    if (next === this.host.scene) { this.refusedAt = null; return; }
+    if (!this.host.free() || next === this.refusedAt) return;
     this.leaving = true;
+    if (this.channel) {
+      this.refusedAt = next;
+      this.channel.send('walk_out', { to: next });
+      return;
+    }
     this.host.notice(`On to ${NAMES[next]}...`);
     this.host.go(walkUrl(next, at, this.host.facing(), this.host.href()));
   }

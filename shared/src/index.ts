@@ -28,3 +28,11 @@ export * from './world/home/nation-world.js';
 export * from './world/home/aques-land.js';
 export * from './world/home/terra-land.js';
 export * from './world/home/aura-land.js';
+
+// The one world map: where each place stands, and walking between them across the open world.
+export {
+  walkSceneAt, zonePointToWorld, worldPointToZone, ZONE_Y, CITY_Y, HOME_EXIT, IGNIS_EXIT, worldGround, openRoadAt,
+  type WalkScene,
+} from './world/atlas/ground.js';
+export { wildEncounters, wildEncounterSpawns, wildEncounterNotice, type WildEncounter } from './world/atlas/wild-encounters.js';
+export { CHROMARA_CITY, ZONE_ORIGINS, IGNIS_OFFSET, WORLD as WORLD_BOUNDS } from './world/atlas/world.js';

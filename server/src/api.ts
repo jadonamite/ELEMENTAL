@@ -1,4 +1,5 @@
 import { saveMissionTraining, missionSnapshot } from './story/missionService.js';
+import { wildsResumeOf, WILDS } from './net/walk.js';
 import { ChainShort } from './economy/ledgerService.js';
 import express, { type Application, type Request, type Response } from 'express';
 import { ARMOUR } from './economy/armourService.js';
@@ -421,6 +422,9 @@ export function setupApi(app: Application): void {
   app.get('/api/travel/where', async (req: Request, res: Response) => {
     const accountId = await requireAccount(req, res);
     if (!accountId) return;
+    // Out in the open world on foot: there, at the point they left it.
+    const wilds = wildsResumeOf(accountId);
+    if (wilds) { res.json({ zone: WILDS, at: wilds }); return; }
     res.json({ zone: townOf(accountId) });
   });
 

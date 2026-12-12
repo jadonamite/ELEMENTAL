@@ -7,6 +7,10 @@ import {
   nightnessAt,
   regionFor,
   toGlobal,
+  wildEncounterNotice,
+  wildEncounters,
+  wildEncounterSpawns,
+  type WildEncounter,
 } from '@elements/shared';
 import { balance } from './balance.js';
 import { nationalRegion, networkPosition } from './coordinates.js';
@@ -19,10 +23,21 @@ import type { ZoneWorld } from './world.js';
  * spawn 3 enemies, and clear them after the fight ends.
  */
 export class ServerRoadEncounters {
-  readonly decider = new RoadEncounterDecider();
+  readonly decider: RoadEncounterDecider;
+  /**
+   * IGNIS's roads in a region room by default. `wilds` runs the open world's encounters instead (the march roads,
+   * the far ways, the wild isles), whose room keeps world metres.
+   */
+  constructor(private readonly wilds = false) {
+    this.decider = wilds
+      ? new RoadEncounterDecider(wildEncounters(), (s) => wildEncounterSpawns(s as WildEncounter), (s) => wildEncounterNotice(s as WildEncounter))
+      : new RoadEncounterDecider();
+  }
   readonly activeEnemies = new Set<string>();
   private readonly deadTimers = new Map<string, number>();
   private activeSpot: RoadEncounter | null = null;
+  /** Where the last encounter broke, in the room's metres: the open world tells only those near it. */
+  lastAt: { x: number; z: number } | null = null;
 
   update(
     dt: number,
@@ -55,14 +70,14 @@ export class ServerRoadEncounters {
       return notices;
     }
 
-    const region = nationalRegion(world.zone);
-    if (!region) return notices;
+    const region = this.wilds ? null : nationalRegion(world.zone);
+    if (!region && !this.wilds) return notices;
 
     const nightness = nightnessAt(clockMinute, dayNight);
 
     for (const player of world.players.values()) {
       if (!player.alive || player.inFight) continue;
-      const globalPos = toGlobal({ x: player.x, y: 0, z: player.z }, region.origin);
+      const globalPos = region ? toGlobal({ x: player.x, y: 0, z: player.z }, region.origin) : { x: player.x, y: 0, z: player.z };
 
       const candidate = this.decider.evaluate(
         now,
@@ -75,16 +90,19 @@ export class ServerRoadEncounters {
       );
 
       if (candidate) {
-        const spotRegion = regionFor({ x: candidate.spot.x, y: groundHeight(candidate.spot.x, candidate.spot.z), z: candidate.spot.z });
-        if (spotRegion.id !== world.zone) continue;
+        if (region) {
+          const spotRegion = regionFor({ x: candidate.spot.x, y: groundHeight(candidate.spot.x, candidate.spot.z), z: candidate.spot.z });
+          if (spotRegion.id !== world.zone) continue;
+        }
 
         this.activeSpot = candidate.spot;
         notices.push(candidate.notice);
+        this.lastAt = { x: player.x, z: player.z };
 
         for (const spawn of candidate.spawns) {
           // IGNIS's roads have no serpents; a river serpent is drawn and fought by the client alone.
           if (spawn.kind === 'serpent') continue;
-          const local = networkPosition(world.zone, spawn);
+          const local = region ? networkPosition(world.zone, spawn) : spawn;
           const enemy = new ServerEnemy({
             id: spawn.id,
             kind: spawn.kind,

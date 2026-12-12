@@ -343,6 +343,14 @@ export function migrateDatabase(database: DatabaseSync): void {
       from_zone TEXT NOT NULL,
       at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS walk_resume (
+      account_id TEXT PRIMARY KEY,
+      x REAL NOT NULL,
+      y REAL NOT NULL,
+      z REAL NOT NULL,
+      facing REAL NOT NULL,
+      at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS coach_rides (
       id TEXT PRIMARY KEY,
       account_id TEXT NOT NULL,

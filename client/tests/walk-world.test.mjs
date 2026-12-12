@@ -54,6 +54,41 @@ test('stepping out of the Avenue Gate hands the walker to the open world, and ba
   } finally { performance.now = realNow; }
 });
 
+test('online, the room decides: the walker asks once at the edge and goes where the room sends them', () => {
+  const pages = [];
+  const notices = [];
+  let at = { x: 150, y: 0, z: 0 };
+  const sent = [];
+  const handlers = {};
+  const channel = { on: (type, h) => { handlers[type] = h; }, send: (type, m) => sent.push([type, m]) };
+  let now = 0;
+  const realNow = performance.now;
+  performance.now = () => (now += 1000);
+  try {
+    const watch = new WalkWatch({ scene: 'chromara', position: () => at, facing: () => 0, free: () => true, go: (u) => pages.push(u), href: () => 'https://game.test/?town=1&online=1', notice: (m) => notices.push(m) });
+    watch.goOnline(channel);
+    watch.update();
+    assert.deepEqual(sent, [['walk_out', { to: 'wilds' }]], 'asks the room, does not leave on its own');
+    assert.equal(pages.length, 0);
+    watch.update();
+    assert.equal(sent.length, 1, 'one ask while it waits');
+    handlers.walk_refused({ error: 'Finish your fight first' });
+    assert.equal(notices.at(-1), 'Finish your fight first');
+    watch.update();
+    assert.equal(sent.length, 1, 'not asked again until they step back and come out once more');
+    at = { x: 50, y: 0, z: 0 };
+    watch.update();
+    at = { x: 150, y: 0, z: 0 };
+    watch.update();
+    assert.equal(sent.length, 2);
+    handlers.walk_depart({ zone: 'wilds', scene: 'wilds', at: { x: 152, y: 40, z: 1 }, facing: 1.5 });
+    assert.equal(pages.length, 1);
+    const out = new URL(pages[0]).searchParams;
+    assert.equal(out.get('zone'), 'wilds');
+    assert.deepEqual(walkArrival(out), { x: 152, y: 40, z: 1, facing: 1.5 });
+  } finally { performance.now = realNow; }
+});
+
 test('the Quarter wall is open at the Avenue Gate and shut elsewhere along the east side', () => {
   const b = new WorldBuilder({ low: false });
   buildChromara(b);

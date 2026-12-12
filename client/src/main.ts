@@ -98,7 +98,7 @@ import { ClientDeserterBand } from './agents/outlaws/deserterBand.js';
 import type { OutlawSenses } from '../../shared/src/agents/types.js';
 import type { Quarry } from './enemy.js';
 import { CombatSpace } from './attacks/space.js';
-import { fetchTravelWhere, getStoredAuthToken, hasGameServer, shouldPlayOnline } from './auth/server-api.js';
+import { fetchTravel, getStoredAuthToken, hasGameServer, shouldPlayOnline } from './auth/server-api.js';
 import type { OnlineSession } from './net/online.js';
 import { ShrineState } from './shrine-state.js';
 import type { WaypointDropTarget } from './story/waypoint-marker.js';
@@ -144,7 +144,9 @@ async function main(): Promise<void> {
   const inTown = isTownMode(params);
   // Chromara, the Lord's capital, is where the coach last left this player: online the server says so, and
   // ?zone=chromara walks it offline. Its page raises the city in place of Sindr and the national world.
-  const residence = inTown && shouldPlayOnline(params) ? await fetchTravelWhere().catch(() => null) : null;
+  // Out on the open road online, the server also says where in the world the walker stopped.
+  const travel = inTown && shouldPlayOnline(params) ? await fetchTravel().catch(() => null) : null;
+  const residence = travel?.zone ?? null;
   // The Hollow under Chromara's south gate, where the world boss lies: reached by its road from the capital, so
   // online only a resident of Chromara comes down (?zone=hollow); offline the URL walks it.
   const inHollow = inTown && params.get('zone') === 'hollow' && (shouldPlayOnline(params) ? residence === 'chromara' : true);
@@ -160,17 +162,18 @@ async function main(): Promise<void> {
     : isHomeZone(params.get('zone')) ? homeTownByZone(params.get('zone')!)
       : !params.has('zone') && !params.has('element') && !params.has('nation') ? homeOfDrawing(getStoredDrawing()) : null;
   const inHome = homeTown !== null;
-  const inField = inTown && !inHollow && !inHome && params.get('zone') === fieldOfSindr.zone && (shouldPlayOnline(params) ? residence !== 'chromara' : true);
+  const inField = inTown && !inHollow && !inHome && params.get('zone') === fieldOfSindr.zone && (shouldPlayOnline(params) ? residence !== 'chromara' && residence !== 'wilds' : true);
   const inCity = inTown && !inHollow && !inField && !inHome && (shouldPlayOnline(params) ? residence === 'chromara' : params.get('zone') === 'chromara');
   // The open world between the built places: the rest of each nation's island, Chromara's wards and canals, the
-  // straits and their bridges, the wild isles. Walked offline for now (?zone=wilds&at=x,y,z,facing in world metres);
-  // a walker reaches it by stepping off the edge of any built place, and steps back into one the same way.
-  const arrival = walkArrival(params);
-  const inWilds = inTown && !shouldPlayOnline(params) && params.get('zone') === 'wilds';
+  // straits and their bridges, the wild isles (?zone=wilds&at=x,y,z,facing in world metres). A walker reaches it by
+  // stepping off the edge of any built place, and steps back into one the same way. Online the server keeps who is
+  // out there and where they stopped, so a reload or a new sign-in opens the road again at that point.
+  const arrival = shouldPlayOnline(params) && residence === 'wilds' ? travel?.at ?? walkArrival(params) : walkArrival(params);
+  const inWilds = inTown && (shouldPlayOnline(params) ? residence === 'wilds' : params.get('zone') === 'wilds');
   /** Sindr and its national lands: not the capital, the Hollow, the field or another nation's home town. */
   const inSindr = inTown && !inCity && !inHollow && !inField && !inHome && !inWilds;
-  /** The scene a walker crossing the world map is in, for handing them on at its edge; offline only for now. */
-  const walkScene: WalkScene | null = shouldPlayOnline(params) || !inTown ? null
+  /** The scene a walker crossing the world map is in, for handing them on at its edge. */
+  const walkScene: WalkScene | null = !inTown ? null
     : inWilds ? 'wilds' : inSindr ? 'sindr' : inCity ? 'chromara' : homeTown ? homeTown.zone : null;
   const wildsAt = inWilds ? wildsSpawn(arrival?.x ?? 0, arrival?.z ?? CHROMARA_CITY.quarter.z1 + 40, arrival?.facing ?? 0, arrival?.y) : null;
   const wildsCrowd = wildsAt ? wildsNation(wildsAt.x, wildsAt.z) : undefined;
@@ -629,7 +632,8 @@ async function main(): Promise<void> {
   if (zone) { fight.stopWaves(); fightHud.say(''); }
   // Out on the roads: IGNIS's hounds and villains round Sindr, and each home nation's own beasts and villains on its
   // land (river serpents in the delta, hounds in the canyon and on the heights).
-  const nationalEncounters = zone && inWilds
+  // Online the open road's foes are the server's, as on Sindr's roads.
+  const nationalEncounters = zone && inWilds && !playingOnline
     ? new NationalEncounterManager(fight, physics.world, renderer, true, params.get('ambush'), (msg) => notice(msg), wildsEncounters())
     : zone && inSindr && !playingOnline && !params.has('legacyEast')
     ? new NationalEncounterManager(fight, physics.world, renderer, true, params.get('ambush'), (msg) => notice(msg))
@@ -712,7 +716,7 @@ async function main(): Promise<void> {
     now: params.has('bossRisen') ? () => riseWindow(Date.now()).opensAt + (riseWindow(Date.now()).risen ? 0 : 60_000) : undefined,
   }) : null;
   // Over the edge of a built place into the open world, or back in: carried on to that scene's page.
-  const walkWatch = zone && walkScene && !playingOnline ? new WalkWatch({
+  const walkWatch = zone && walkScene ? new WalkWatch({
     scene: walkScene,
     position: () => controller.position,
     facing: () => controller.facing,
@@ -1797,7 +1801,7 @@ async function main(): Promise<void> {
       clock: zone?.clock,
     }, {
       server: getServerUrl(),
-      zone: inHollow ? 'hollow' : inField ? fieldOfSindr.zone : homeTown ? homeTown.zone : inCity ? 'chromara' : inTown && !params.has('legacyEast')
+      zone: inHollow ? 'hollow' : inField ? fieldOfSindr.zone : homeTown ? homeTown.zone : inCity ? 'chromara' : inWilds ? 'wilds' : inTown && !params.has('legacyEast')
         ? regionFor(toGlobal({ x: SINDR_SPAWN.x, y: 0, z: SINDR_SPAWN.z }, LEGACY_SINDR_ORIGIN)).id
         : inTown ? 'sindr' : 'arena',
       token: getStoredAuthToken(),
@@ -1814,6 +1818,7 @@ async function main(): Promise<void> {
       coachRide?.goOnline(session.channel);
       hollowRoad?.goOnline(session.channel);
       fieldRoad?.goOnline(session.channel);
+      walkWatch?.goOnline(session.channel);
       landStation?.goOnline(session.channel);
       awakeningShrine?.goOnline(session.channel);
       treasureMaps?.goOnline(session.channel);

@@ -1,4 +1,4 @@
-import { CHROMARA_SPAWN, HOLLOW, HOME_TOWNS, LAND_FIELDS, SINDR_SPAWN } from '@elements/shared';
+import { CHROMARA_CITY, CHROMARA_SPAWN, CITY_Y, HOLLOW, HOME_TOWNS, LAND_FIELDS, SINDR_SPAWN } from '@elements/shared';
 import { nationalRegion } from './coordinates.js';
 
 export type EnemyKind = 'hound' | 'brawler' | 'armed' | 'robber' | 'deserter' | 'bender' | 'boss' | 'rival';
@@ -11,8 +11,8 @@ export interface EnemySpawn {
 }
 
 export interface ZoneLayout {
-  /** Where a player wakes after falling. */
-  respawn: { x: number; z: number };
+  /** Where a player wakes after falling (y where the ground is not at 0). */
+  respawn: { x: number; y?: number; z: number };
   enemies: EnemySpawn[];
 }
 
@@ -43,6 +43,12 @@ export const ZONES: Record<string, ZoneLayout> = {
   },
   // The home towns of AQUES, TERRA and AURA: small walled towns under their own master, quiet in their streets.
   ...Object.fromEntries(Object.values(HOME_TOWNS).map(t => [t.zone, { respawn: { x: t.spawn.x, z: t.spawn.z }, enemies: [] }])),
+  // The open world between the built places, in world metres: its road foes come and go (road-encounters.ts).
+  // A walker who falls wakes where they last came out onto it; this is only the fallback, outside the Avenue Gate.
+  wilds: {
+    respawn: { x: CHROMARA_CITY.quarter.x1 + 40, y: CITY_Y, z: 0 },
+    enemies: [],
+  },
   arena: {
     respawn: { x: 0, z: 0 },
     enemies: [
