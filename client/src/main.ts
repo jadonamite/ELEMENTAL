@@ -1275,7 +1275,16 @@ async function main(): Promise<void> {
     masterPost = new MasterPost({
       scene, loaders: assets, nation: homeTown ? homeTown.nation : 'IGNIS', master: { ...townMaster, post: masterPostAt }, voices: life.voices, memory: life.dialogueMemory.speech,
       tierNames: balance.combat.tiers.names, reach: balance.speech.talk.reach,
-      climb: { terms: fetchClimb, enrol: enrolClimb, trialWon: reportTrialWon },
+      climb: {
+        terms: fetchClimb, trialWon: reportTrialWon,
+        // A wallet player short of what they've paid in pays the fee from the wallet, once, and asks again.
+        enrol: async () => {
+          const r = await enrolClimb();
+          if (r.outcome !== 'refused' || !r.pay || !playingOnline) return r;
+          try { await payFromWallet(r.pay); } catch { return r; }
+          return enrolClimb();
+        },
+      },
       spawnTrial: (at, kind, health) => fight.spawnVillain(at, kind, health),
       heroAlive: () => fight.heroAlive,
       applyTier,

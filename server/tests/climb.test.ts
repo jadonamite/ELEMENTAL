@@ -5,6 +5,7 @@ import { CLIMB } from '@elements/shared';
 import { getRising, migrateDatabase, setDatabase, createOrGetRising } from '../src/db.js';
 import { getAccountBalance, grantPlayerStartingPurse, recordTransaction } from '../src/economy/ledgerService.js';
 import { climbTerms, enrol, recordWin, trialWon } from '../src/economy/climbService.js';
+import { addFeeCredit, feeCredit } from '../src/economy/feeCredit.js';
 import { TREASURY_ACCOUNT_ID } from '@elements/shared';
 
 const HOUR = 60 * 60 * 1000;
@@ -95,4 +96,20 @@ test('No fee is taken where the trial it pays for cannot be recorded', () => {
   assert.deepEqual(enrol('p1', false, db, WEEK), { outcome: 'refused', reason: 'no_trials', fee: CLIMB.fee['2']! });
   assert.equal(getAccountBalance('p1', db), purse);
   assert.equal(climbTerms('p1', db, WEEK).paid, false);
+});
+
+test('A fighter whose coin is in the wallet is asked to pay the fee from it, and the master is paid once it is in', () => {
+  const db = fresh();
+  createOrGetRising('w', () => 0, db);
+  db.prepare("UPDATE risings SET role = 'Shaper', element = 'IGNIS' WHERE account_id = 'w'").run();
+  db.prepare("INSERT INTO zama_wallets (account_id, address, relayer, bound_at) VALUES ('w', '0x00000000000000000000000000000000000000a1', 0, 0)").run();
+  for (let i = 0; i < CLIMB.winsToQualify['2']!; i++) recordWin('w', db);
+  const fee = CLIMB.fee['2']!;
+  const now = 10 * WEEK;
+  assert.deepEqual(enrol('w', true, db, now), { outcome: 'refused', reason: 'short', fee, pay: fee });
+  addFeeCredit('w', '0x' + '1'.repeat(64), fee, db);
+  const master = getAccountBalance('master_ignis', db);
+  assert.deepEqual(enrol('w', true, db, now), { outcome: 'accepted', fee, next: 2 });
+  assert.equal(getAccountBalance('master_ignis', db), master + fee);
+  assert.equal(feeCredit('w', db), 0);
 });

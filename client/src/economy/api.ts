@@ -181,7 +181,7 @@ export interface ClimbTerms {
 
 export type EnrolOutcome =
   | { outcome: 'accepted'; fee: number; next: number }
-  | { outcome: 'refused'; reason: ClimbRefusal; fee: number };
+  | { outcome: 'refused'; reason: ClimbRefusal; fee: number; pay?: number };
 
 export async function fetchClimb(): Promise<ClimbTerms> {
   return call('/api/climb');

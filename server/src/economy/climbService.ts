@@ -1,7 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { CLIMB, climbStanding, masterFor, nextFeeMultiplier, trainingFee, type ClimbRefusal, type ClimbStanding } from '@elements/shared';
 import { getDatabase, getRising } from '../db.js';
-import { getAccountBalance, recordTransaction } from './ledgerService.js';
+import { chainCredit, getAccountBalance, recordTransaction } from './ledgerService.js';
+import { withSavepoint } from './satchelService.js';
+import { isChainAccount } from '../zama/store.js';
 
 /** What a fighter's master says about the climb to their next tier, and what it costs today. */
 export interface ClimbTerms extends ClimbStanding {
@@ -20,7 +22,7 @@ export interface ClimbTerms extends ClimbStanding {
 
 export type EnrolOutcome =
   | { outcome: 'accepted'; fee: number; next: number }
-  | { outcome: 'refused'; reason: ClimbRefusal; fee: number };
+  | { outcome: 'refused'; reason: ClimbRefusal; fee: number; /** A wallet player short of credit: pay this from the wallet, then ask again. */ pay?: number };
 
 const WEEK_MS = CLIMB.feeWeekHours * 60 * 60 * 1000;
 const weekOf = (now: number): number => Math.floor(now / WEEK_MS);
@@ -104,11 +106,18 @@ export function enrol(accountId: string, trialsRecorded: boolean, db: DatabaseSy
   if (t.next === null) return { outcome: 'refused', reason: 'top', fee: 0 };
   if (t.paid) return { outcome: 'accepted', fee: 0, next: t.next };
   if (!t.qualified) return { outcome: 'refused', reason: 'not_qualified', fee: t.fee };
-  if (t.purse < t.fee) return { outcome: 'refused', reason: 'short', fee: t.fee };
-  if (t.fee > 0) recordTransaction({ from: accountId, to: t.master, amount: t.fee, reason: 'training_tithe', metadata: { tier: t.next } }, db);
-  db.prepare('UPDATE tier_climb SET paid_for = ? WHERE account_id = ?').run(t.next, accountId);
-  keepStudent(t.master, accountId, t.next, db, now);
-  return { outcome: 'accepted', fee: t.fee, next: t.next };
+  // A wallet player's coin is in the wallet: the fee comes from what they have paid the treasury, topped up first.
+  if (isChainAccount(accountId, db)) {
+    const credit = chainCredit(accountId, db);
+    if (credit < t.fee) return { outcome: 'refused', reason: 'short', fee: t.fee, pay: t.fee - Math.max(0, credit) };
+  } else if (t.purse < t.fee) return { outcome: 'refused', reason: 'short', fee: t.fee };
+  const { master, next, fee } = t;
+  withSavepoint(db, () => {
+    if (fee > 0) recordTransaction({ from: accountId, to: master, amount: fee, reason: 'training_tithe', metadata: { tier: next } }, db);
+    db.prepare('UPDATE tier_climb SET paid_for = ? WHERE account_id = ?').run(next, accountId);
+    keepStudent(master, accountId, next, db, now);
+  });
+  return { outcome: 'accepted', fee, next };
 }
 
 /** The fighter won the trial they paid for: the tier rises for good, wins start again, the master counts a climb. */
