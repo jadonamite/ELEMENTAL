@@ -15,6 +15,7 @@ import { LootDesk } from './loot.js';
 import { MarketDesk } from './market.js';
 import { RumourDesk } from './rumours.js';
 import { MapDesk } from './maps.js';
+import { FeeDesk } from './fees.js';
 import { useRumourChain } from '../story/rumourService.js';
 import { useMapChain } from '../story/treasureService.js';
 import { ChainQueue, type JobView } from './queue.js';
@@ -40,6 +41,7 @@ export class ZamaService {
   readonly rumours: RumourDesk | null;
   /** Maps.sol: caches buried and dug on chain. */
   readonly maps: MapDesk | null;
+  readonly fees: FeeDesk;
 
   constructor(readonly settings: ZamaSettings, private readonly db: DatabaseSync, owns?: WalletOwnership) {
     const client = chainClient(settings);
@@ -62,6 +64,19 @@ export class ZamaService {
     this.gate = settings.deployment.gate || settings.deployment.roads ? new GateDesk(desk, db, this.wallets) : null;
     this.rumours = settings.deployment.rumours ? new RumourDesk(desk) : null;
     this.maps = settings.deployment.maps ? new MapDesk(desk, this.wallets) : null;
+    const treasuryFhe = () => fheFor(settings, settings.treasury);
+    let permitted: Promise<void> | null = null;
+    this.fees = new FeeDesk({
+      chroma: settings.deployment.chroma,
+      treasury: settings.treasury.address,
+      receipt: (hash) => client.waitForTransactionReceipt({ hash }),
+      decrypt: async (handle) => {
+        const fhe = treasuryFhe();
+        permitted ??= Promise.resolve(fhe.grantPermit?.([settings.deployment.chroma])).then(() => undefined).catch(() => { permitted = null; });
+        await permitted;
+        return fhe.decrypt64(handle, settings.deployment.chroma);
+      },
+    }, db, this.wallets);
   }
 
   start(): void {
@@ -75,6 +90,7 @@ export class ZamaService {
     return {
       ...this.chainFacts(),
       wallet: bound?.address ?? null,
+      treasury: this.settings.treasury.address,
       relayer: bound ? this.settings.relayers[bound.relayer]!.address : null,
     };
   }

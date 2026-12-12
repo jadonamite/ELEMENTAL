@@ -66,6 +66,17 @@ export function registerZamaRoutes(app: Application, requireAccount: RequireAcco
     try { res.json({ paid: await desk.confirmPurchase(accountId, BigInt(purchaseId), paid as `0x${string}`) }); } catch (e) { refusal(res, e); }
   });
 
+  // A wallet player paid the treasury for a town charge (the coach, a meal, a fine): count it as their credit.
+  app.post('/api/zama/fees/confirm', async (req, res) => {
+    const accountId = await requireAccount(req, res);
+    if (!accountId) return;
+    const z = zama();
+    if (!z) { res.status(503).json({ error: 'The chain is not running' }); return; }
+    const hash = String(req.body?.hash ?? '');
+    if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) { res.status(400).json({ error: 'A transaction hash is needed' }); return; }
+    try { res.json(await z.fees.confirm(accountId, hash as `0x${string}`)); } catch (e) { refusal(res, e); }
+  });
+
   app.get('/api/zama/rumours/:id/sealed', async (req, res) => {
     const accountId = await requireAccount(req, res);
     if (!accountId) return;

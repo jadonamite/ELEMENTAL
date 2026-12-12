@@ -326,6 +326,13 @@ async function main(): Promise<void> {
   // A signed-in player plays the town on the game server, which owns every enemy, judges every kill and drops the loot.
   // A guest walks the arrival on their own until the registrar signs them in and the page reloads online. ?offline keeps browser fights.
   const playingOnline = shouldPlayOnline(params);
+  // A wallet player pays the town's charges (the coach, a meal) from the wallet when the world asks.
+  const payFromWallet = async (amount: number): Promise<void> => {
+    const session = await chainSession();
+    if (!session) throw new Error('Your purse could not be reached. Try again.');
+    await session.payTown(amount);
+  };
+  if (playingOnline) MissionApi.walletPayer = payFromWallet;
   const tier = Math.max(1, Math.min(7, Number(params.get('tier')) || 5));
   /** The element a Hush's shards carry; a Shaper's own element otherwise. */
   let kitElement: Element = 'IGNIS';
@@ -647,6 +654,7 @@ async function main(): Promise<void> {
     free: () => fight.heroAlive && fight.nearestDistance(controller.position) >= balance.stance.engageRadius,
     go: (url) => { window.location.assign(url); },
     href: () => window.location.href,
+    ...(playingOnline ? { payFromWallet } : {}),
   }) : null;
   // The road between Chromara's south gate and the Hollow, and the fight down there.
   const hollowRoad = zone && (inCity || inHollow) ? new HollowRoad({
@@ -687,6 +695,8 @@ async function main(): Promise<void> {
     done: () => canvas.focus({ preventScroll: true }),
     edict: (result) => {
       notice(result.flagged ? 'You could not pay the Edict fine: a red flag is set against your name.' : `The Sentries fined you ${result.fined ?? 0} CHROMA under the Edict.`);
+      // A wallet player's fine is taken from the wallet, as it would be from the purse.
+      if (result.owed && playingOnline) void payFromWallet(result.owed).catch(() => notice('The fine is still set against your name.'));
       void townEconomy?.refresh();
     },
   }) : null;

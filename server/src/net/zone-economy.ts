@@ -10,6 +10,8 @@ import { declarationOf, passGate as passGateLedger, roadBandOf, scanRoad, watchI
 import { zama } from '../zama/index.js';
 import { makeOffer } from '../economy/haggleService.js';
 import { getMission, missionChoice, saveMission } from '../story/missionService.js';
+import { isChainAccount } from '../zama/store.js';
+import { chargeTown, FeeShort } from '../economy/feeCredit.js';
 import type { MissionEvent } from '@elements/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import { atPlace, isValidQuantity, type LootPile, onGround, placesFor, TRADE_REACH } from '@elements/shared';
@@ -218,7 +220,8 @@ export class ZoneEconomy {
     const check = coachBoarding(town, at.x, at.z, {
       alive: p.alive, inFight: p.inFight, guest,
       bounty: !guest && hasActiveBounty(p.accountId, this.db),
-      coin: guest ? 0 : getAccountBalance(p.accountId, this.db),
+      // A wallet player pays from the wallet when the coachman asks, so the purse here is no bar.
+      coin: guest ? 0 : isChainAccount(p.accountId, this.db) ? Number.MAX_SAFE_INTEGER : getAccountBalance(p.accountId, this.db),
       newcomer: !story?.flags.mission_1_complete,
     }, undefined, to);
     if (!check.ok) return refuse(check.error);
@@ -234,7 +237,9 @@ export class ZoneEconomy {
     try {
       if (!guest) payFare(p.accountId, town, check.to, check.fare, this.db, this.clock());
     } catch (err) {
-      return { events: [...events, ...refuse(err instanceof Error ? err.message : 'The coachman turned you away').events] };
+      const refused = refuse(err instanceof Error ? err.message : 'The coachman turned you away').events;
+      if (err instanceof FeeShort) refused[0]!.body = { ...refused[0]!.body, pay: err.owed };
+      return { events: [...events, ...refused] };
     }
     // Mission 2: the first ride to the capital with the invitation.
     if (story && check.to === 'chromara' && story.flags.hunters_survived && !story.flags.reached_chromara) {
@@ -257,6 +262,13 @@ export class ZoneEconomy {
     const events: EconEvent[] = [{ type: 'chat', body: { sender: id, text: ruling.text, violation: true } }];
     if (ruling.fine <= 0 || isGuest(p.accountId)) {
       events.push({ type: 'chat_announcement', body: { text: `A Sentry: a traveller spoke a banished name. The Edict of Unnaming strikes it from the record.`, speaker: id } });
+      return events;
+    }
+    if (isChainAccount(p.accountId, this.db)) {
+      // A wallet player's fine comes from what they have paid in; what that can't cover is owed, not flagged.
+      const { owed } = chargeTown({ accountId: p.accountId, amount: ruling.fine, reason: 'edict_fine', owe: true, short: '', now: this.clock() }, this.db);
+      events.push({ type: 'chat_announcement', body: { text: `A Sentry: a traveller has violated the Edict of Unnaming. A fine of ${ruling.fine} CHROMA is ${owed > 0 ? 'set against their name' : 'paid to the Treasury'}.`, fined: ruling.fine, speaker: id } });
+      events.push({ to: id, type: 'edict', body: { fined: ruling.fine, owed } });
       return events;
     }
     if (getAccountBalance(p.accountId, this.db) >= ruling.fine) {
@@ -320,7 +332,7 @@ export class ZoneEconomy {
       p.arrivalRegistered = result.state.flags.mission_1_complete;
       if (m.event === 'eat_meal' && result.applied) p.stamina.fill();
       return [...reply({ result }), ...this.purse(id)];
-    } catch (err) { return reply({ error: err instanceof Error ? err.message : 'Mission unavailable' }); }
+    } catch (err) { return reply({ error: err instanceof Error ? err.message : 'Mission unavailable', ...(err instanceof FeeShort ? { pay: err.owed } : {}) }); }
   }
 
   /** The maps a player carries, with their marks. */

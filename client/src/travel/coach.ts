@@ -22,6 +22,8 @@ export interface CoachRideHost {
   go(url: string): void;
   /** The page's address, for the ride's destination. */
   href(): string;
+  /** Pays the fare from the player's wallet when the coachman asks for it there (online, wallet linked). */
+  payFromWallet?(amount: number): Promise<void>;
 }
 
 /** Played offline, a rider who left their home town for Sindr: the page then opens in Sindr, not at home. */
@@ -62,6 +64,10 @@ export class CoachRide {
   private channel: CoachChannel | null = null;
   private waiting = false;
   private chooser: HTMLElement | null = null;
+  private asked: CoachTown | null = null;
+  private paying = false;
+  /** One wallet payment for each time the rider asks to board, so a refusal after paying never pays twice. */
+  private paidOnce = false;
 
   constructor(private readonly host: CoachRideHost) {}
 
@@ -71,8 +77,18 @@ export class CoachRide {
   goOnline(channel: CoachChannel): void {
     this.channel = channel;
     channel.on('coach', (raw) => {
-      const m = raw as { ok?: boolean; error?: string; fare?: number; to?: CoachTown };
-      if (m.ok === false) {
+      const m = raw as { ok?: boolean; error?: string; fare?: number; to?: CoachTown; pay?: number };
+      if (m.ok === false && m.pay && this.host.payFromWallet && this.asked && !this.paying && !this.paidOnce) {
+        // The fare comes from the wallet: pay the coachman there, then board again.
+        const to = this.asked;
+        this.paying = true;
+        this.paidOnce = true;
+        this.host.notice(`Paying the coachman ${m.pay} CHROMA…`);
+        void this.host.payFromWallet(m.pay)
+          .then(() => { this.waiting = false; this.board(to, true); })
+          .catch((e: unknown) => { this.waiting = false; this.host.notice(e instanceof Error ? e.message : 'The coachman turned you away'); })
+          .finally(() => { this.paying = false; });
+      } else if (m.ok === false) {
         this.waiting = false;
         this.host.notice(m.error ?? 'The coachman turned you away');
       } else if (m.ok && m.to) {
@@ -131,10 +147,12 @@ export class CoachRide {
     (panel.querySelector('button') as HTMLButtonElement | null)?.focus();
   }
 
-  board(to: CoachTown = this.host.routes()[0]!): void {
+  board(to: CoachTown = this.host.routes()[0]!, afterPaying = false): void {
     if (this.waiting) return;
+    if (!afterPaying) this.paidOnce = false;
     if (this.channel) {
       this.waiting = true;
+      this.asked = to;
       this.channel.send('coach', { to });
       // The room answers at once; if it never does, the offer comes back.
       setTimeout(() => { this.waiting = false; }, 6000);

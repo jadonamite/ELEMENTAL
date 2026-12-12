@@ -4,7 +4,7 @@ import { WorldBuilder } from '../src/world/builder.ts';
 import { buildSindr } from '../src/world/sindr.ts';
 import { buildWildLands } from '../src/world/wild-lands.ts';
 import { coachCarriage } from '../src/world/coach-carriage.ts';
-import { coachUrl } from '../src/travel/coach.ts';
+import { CoachRide, coachUrl } from '../src/travel/coach.ts';
 import { speakerName } from '../src/ui/chat-box.ts';
 import { COACH_STOPS, atCoach } from '../../shared/src/net/coach.js';
 
@@ -94,4 +94,26 @@ test('each home town keeps its arrival, master, stall keeper, arch and coach sto
     // The street from the arrival to the coach stays walkable.
     for (let x = town.spawn.x; x <= stop.x; x += 1) if (Math.abs(x) > 2) clear(x, 0, 'the main street');
   }
+});
+
+test('online, a coachman who asks for the fare from the wallet is paid there, and the rider boards again', async () => {
+  const sent = [];
+  const on = {};
+  const paid = [];
+  const notes = [];
+  const ride = new CoachRide({
+    town: 'chromara', routes: () => ['sindr'], position: () => COACH_STOPS.chromara, notice: (m) => notes.push(m),
+    free: () => true, go: () => {}, href: () => 'http://x/', payFromWallet: async (n) => { paid.push(n); },
+  });
+  ride.goOnline({ send: (t, m) => sent.push([t, m]), on: (t, fn) => { on[t] = fn; } });
+  ride.board('sindr');
+  on.coach({ ok: false, error: 'The fare is 4 CHROMA', pay: 4 });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(paid, [4]);
+  assert.deepEqual(sent, [['coach', { to: 'sindr' }], ['coach', { to: 'sindr' }]]);
+  // A second refusal after paying is told to the rider, not paid again.
+  on.coach({ ok: false, error: 'The fare is 4 CHROMA', pay: 4 });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(paid, [4]);
+  assert.equal(notes.at(-1), 'The fare is 4 CHROMA');
 });

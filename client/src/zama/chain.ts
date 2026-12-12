@@ -12,6 +12,8 @@ import { startWalletHost } from './wallet-host.js';
 interface ServerChainConfig extends ChainFacts {
   wallet?: string | null;
   relayer?: string | null;
+  /** Where the town's charges (the coach, a meal, a fine) are paid from the wallet. */
+  treasury?: string | null;
 }
 
 /** News the room pushes when something moved for this player on chain. */
@@ -60,6 +62,7 @@ export class ChainSession {
     private readonly deployment: Deployment,
     private readonly client: { readContract(args: any): Promise<unknown> },
     readonly address: Address,
+    private readonly treasury: Address | null = null,
   ) {}
 
   /**
@@ -84,7 +87,7 @@ export class ChainSession {
       relay: async (request: RelayRequest) => (await call<{ hash: Hex }>('/api/zama/relay', { method: 'POST', body: JSON.stringify(request) })).hash,
     });
     await holdings.grantPermit();
-    const session = new ChainSession(holdings, basics.deployment, basics.publicClient as any, wallet.address);
+    const session = new ChainSession(holdings, basics.deployment, basics.publicClient as any, wallet.address, config.treasury ? getAddress(config.treasury) : null);
     void session.refresh();
     return session;
   }
@@ -278,6 +281,22 @@ export class ChainSession {
       this.view.settling = null;
       this.emit();
     }
+  }
+
+  /**
+   * Pays a town charge the server asked for (the coach, a meal, a fine owed) from the purse to the treasury,
+   * and has the server count it. The caller then asks again for what it wanted.
+   */
+  async payTown(amount: number, label = 'Paying'): Promise<void> {
+    if (!this.treasury) throw new Error('The town takes no coin from your purse yet');
+    if (!(amount > 0)) return;
+    const moved = await this.settle(label, async () => {
+      const paid = await this.holdings.pay(this.treasury!, BigInt(amount));
+      if (paid.moved === 0n) return paid;
+      await call('/api/zama/fees/confirm', { method: 'POST', body: JSON.stringify({ hash: paid.hash }) });
+      return paid;
+    });
+    if (moved === 0n) throw new Error('Your purse is short');
   }
 
   /** Decrypts a rumour this wallet has paid for (its time in milliseconds). */

@@ -8,6 +8,7 @@ import { getAccountBalance, recordTransaction } from '../economy/ledgerService.j
 import { addItems, getSatchel, removeItems, withSavepoint } from '../economy/satchelService.js';
 import { zama } from '../zama/index.js';
 import { isChainAccount } from '../zama/store.js';
+import { chargeTown } from '../economy/feeCredit.js';
 
 export function migrateMissions(db: DatabaseSync): void {
   db.exec(`CREATE TABLE IF NOT EXISTS character_missions (
@@ -87,7 +88,7 @@ export function missionChoice(
       db.prepare('UPDATE risings SET tier = MAX(1, tier) WHERE account_id = ?').run(accountId);
     }
     if (event === 'buy_meal') {
-      recordTransaction({ from: accountId, to: 'merchant_ignis', amount: HOME_MEAL_PRICE, reason: 'merchant_buy', refId: operationId }, db);
+      chargeTown({ accountId, to: 'merchant_ignis', amount: HOME_MEAL_PRICE, reason: 'merchant_buy', refId: operationId, short: `A home meal costs ${HOME_MEAL_PRICE} CHROMA` }, db);
       addItems({ accountId, from: 'world', stacks: [{ itemId: MEAL_ITEM, quantity: 1 }], reason: 'grant', refId: operationId }, db);
     }
     if (event === 'eat_meal') removeItems({ accountId, to: 'world', stacks: [{ itemId: MEAL_ITEM, quantity: 1 }], reason: 'item_use', refId: operationId }, db);

@@ -9,6 +9,10 @@ export class MissionApi {
   snapshot: MissionSnapshot | null = null;
   private room: RoomChannel | null = null;
   private roomIdentity: { accountId: string | null; token: string | null } | null = null;
+  /** Pays a charge from the player's wallet when the world asks for it there (a meal, for one). */
+  /** Set once by the page when it plays online, for every mission api it builds. */
+  static walletPayer: ((amount: number) => Promise<void>) | null = null;
+  payFromWallet: ((amount: number) => Promise<void>) | null = MissionApi.walletPayer;
   private readonly pending = new Map<string, { resolve: (s: MissionSnapshot) => void; reject: (e: Error) => void }>();
   private disposed = false;
   onChange: ((snapshot: MissionSnapshot) => void) | null = null;
@@ -21,10 +25,10 @@ export class MissionApi {
   bind(room: RoomChannel, identity = { accountId: getStoredAccountId(), token: getStoredAuthToken() }): void {
     this.room = room; this.roomIdentity = identity;
     room.on('mission_reply', raw => {
-      const m = raw as { operationId: string; error?: string; result?: MissionSnapshot };
+      const m = raw as { operationId: string; error?: string; result?: MissionSnapshot; pay?: number };
       const pending = this.pending.get(m.operationId);
       this.pending.delete(m.operationId);
-      if (m.error) pending?.reject(new Error(m.error));
+      if (m.error) pending?.reject(Object.assign(new Error(m.error), m.pay ? { pay: m.pay } : {}));
       else if (m.result) pending?.resolve(m.result);
     });
   }
@@ -52,13 +56,22 @@ export class MissionApi {
     localStorage.setItem(key, operationId);
     let result: MissionSnapshot;
     if (this.room && !this.needsReconnect) {
-      result = await new Promise<MissionSnapshot>((resolve, reject) => {
+      const ask = () => new Promise<MissionSnapshot>((resolve, reject) => {
         const timer = setTimeout(() => { this.pending.delete(operationId); reject(new Error('The world did not answer. Try again.')); }, 8000);
         this.pending.set(operationId, {
           resolve: s => { clearTimeout(timer); resolve(s); }, reject: e => { clearTimeout(timer); reject(e); },
         });
         this.room!.send('mission', { operationId, event });
       });
+      try {
+        result = await ask();
+      } catch (err) {
+        // The charge comes from the wallet: pay it there, then ask once more.
+        const pay = (err as { pay?: number }).pay;
+        if (!pay || !this.payFromWallet) throw err;
+        await this.payFromWallet(pay);
+        result = await ask();
+      }
     } else {
       const response = await fetch(`${getServerUrl()}/api/story/mission`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getStoredAuthToken()}` },

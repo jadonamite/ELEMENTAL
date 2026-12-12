@@ -39,6 +39,18 @@ export function migrateZama(db: DatabaseSync): void {
       at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS zama_rises_ip ON zama_rises (ip, at);
+    -- A wallet player's payments to the treasury for the town's charges (feeCredit.ts), each counted once.
+    CREATE TABLE IF NOT EXISTS chain_fees (
+      hash TEXT PRIMARY KEY,
+      account_id TEXT NOT NULL,
+      amount INTEGER NOT NULL,
+      at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS chain_fee_credit (
+      account_id TEXT PRIMARY KEY,
+      balance INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
         CREATE TABLE IF NOT EXISTS zama_state (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL

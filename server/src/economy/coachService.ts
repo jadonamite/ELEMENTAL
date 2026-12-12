@@ -3,9 +3,12 @@
 // Sindr room is placed at its coach stop on their next join; in the nation the region they resume in does that.
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { TREASURY_ACCOUNT_ID, type CoachTown } from '@elements/shared';
+import type { CoachTown } from '@elements/shared';
 import { getDatabase } from '../db.js';
-import { getAccountBalance, recordTransaction } from './ledgerService.js';
+import { isChainAccount } from '../zama/store.js';
+import { chargeTown } from './feeCredit.js';
+import { getAccountBalance } from './ledgerService.js';
+import { withSavepoint } from './satchelService.js';
 
 export interface Residence {
   /** 'chromara': lives in the capital. 'sindr': arriving at Sindr's coach stop on the next join of the old town. */
@@ -30,9 +33,11 @@ export function unsettle(accountId: string, db: DatabaseSync = getDatabase()): v
 
 /** Takes the fare to the treasury and records the ride. Throws when the rider cannot pay. */
 export function payFare(accountId: string, from: CoachTown, to: CoachTown, fare: number, db: DatabaseSync = getDatabase(), now = Date.now()): void {
-  if (getAccountBalance(accountId, db) < fare) throw new Error(`The fare is ${fare} CHROMA`);
-  if (fare > 0) recordTransaction({ from: accountId, to: TREASURY_ACCOUNT_ID, amount: fare, reason: 'coach_fare', refId: `${from}->${to}`, timestamp: now }, db);
-  db.prepare('INSERT INTO coach_rides (id, account_id, from_town, to_town, fare, at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), accountId, from, to, fare, now);
+  if (!isChainAccount(accountId, db) && getAccountBalance(accountId, db) < fare) throw new Error(`The fare is ${fare} CHROMA`);
+  withSavepoint(db, () => {
+    chargeTown({ accountId, amount: fare, reason: 'coach_fare', refId: `${from}->${to}`, short: `The fare is ${fare} CHROMA`, now }, db);
+    db.prepare('INSERT INTO coach_rides (id, account_id, from_town, to_town, fare, at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), accountId, from, to, fare, now);
+  });
 }
 
 /** Riders on their way to a home town by coach, so the town's room stands them at its post coach rather than its arrival. */

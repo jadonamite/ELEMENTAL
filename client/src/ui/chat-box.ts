@@ -12,7 +12,7 @@ export interface ChatBoxOptions {
   /** Hands the keyboard back to the game once a line is sent or the box is closed. */
   done(): void;
   /** The Edict touched this player: fined or flagged. The purse and standing are read again. */
-  edict(result: { fined?: number; flagged?: boolean }): void;
+  edict(result: { fined?: number; flagged?: boolean; owed?: number }): void;
 }
 
 /** A line as the log shows it. */
@@ -107,7 +107,7 @@ export class ChatBox {
       const text = m.speaker && m.speaker === this.me ? m.text.replace('a traveller', 'you').replace('their name', 'your name') : m.text;
       this.add({ who: '', text, kind: 'sentry' });
     });
-    channel.on('edict', (raw) => this.options.edict(raw as { fined?: number; flagged?: boolean }));
+    channel.on('edict', (raw) => this.options.edict(raw as { fined?: number; flagged?: boolean; owed?: number }));
   }
 
   open(): void {
