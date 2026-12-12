@@ -21,6 +21,11 @@ import {ICarried} from "./interfaces/ICarried.sol";
 ///   2 CAUGHT_UNPAID   it did not, and the traveller's coin could not cover duty and fine (nothing moved)
 /// The fine is computed and moved under encryption, so neither the cargo nor the fine is ever opened.
 ///
+/// Duty and fines go into the watch's strongbox, this contract's own balance, not to the treasury. A receiver of a
+/// confidential transfer may decrypt what it was sent, so paying the treasury directly would let whoever holds the
+/// treasury key (the game server) read every duty, and from it every declaration. The strongbox is emptied into the
+/// treasury only after at least `minSweepPassages` passages, so a sweep only ever opens a total over many travellers.
+///
 /// The traveller must have made this contract an operator of their coin.
 contract Gate is ZamaEthereumConfig, PlayerAuth, AccessControl {
     bytes32 public constant ACTION_DECLARE = keccak256("gate.declare");
@@ -51,6 +56,10 @@ contract Gate is ZamaEthereumConfig, PlayerAuth, AccessControl {
     /// A declaration within this percent below the cargo still counts as honest.
     uint64 public tolerancePct = 10;
     uint256 public inspectionCount;
+    /// Passages (waved through or inspected) since the strongbox was last emptied.
+    uint256 public passagesSinceSweep;
+    /// How many passages must pay into the strongbox before it may be emptied.
+    uint256 public minSweepPassages = 20;
     mapping(address traveller => Declaration) private _declared;
     mapping(uint256 inspectionId => Inspection) private _inspections;
 
@@ -59,10 +68,12 @@ contract Gate is ZamaEthereumConfig, PlayerAuth, AccessControl {
     event Inspected(uint256 indexed inspectionId, address indexed traveller, euint8 verdict);
     event VerdictOpened(uint256 indexed inspectionId, address indexed traveller, uint8 verdict);
     event RatesSet(uint64 dutyPct, uint64 finePct, uint64 tolerancePct);
+    event Swept(address indexed to, euint64 moved, uint256 passages);
 
     error NoInspection(uint256 inspectionId);
     error AlreadyOpened(uint256 inspectionId);
     error BadRates();
+    error TooFewPassages(uint256 passages, uint256 needed);
 
     constructor(address admin, IChroma chroma_, ICarried carried_, address treasury_) EIP712("ELEMENTAL Gate", "1") {
         _grantRole(DEFAULT_ADMIN_ROLE, admin);
@@ -81,6 +92,25 @@ contract Gate is ZamaEthereumConfig, PlayerAuth, AccessControl {
 
     function setTreasury(address treasury_) external onlyRole(DEFAULT_ADMIN_ROLE) {
         treasury = treasury_;
+    }
+
+    /// Never below 2: a sweep after a single passage would open that traveller's duty or fine.
+    function setMinSweepPassages(uint256 passages) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        if (passages < 2) revert BadRates();
+        minSweepPassages = passages;
+    }
+
+    /// Empties the strongbox into the treasury once enough passages have paid in, so only a total over many
+    /// travellers ever reaches a key the game holds.
+    function sweep() external onlyRole(DEFAULT_ADMIN_ROLE) returns (euint64 moved) {
+        if (passagesSinceSweep < minSweepPassages) revert TooFewPassages(passagesSinceSweep, minSweepPassages);
+        uint256 passages = passagesSinceSweep;
+        passagesSinceSweep = 0;
+        euint64 held = chroma.confidentialBalanceOf(address(this));
+        if (!FHE.isInitialized(held)) return held;
+        FHE.allowTransient(held, address(chroma));
+        moved = chroma.confidentialTransfer(treasury, held);
+        emit Swept(treasury, moved, passages);
     }
 
     /// The traveller declares the value of their taxable goods. A new declaration replaces the old.
@@ -161,10 +191,11 @@ contract Gate is ZamaEthereumConfig, PlayerAuth, AccessControl {
         return FHE.div(FHE.mul(declared, dutyPct), 100);
     }
 
-    /// Moves `amount` from the traveller to the treasury, all or nothing.
+    /// Moves `amount` from the traveller into the strongbox, all or nothing.
     function _charge(address traveller, euint64 amount) private returns (euint64 paid) {
         FHE.allowTransient(amount, address(chroma));
-        paid = chroma.confidentialTransferFrom(traveller, treasury, amount);
+        paid = chroma.confidentialTransferFrom(traveller, address(this), amount);
         FHE.allowThis(paid);
+        passagesSinceSweep += 1;
     }
 }

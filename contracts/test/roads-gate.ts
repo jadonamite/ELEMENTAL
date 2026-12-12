@@ -47,6 +47,7 @@ describe("Lane E: the road scan and the gate (mock)", function () {
       await (await w.carried.grantRole(GAME, await c.getAddress())).wait();
       await (await c.grantRole(GAME, server.address)).wait();
     }
+    await (await w.carried.setUntracked(G, true)).wait();
     for (const p of [player, other]) await (await w.chroma.connect(p).setOperator(G, FOREVER)).wait();
   });
 
@@ -114,5 +115,31 @@ describe("Lane E: the road scan and the gate (mock)", function () {
     expect(await w.coin(player)).to.equal(90n);
     expect(await gate.declaredAt(player.address)).to.equal(0n);
     await expectRejected(gate.connect(player).inspect(other.address), "a player inspects");
+  });
+
+  it("duty and fines wait in the strongbox; the treasury only ever sees a total over many passages", async function () {
+    const start = await w.coin(treasury);
+    await w.pay(player.address, 1000n);
+    await w.pay(other.address, 1000n);
+    const paidOut = start - (await w.coin(treasury)); // 2000 sent to the two travellers
+    expect(paidOut).to.equal(2000n);
+
+    await declare(player, 100n);
+    await (await gate.connect(server).waveThrough(player.address)).wait(); // duty 5
+    expect(await w.coin(treasury)).to.equal(start - 2000n); // nothing reached the treasury
+    await expectRejected(gate.connect(admin).sweep(), "sweep after one passage");
+
+    await declare(other, 200n);
+    await (await gate.connect(server).waveThrough(other.address)).wait(); // duty 10
+    expect(await gate.passagesSinceSweep()).to.equal(2n);
+    await expectRejected(gate.connect(admin).sweep(), "sweep under the default 20");
+    await expectRejected(gate.connect(admin).setMinSweepPassages(1n), "a one-passage sweep");
+    await expectRejected(gate.connect(server).setMinSweepPassages(2n), "the server lowers the bar");
+
+    await (await gate.connect(admin).setMinSweepPassages(2n)).wait();
+    await expectRejected(gate.connect(server).sweep(), "the server sweeps");
+    await (await gate.connect(admin).sweep()).wait();
+    expect(await w.coin(treasury)).to.equal(start - 2000n + 15n); // the total, never 5 and 10 apart
+    expect(await gate.passagesSinceSweep()).to.equal(0n);
   });
 });

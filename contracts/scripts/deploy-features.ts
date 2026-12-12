@@ -66,7 +66,14 @@ const FEATURES: Feature[] = [
   {
     name: "Gate",
     args: (r, admin) => [admin, at(r, "Chroma"), at(r, "Carried"), r.treasury ?? admin],
-    wire: (c, r, a) => carriedReader(c, r, a, "Gate"),
+    // Duty and fines collect in the Gate's own balance (its strongbox) so the treasury key never reads
+    // one traveller's payment; the admin sweeps the strongbox to the treasury after many passages.
+    async wire(gate, record, admin) {
+      await carriedReader(gate, record, admin, "Gate");
+      const carried = await ethers.getContractAt("Carried", at(record, "Carried"), admin);
+      const G = await gate.getAddress();
+      if (!(await carried.untracked(G))) await step("Gate untracked", carried.setUntracked(G, true));
+    },
   },
   {
     name: "Rumours",
