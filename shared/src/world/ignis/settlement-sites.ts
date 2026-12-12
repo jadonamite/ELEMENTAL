@@ -4,8 +4,9 @@ import { LANDMARKS } from './landmarks.js';
 import { siteToWorld } from './rock-sites.js';
 
 /**
- * The two settlement plans of nation step 2, authored as site lists over their own street plans: Terrace
- * village on its terraced fields, and Pinewatch in the pine wood. Each street plan starts on the road that
+ * The settlement plans, authored as site lists over their own street plans: Terrace village on its terraced
+ * fields and Pinewatch in the pine wood (nation step 2), then March station, Crown Lake, Salt Quay and the East
+ * Border Fort, laid out round the works their industries already had. Each street plan starts on the road that
  * arrives at the settlement (`route-plans.ts`: `terrace-arrival`, `forest`), so the village faces its road
  * instead of the shared one-lane cross. Buildings are placed along the lanes; the ground those lanes and pads
  * need is shaped in `settlement-ground.ts` from these same numbers.
@@ -34,7 +35,7 @@ export interface SettlementPlan {
   x: number; z: number;
   /** Level precinct floor the site pads and lanes are cut to, metres ASL. */
   floor: number;
-  industry: 'farming' | 'forestry';
+  industry: 'farming' | 'forestry' | 'fishing' | 'port' | 'station' | 'fort';
   lanes: readonly SettlementLane[];
   /** Narrow earth paths from the lanes out between the fields, at walking grade. */
   fieldPaths: readonly SettlementLane[];
@@ -46,6 +47,12 @@ export interface SettlementPlan {
   shrine: { x: number; z: number };
   /** Metres from the precinct centre the plan reaches, footprints included. */
   reach: number;
+  /**
+   * `precinct` when every lane and pad stands on ground the land already holds at that height (the precinct's level
+   * floor, or the strand's own ground), so the plan shapes nothing: a pad's join widens with the height it takes
+   * up, and next to hills that would pull them down a long way off. Shaped from the plan otherwise.
+   */
+  ground?: 'precinct';
 }
 
 /** Nearest point on a lane: distance and the lane's held height there. Held height is linear along a segment. */
@@ -333,7 +340,193 @@ export const PINEWATCH: SettlementPlan = {
   reach: planReach({ x: 4500, z: 5500 }, [PINEWATCH_STREET, PINEWATCH_SAW, PINEWATCH_WEST, PINEWATCH_SPUR], [], [], [...PINEWATCH_SITES, PINEWATCH_REPAIR]),
 };
 
-export const SETTLEMENT_SITE_PLANS: readonly SettlementPlan[] = [TERRACE_VILLAGE, PINEWATCH];
+/** Sites along one lane side at surveyed stations, each with its own variant (`tools`: placed by the one building
+ * check against the shipped ground, every road's margin, the works' ground and the river's banks). */
+function stationRow(settlement: string, lane: SettlementLane, side: 1 | -1, setback: number, prefix: string,
+  stations: readonly number[], variants: readonly number[]): BuildingSite[] {
+  return stations.map((station, i) => siteOnLane({
+    settlement, lane, station, side, setback, variant: variants[i]!,
+    id: `ignis:building:${prefix}:${side > 0 ? 'l' : 'r'}${i}`,
+  }));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// March station: the caravan stop on the ash road. The street leaves the road north-east, a back lane runs north-
+// west behind it, a yard lane runs east, and cottages line a lane west of the road; the caravan yard, its bays and
+// troughs keep the south.
+// ---------------------------------------------------------------------------------------------------------------
+
+const MARCH_STATION_SETTLEMENT = 'ignis:settlement:march-station';
+const MARCH_STATION_STREET: SettlementLane = {
+  id: 'march-street', width: 5.5,
+  points: [{ x: 8406, z: 14494, h: 143 }, { x: 8440, z: 14460, h: 143 }, { x: 8472, z: 14428, h: 143 }],
+};
+const MARCH_STATION_NORTH_LANE: SettlementLane = {
+  id: 'march-north-lane', width: 4,
+  points: [{ x: 8430, z: 14470, h: 143 }, { x: 8390, z: 14438, h: 143 }, { x: 8352, z: 14414, h: 143 }],
+};
+const MARCH_STATION_YARD_LANE: SettlementLane = {
+  id: 'march-yard-lane', width: 4,
+  points: [{ x: 8430, z: 14470, h: 143 }, { x: 8470, z: 14492, h: 143 }, { x: 8500, z: 14506, h: 143 }],
+};
+const MARCH_STATION_WEST_LANE: SettlementLane = {
+  id: 'march-west-lane', width: 4,
+  points: [{ x: 8386, z: 14514, h: 143 }, { x: 8345, z: 14530, h: 143 }, { x: 8305, z: 14530, h: 143 }],
+};
+const MARCH_STATION_REPAIR = repairRoom(MARCH_STATION_SETTLEMENT, MARCH_STATION_STREET, 12, 1);
+const MARCH_STATION_SITES: readonly BuildingSite[] = [
+  ...stationRow(MARCH_STATION_SETTLEMENT, MARCH_STATION_STREET, -1, 9, 'march-street-1',
+    [10, 24, 47.5, 60.9, 74.9], [5, 0, 3, 1, 2]),
+  ...stationRow(MARCH_STATION_SETTLEMENT, MARCH_STATION_STREET, 1, 9, 'march-street-2',
+    [41, 54.5, 69.5, 83.5], [0, 2, 1, 5]),
+  ...stationRow(MARCH_STATION_SETTLEMENT, MARCH_STATION_NORTH_LANE, 1, 5.5, 'march-north-lane-3',
+    [25, 37.5, 52.5, 65.9, 79.4], [0, 1, 3, 0, 2]),
+  ...stationRow(MARCH_STATION_SETTLEMENT, MARCH_STATION_NORTH_LANE, -1, 5.5, 'march-north-lane-4',
+    [25, 39, 51.5, 66.5, 79], [1, 0, 2, 0, 1]),
+  ...stationRow(MARCH_STATION_SETTLEMENT, MARCH_STATION_YARD_LANE, 1, 5.5, 'march-yard-lane-5',
+    [29, 41.5, 55.9, 69.9], [0, 3, 1, 0]),
+  ...stationRow(MARCH_STATION_SETTLEMENT, MARCH_STATION_YARD_LANE, -1, 5.5, 'march-yard-lane-6',
+    [24, 39, 51.5, 65.5], [2, 0, 1, 2]),
+  ...stationRow(MARCH_STATION_SETTLEMENT, MARCH_STATION_WEST_LANE, 1, 5.5, 'march-west-lane-7',
+    [54, 66.5], [0, 1]),
+  ...stationRow(MARCH_STATION_SETTLEMENT, MARCH_STATION_WEST_LANE, -1, 5.5, 'march-west-lane-8',
+    [10, 24, 36.5, 54.9, 68.9], [1, 0, 3, 1, 0]),
+];
+export const MARCH_STATION: SettlementPlan = {
+  id: MARCH_STATION_SETTLEMENT, name: 'March station', x: 8400, z: 14500, floor: 143, industry: 'station',
+  lanes: [MARCH_STATION_STREET, MARCH_STATION_NORTH_LANE, MARCH_STATION_YARD_LANE, MARCH_STATION_WEST_LANE], fieldPaths: [], fields: [], sites: [...MARCH_STATION_SITES, MARCH_STATION_REPAIR],
+  repair: MARCH_STATION_REPAIR, shrine: shrineBeside(MARCH_STATION_REPAIR, MARCH_STATION_SITES),
+  ground: 'precinct',
+  reach: planReach({ x: 8400, z: 14500 }, [MARCH_STATION_STREET, MARCH_STATION_NORTH_LANE, MARCH_STATION_YARD_LANE, MARCH_STATION_WEST_LANE], [], [], [...MARCH_STATION_SITES, MARCH_STATION_REPAIR]),
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Crown Lake: the fishing village on the lake's east bank. The street runs east from the road's end toward the
+// slope, the shore lane runs north-west along the lake, and a lane runs south past the net shelters; the landing
+// and the drying frames keep the west bank.
+// ---------------------------------------------------------------------------------------------------------------
+
+const CROWN_LAKE_SETTLEMENT = 'ignis:settlement:crown-lake';
+const CROWN_LAKE_STREET: SettlementLane = {
+  id: 'crown-lake-street', width: 5.5,
+  points: [{ x: 8566, z: 3998, h: 821.5 }, { x: 8610, z: 3988, h: 821.5 }, { x: 8650, z: 3978, h: 821.5 }],
+};
+const CROWN_LAKE_SHORE_LANE: SettlementLane = {
+  id: 'crown-lake-shore-lane', width: 4,
+  points: [{ x: 8548, z: 3972, h: 821.5 }, { x: 8500, z: 3938, h: 821.5 }, { x: 8460, z: 3922, h: 821.5 }],
+};
+const CROWN_LAKE_YARD_LANE: SettlementLane = {
+  id: 'crown-lake-yard-lane', width: 4,
+  points: [{ x: 8582, z: 4012, h: 821.5 }, { x: 8615, z: 4055, h: 821.5 }, { x: 8622, z: 4092, h: 821.5 }],
+};
+const CROWN_LAKE_REPAIR = repairRoom(CROWN_LAKE_SETTLEMENT, CROWN_LAKE_STREET, 12, 1);
+const CROWN_LAKE_SITES: readonly BuildingSite[] = [
+  ...stationRow(CROWN_LAKE_SETTLEMENT, CROWN_LAKE_STREET, -1, 9, 'crown-lake-street-1',
+    [22, 36, 48.5, 61.9, 75.9], [5, 0, 3, 1, 2]),
+  ...stationRow(CROWN_LAKE_SETTLEMENT, CROWN_LAKE_STREET, 1, 9, 'crown-lake-street-2',
+    [39, 52.5, 67.5], [0, 2, 1]),
+  ...stationRow(CROWN_LAKE_SETTLEMENT, CROWN_LAKE_SHORE_LANE, 1, 5.5, 'crown-lake-shore-lane-3',
+    [13, 25.5, 39.5, 52.9, 69.4], [0, 1, 3, 0, 2]),
+  ...stationRow(CROWN_LAKE_SETTLEMENT, CROWN_LAKE_SHORE_LANE, -1, 5.5, 'crown-lake-shore-lane-4',
+    [49, 63], [1, 0]),
+  ...stationRow(CROWN_LAKE_SETTLEMENT, CROWN_LAKE_YARD_LANE, 1, 5.5, 'crown-lake-yard-lane-5',
+    [15, 27.5, 40.9, 54.9, 67.4], [0, 3, 1, 0, 3]),
+  ...stationRow(CROWN_LAKE_SETTLEMENT, CROWN_LAKE_YARD_LANE, -1, 5.5, 'crown-lake-yard-lane-6',
+    [20, 70], [2, 0]),
+];
+export const CROWN_LAKE: SettlementPlan = {
+  id: CROWN_LAKE_SETTLEMENT, name: 'Crown Lake', x: 8560, z: 4000, floor: 821.5, industry: 'fishing',
+  lanes: [CROWN_LAKE_STREET, CROWN_LAKE_SHORE_LANE, CROWN_LAKE_YARD_LANE], fieldPaths: [], fields: [], sites: [...CROWN_LAKE_SITES, CROWN_LAKE_REPAIR],
+  repair: CROWN_LAKE_REPAIR, shrine: shrineBeside(CROWN_LAKE_REPAIR, CROWN_LAKE_SITES),
+  ground: 'precinct',
+  reach: planReach({ x: 8560, z: 4000 }, [CROWN_LAKE_STREET, CROWN_LAKE_SHORE_LANE, CROWN_LAKE_YARD_LANE], [], [], [...CROWN_LAKE_SITES, CROWN_LAKE_REPAIR]),
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Salt Quay: the port at the river mouth. The street runs west between the salt pans and the yard, a beach lane
+// turns south to the strand, and a lane runs south down the yard's west side and east along the shore; the quay,
+// the pans and the basalt steps keep their ground.
+// ---------------------------------------------------------------------------------------------------------------
+
+const SALT_QUAY_SETTLEMENT = 'ignis:settlement:salt-quay';
+const SALT_QUAY_STREET: SettlementLane = {
+  id: 'salt-quay-street', width: 5.5,
+  points: [{ x: 14126, z: 15006, h: 3 }, { x: 14096, z: 15032, h: 3 }, { x: 14040, z: 15040, h: 3 }, { x: 14018, z: 15062, h: 2.6 }],
+};
+const SALT_QUAY_BEACH_LANE: SettlementLane = {
+  id: 'salt-quay-beach-lane', width: 4,
+  points: [{ x: 14040, z: 15040, h: 3 }, { x: 14034, z: 15095, h: 2.3 }, { x: 14046, z: 15125, h: 1.4 }],
+};
+const SALT_QUAY_SOUTH_LANE: SettlementLane = {
+  id: 'salt-quay-south-lane', width: 4,
+  points: [{ x: 14068, z: 15038, h: 3 }, { x: 14068, z: 15095, h: 3 }, { x: 14100, z: 15112, h: 2.9 }, { x: 14160, z: 15118, h: 2.8 }],
+};
+const SALT_QUAY_REPAIR = repairRoom(SALT_QUAY_SETTLEMENT, SALT_QUAY_STREET, 12, 1);
+const SALT_QUAY_SITES: readonly BuildingSite[] = [
+  ...stationRow(SALT_QUAY_SETTLEMENT, SALT_QUAY_STREET, -1, 9, 'salt-quay-street-1',
+    [11, 88, 100.5, 113.9], [5, 0, 3, 1]),
+  ...stationRow(SALT_QUAY_SETTLEMENT, SALT_QUAY_STREET, 1, 9, 'salt-quay-street-2',
+    [79], [0]),
+  ...stationRow(SALT_QUAY_SETTLEMENT, SALT_QUAY_BEACH_LANE, 1, 5.5, 'salt-quay-beach-lane-3',
+    [54], [0]),
+  ...stationRow(SALT_QUAY_SETTLEMENT, SALT_QUAY_BEACH_LANE, -1, 5.5, 'salt-quay-beach-lane-4',
+    [41], [1]),
+  ...stationRow(SALT_QUAY_SETTLEMENT, SALT_QUAY_SOUTH_LANE, 1, 5.5, 'salt-quay-south-lane-5',
+    [49, 75.5, 88.9, 106.9, 119.4, 146.8], [0, 3, 1, 0, 3, 1]),
+  ...stationRow(SALT_QUAY_SETTLEMENT, SALT_QUAY_SOUTH_LANE, -1, 5.5, 'salt-quay-south-lane-6',
+    [26, 41, 53.5, 67.5, 82.5, 95, 109, 124, 136.5], [2, 0, 1, 2, 0, 1, 2, 0, 1]),
+];
+export const SALT_QUAY: SettlementPlan = {
+  id: SALT_QUAY_SETTLEMENT, name: 'Salt Quay', x: 14130, z: 15000, floor: 3, industry: 'port',
+  lanes: [SALT_QUAY_STREET, SALT_QUAY_BEACH_LANE, SALT_QUAY_SOUTH_LANE], fieldPaths: [], fields: [], sites: [...SALT_QUAY_SITES, SALT_QUAY_REPAIR],
+  repair: SALT_QUAY_REPAIR, shrine: shrineBeside(SALT_QUAY_REPAIR, SALT_QUAY_SITES),
+  ground: 'precinct',
+  reach: planReach({ x: 14130, z: 15000 }, [SALT_QUAY_STREET, SALT_QUAY_BEACH_LANE, SALT_QUAY_SOUTH_LANE], [], [], [...SALT_QUAY_SITES, SALT_QUAY_REPAIR]),
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// East Border Fort: the garrison inside the western gate. Barrack rows line the street east of the inspection lane
+// and the lane north behind the wall, with the supply court's lane to the south-east; the gate, its towers and the
+// drill ground keep the west.
+// ---------------------------------------------------------------------------------------------------------------
+
+const BORDER_FORT_SETTLEMENT = 'ignis:settlement:east-border-fort';
+const BORDER_FORT_STREET: SettlementLane = {
+  id: 'border-fort-street', width: 5.5,
+  points: [{ x: 2168, z: 8990, h: 356 }, { x: 2220, z: 8970, h: 356 }, { x: 2290, z: 8968, h: 356 }],
+};
+const BORDER_FORT_NORTH_LANE: SettlementLane = {
+  id: 'border-fort-north-lane', width: 4,
+  points: [{ x: 2168, z: 8990, h: 356 }, { x: 2130, z: 8955, h: 356 }, { x: 2094, z: 8930, h: 356 }],
+};
+const BORDER_FORT_COURT_LANE: SettlementLane = {
+  id: 'border-fort-court-lane', width: 4,
+  points: [{ x: 2220, z: 9018, h: 356 }, { x: 2270, z: 9040, h: 356 }, { x: 2296, z: 9080, h: 356 }],
+};
+const BORDER_FORT_REPAIR = repairRoom(BORDER_FORT_SETTLEMENT, BORDER_FORT_STREET, 12, 1);
+const BORDER_FORT_SITES: readonly BuildingSite[] = [
+  ...stationRow(BORDER_FORT_SETTLEMENT, BORDER_FORT_STREET, -1, 9, 'border-fort-street-1',
+    [24, 38, 52, 70.5, 84.5, 98.5, 112.5], [1, 1, 0, 5, 1, 1, 1]),
+  ...stationRow(BORDER_FORT_SETTLEMENT, BORDER_FORT_STREET, 1, 9, 'border-fort-street-2',
+    [40, 54, 69, 83, 97, 109.5], [1, 2, 1, 1, 0, 1]),
+  ...stationRow(BORDER_FORT_SETTLEMENT, BORDER_FORT_NORTH_LANE, 1, 5.5, 'border-fort-north-lane-3',
+    [23, 37, 51, 66, 80], [1, 1, 1, 1, 1]),
+  ...stationRow(BORDER_FORT_SETTLEMENT, BORDER_FORT_NORTH_LANE, -1, 5.5, 'border-fort-north-lane-4',
+    [21, 35, 49, 63, 77], [1, 1, 1, 1, 1]),
+  ...stationRow(BORDER_FORT_SETTLEMENT, BORDER_FORT_COURT_LANE, 1, 5.5, 'border-fort-court-lane-5',
+    [28, 42, 54.5], [1, 0, 1]),
+  ...stationRow(BORDER_FORT_SETTLEMENT, BORDER_FORT_COURT_LANE, -1, 5.5, 'border-fort-court-lane-6',
+    [10, 22.5, 36.5, 49, 70], [0, 1, 0, 1, 0]),
+];
+export const BORDER_FORT: SettlementPlan = {
+  id: BORDER_FORT_SETTLEMENT, name: 'East Border Fort', x: 2160, z: 9000, floor: 356, industry: 'fort',
+  lanes: [BORDER_FORT_STREET, BORDER_FORT_NORTH_LANE, BORDER_FORT_COURT_LANE], fieldPaths: [], fields: [], sites: [...BORDER_FORT_SITES, BORDER_FORT_REPAIR],
+  repair: BORDER_FORT_REPAIR, shrine: shrineBeside(BORDER_FORT_REPAIR, BORDER_FORT_SITES),
+  ground: 'precinct',
+  reach: planReach({ x: 2160, z: 9000 }, [BORDER_FORT_STREET, BORDER_FORT_NORTH_LANE, BORDER_FORT_COURT_LANE], [], [], [...BORDER_FORT_SITES, BORDER_FORT_REPAIR]),
+};
+
+export const SETTLEMENT_SITE_PLANS: readonly SettlementPlan[] = [TERRACE_VILLAGE, PINEWATCH, MARCH_STATION, CROWN_LAKE, SALT_QUAY, BORDER_FORT];
 
 export function planFor(name: string): SettlementPlan | undefined {
   return SETTLEMENT_SITE_PLANS.find(plan => plan.name === name);

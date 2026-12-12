@@ -53,8 +53,12 @@ export function buildSettlement(b: WorldBuilder, place: SettlementPrecinct, lit 
   const rand = seeded(place.x + place.z + place.height);
   const frame = (): void => { b.at(x, z, 0, y); };
   const plan = SETTLEMENT_SITE_PLANS.find(p => p.id === place.id);
-  if (plan) plannedSettlement(b, plan, rand);
-  else crossSettlement(b, place, rand, frame);
+  if (plan) {
+    plannedSettlement(b, plan, rand);
+    // A planned settlement laid out round its industry's works keeps them, in the precinct's own frame.
+    frame();
+    industryWorks(b, place.industry, plan.industry === 'farming' || plan.industry === 'forestry');
+  } else crossSettlement(b, place, rand, frame);
   frame();
   buildSettlementShrine(b, lit, place.shrine.x, place.shrine.y - place.height, place.shrine.z);
   b.at(0, 0, 0);
@@ -86,7 +90,14 @@ function crossSettlement(b: WorldBuilder, place: SettlementPrecinct, rand: () =>
     weeds: false, door: 0, room: { x: 0, w: 6, d: 6, kind: 'service' } }, rand);
   frame();
   b.box('worn_flagstones', 0, 0.025, -59, 6, 0.05, 9);
-  switch (place.industry) {
+  industryWorks(b, place.industry, false);
+}
+
+/** The works of a settlement's industry, in its precinct's frame. A plan that builds its own works (granary,
+ * sawmill, timber yard) as sites skips these. */
+function industryWorks(b: WorldBuilder, industry: SettlementPrecinct['industry'], ownWorks: boolean): void {
+  if (ownWorks) return;
+  switch (industry) {
     case 'mine': mineWorks(b); break;
     case 'forestry': forestryWorks(b); break;
     case 'fishing': fishingWorks(b); break;

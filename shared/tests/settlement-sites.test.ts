@@ -10,6 +10,23 @@ import { SHRINES } from '../src/net/places.js';
 
 const ctx = { groundAt: groundHeight, roadClear, neighbours: SETTLEMENT_SITES, laneDistance };
 
+test('March station, Crown Lake, Salt Quay and the border fort have their own street plans round their works', () => {
+  for (const name of ['March station', 'Crown Lake', 'Salt Quay', 'East Border Fort']) {
+    const plan = SETTLEMENT_SITE_PLANS.find(p => p.name === name)!;
+    assert.ok(plan, name);
+    assert.ok(plan.sites.length >= 15, `${name}: ${plan.sites.length} buildings`);
+    assert.ok(plan.lanes.length >= 3, `${name} lanes`);
+    assert.equal(plan.ground, 'precinct', `${name} stands on its own floor`);
+    // Every lane and doorstep stands on the land's own ground, so nothing needs shaping.
+    for (const lane of plan.lanes) for (let s = 0; s <= laneLength(lane); s += 4) {
+      const p = laneAt(lane, s);
+      assert.ok(Math.abs(groundHeight(p.x, p.z) - p.h) < 0.6, `${lane.id} at ${s} m`);
+    }
+    const place = SETTLEMENT_PRECINCTS.find(p => p.id === plan.id)!;
+    assert.equal(place.height, plan.floor, `${name} floor unchanged`);
+  }
+});
+
 test('Terrace village holds 36 buildings and Pinewatch 26, with their works and repair rooms', () => {
   assert.equal(TERRACE_VILLAGE.sites.length, 36);
   assert.equal(PINEWATCH.sites.length, 26);
@@ -72,8 +89,9 @@ test('each field levels a terrace band the land already holds', () => {
   }
 });
 
-test('the ground across both settlements is continuous, finite and walkable at 1 m', () => {
-  for (const plan of SETTLEMENT_SITE_PLANS) {
+test('the ground across every shaped settlement is continuous, finite and walkable at 1 m', () => {
+  // A plan on its precinct's own ground shapes nothing, so its ground is the land's (the land tests cover it).
+  for (const plan of SETTLEMENT_SITE_PLANS.filter(p => p.ground !== 'precinct')) {
     const r = plan.reach + 40;
     for (let a = -r; a <= r; a += 20) for (const dir of [0, 1]) {
       let prev: number | null = null;
@@ -90,7 +108,7 @@ test('the ground across both settlements is continuous, finite and walkable at 1
 test('planned precincts take their houses and reach from their site lists', () => {
   for (const plan of SETTLEMENT_SITE_PLANS) {
     const place = SETTLEMENT_PRECINCTS.find(p => p.id === plan.id)!;
-    assert.equal(place.contentReach, plan.reach);
+    if (plan.ground === 'precinct') assert.ok(place.contentReach >= plan.reach); else assert.equal(place.contentReach, plan.reach);
     assert.equal(place.houses.length, plan.sites.filter(s => s.kind === 'house' || s.kind === 'shop').length);
     for (const h of place.houses) assert.ok(plan.sites.some(s => s.id === h.site && Math.abs(s.x - place.x - h.x) < 1e-9));
   }

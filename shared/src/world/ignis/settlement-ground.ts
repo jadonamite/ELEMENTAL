@@ -2,7 +2,7 @@ import { mix, smooth } from './land-form.js';
 import { laneNear, SETTLEMENT_SITE_PLANS, SHRINE_PAD, type SettlementField } from './settlement-sites.js';
 
 /**
- * The ground the two authored settlement plans need, applied by `baseGround` in the same step as
+ * The ground the shaped settlement plans need (Terrace village and Pinewatch), applied by `baseGround` in the same step as
  * `rockHouseGround`, so the server's physics, the client's mesh and the placement checks all stand on one
  * surface. Three shapes, all held from authored numbers in `settlement-sites.ts`:
  *
@@ -42,8 +42,8 @@ function fieldGround(x: number, z: number, height: number, field: SettlementFiel
   return hold(height, field.level, rectDistance(x, z, field.w, field.d, field.yaw, field.x, field.z), 0, FIELD_BLEND);
 }
 
-/** The two plan areas, with the box that keeps the lookup off most of the nation. */
-const areas = SETTLEMENT_SITE_PLANS.map(plan => ({
+/** The plan areas, each with the box that keeps the lookup off most of the nation. */
+const areas = SETTLEMENT_SITE_PLANS.filter(plan => plan.ground !== 'precinct').map(plan => ({
   plan, margin: plan.reach + 40,
 }));
 

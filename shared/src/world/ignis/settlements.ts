@@ -57,9 +57,10 @@ function precinct(name: typeof SETTLEMENTS[number]['name'], industry: Settlement
   const id = `ignis:settlement:${name.toLowerCase().replaceAll(' ', '-')}`;
   return { ...anchor, anchor: { x: anchor.x, z: anchor.z }, x, z, height, id, radius, shoulder,
     landmarks: LANDMARKS.filter(l => l.settlement === id),
-    contentReach: plan ? plan.reach
+    // A plan laid out round its industry's works reaches as far as either does (the quay runs out to deep water).
+    contentReach: Math.max(plan?.reach ?? 0, plan && plan.ground !== 'precinct' ? 0
       : name === 'Cinderpit' ? CINDERPIT_CONTENT_REACH
-      : industry === 'fishing' ? 160 : industry === 'fort' ? 150 : industry === 'port' ? 290 : 110,
+      : industry === 'fishing' ? 160 : industry === 'fort' ? 150 : industry === 'port' ? 290 : 110),
     // Cinderpit's eight plain houses are replaced by the rim rock houses, which the rock-house group owns;
     // a planned precinct's houses are its authored dwelling sites, in the plan's own frame.
     industry,
