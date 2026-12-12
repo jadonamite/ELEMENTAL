@@ -59,9 +59,11 @@ test('fee desk: counts a wallet payment to the treasury once, as much as the tre
     blockHash: H(1), blockNumber: 1n, logIndex: 0, transactionHash: H(9), transactionIndex: 0, removed: false,
   });
   const receipts: Record<string, any> = {
-    [H(10)]: { status: 'success', logs: [transfer(WALLET, TREASURY)] },
-    [H(11)]: { status: 'success', logs: [transfer(WALLET, '0x00000000000000000000000000000000000000d4')] },
-    [H(12)]: { status: 'success', logs: [transfer(WALLET, TREASURY)] },
+    [H(10)]: { status: 'success', to: CHROMA, logs: [transfer(WALLET, TREASURY)] },
+    [H(11)]: { status: 'success', to: CHROMA, logs: [transfer(WALLET, '0x00000000000000000000000000000000000000d4')] },
+    [H(12)]: { status: 'success', to: CHROMA, logs: [transfer(WALLET, TREASURY)] },
+    // A rumour bought (or a keeper's deal) pays the treasury too, but in a transaction to another contract.
+    [H(13)]: { status: 'success', to: '0x00000000000000000000000000000000000000e5', logs: [transfer(WALLET, TREASURY)] },
   };
   let reading = 5n;
   const desk = new FeeDesk({ chroma: CHROMA, treasury: TREASURY, receipt: async (h) => receipts[h], decrypt: async () => reading },
@@ -70,6 +72,7 @@ test('fee desk: counts a wallet payment to the treasury once, as much as the tre
   await assert.rejects(desk.confirm('w', H(10)), /counted already/);
   await assert.rejects(desk.confirm('w', H(11)), /nothing to the treasury/);
   await assert.rejects(desk.confirm('stranger', H(10)), /Link your wallet/);
+  await assert.rejects(desk.confirm('w', H(13)), /paid for something else/);
   reading = 0n;
   await assert.rejects(desk.confirm('w', H(12)), /short/);
   assert.equal(feeCredit('w', db), 5);
