@@ -105,10 +105,38 @@ function extractIp(req: Request): string {
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 // ALLOWED_ORIGINS is a comma-separated list; unset means local development only.
+// An entry may hold `*`, which stands for letters, digits and hyphens inside one part of the
+// host name, so `https://elemental-*-jadon.vercel.app` lets that project's preview builds in.
 export function isOriginAllowed(origin: string, list = process.env.ALLOWED_ORIGINS): boolean {
-  const allowed = (list ?? '').split(',').map((o) => o.trim()).filter(Boolean);
+  const allowed = (list ?? '').split(',').map((o) => o.trim().replace(/\/$/, '')).filter(Boolean);
   if (allowed.length === 0) return LOCAL_ORIGIN.test(origin);
-  return allowed.includes(origin);
+  return allowed.some((entry) => entry === origin || (entry.includes('*') && originPattern(entry).test(origin)));
+}
+
+/**
+ * Colyseus answers every request first with its own CORS headers, which by default echo any
+ * origin back. These replace them, so only the origins in ALLOWED_ORIGINS can call the server
+ * from a browser. Sign-in travels as a Bearer token, never a cookie, so no credentials header.
+ */
+export function applyCorsPolicy(controller: {
+  DEFAULT_CORS_HEADERS: Record<string, string>;
+  getCorsHeaders: (headers: Headers) => Record<string, string>;
+}): void {
+  controller.DEFAULT_CORS_HEADERS = {
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  };
+  controller.getCorsHeaders = (headers: Headers) => {
+    const origin = headers.get('origin');
+    return origin && isOriginAllowed(origin) ? { 'Access-Control-Allow-Origin': origin } : {};
+  };
+}
+
+function originPattern(entry: string): RegExp {
+  const escaped = entry.split('*').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return new RegExp(`^${escaped.join('[a-z0-9-]+')}$`, 'i');
 }
 
 export function setupApi(app: Application): void {
@@ -129,6 +157,13 @@ export function setupApi(app: Application): void {
       return;
     }
     next();
+  });
+
+  // For the host's health check: answers once the server is up, and says whether the chain is on.
+  app.get('/healthz', (_req: Request, res: Response) => {
+    let chain = false;
+    try { chain = zama() !== null; } catch { /* a broken chain setting still leaves the game up */ }
+    res.json({ ok: true, chain, uptime: Math.round(process.uptime()) });
   });
 
   app.post('/api/session', async (req: Request, res: Response) => {

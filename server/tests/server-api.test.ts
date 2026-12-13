@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import express, { type Application } from 'express';
 import { DatabaseSync } from 'node:sqlite';
-import { isOriginAllowed, setupApi } from '../src/api.js';
+import { applyCorsPolicy, isOriginAllowed, setupApi } from '../src/api.js';
 import { setTokenVerifier } from '../src/auth.js';
 import {
   createDatabase,
@@ -311,6 +311,47 @@ test('CORS: a foreign origin gets no allow header', async () => {
   }
   assert.equal(isOriginAllowed('https://play.example', 'https://play.example'), true);
   assert.equal(isOriginAllowed('http://localhost:5173', 'https://play.example'), false);
+});
+
+test('HTTP API: an allowed origin may hold a star for one part of a preview host name', () => {
+  const list = 'https://play.example, https://elemental-*-jadon.vercel.app/';
+  assert.equal(isOriginAllowed('https://elemental-git-demo-jadon.vercel.app', list), true);
+  assert.equal(isOriginAllowed('https://elemental-abc123-jadon.vercel.app', list), true);
+  assert.equal(isOriginAllowed('https://elemental-x.evil.app-jadon.vercel.app', list), false);
+  assert.equal(isOriginAllowed('https://elemental--jadon.vercel.app', list), false);
+  assert.equal(isOriginAllowed('https://other-abc-jadon.vercel.app', list), false);
+  assert.equal(isOriginAllowed('https://play.example', list), true);
+});
+
+test('HTTP API: the game server echoes only allowed origins, not every caller', () => {
+  const controller = {
+    DEFAULT_CORS_HEADERS: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Credentials': 'true' } as Record<string, string>,
+    getCorsHeaders: (headers: Headers): Record<string, string> => ({ 'Access-Control-Allow-Origin': headers.get('origin') ?? '*' }),
+  };
+  applyCorsPolicy(controller);
+  const sent = (origin: string) => ({ ...controller.DEFAULT_CORS_HEADERS, ...controller.getCorsHeaders(new Headers({ origin })) });
+  const previous = process.env.ALLOWED_ORIGINS;
+  process.env.ALLOWED_ORIGINS = 'https://play.example';
+  try {
+    assert.equal(sent('https://play.example')['Access-Control-Allow-Origin'], 'https://play.example');
+    assert.equal(sent('https://evil.example')['Access-Control-Allow-Origin'], undefined);
+    assert.equal(sent('https://play.example')['Access-Control-Allow-Credentials'], undefined);
+  } finally {
+    if (previous === undefined) delete process.env.ALLOWED_ORIGINS; else process.env.ALLOWED_ORIGINS = previous;
+  }
+});
+
+test('HTTP API: /healthz answers for the host and says the chain is off without its settings', async () => {
+  const ts = await startTestServer();
+  try {
+    const res = await fetch(`${ts.baseUrl}/healthz`);
+    assert.equal(res.status, 200);
+    const body = await res.json() as { ok: boolean; chain: boolean };
+    assert.equal(body.ok, true);
+    assert.equal(body.chain, false);
+  } finally {
+    await ts.close();
+  }
 });
 
 test('HTTP API: a guard seeing a street brawl flags the signed-in player, three flags become a bounty', async () => {

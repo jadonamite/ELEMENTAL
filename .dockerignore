@@ -4,7 +4,9 @@ client/public
 client/src
 art
 workbench
-contracts
+# Only the chain client in contracts/holdings goes into the server image.
+contracts/*
+!contracts/holdings
 docs
 test-results
 *.sqlite
