@@ -101,8 +101,9 @@ test('every place lies on a road or close by one, and every isle has a way acros
     const d = nearestRoad(p.x, p.z).distance;
     // A wreck lies where the sea left it and a watch post on the heights, found by walking across the isle from its way;
     // a ruin from before the Edict lies off the roads, found by walking across the country. AURA's wind towers stand on
-    // the crests of the roadless fells, seen from far off and walked to across them, like the peaks.
-    if (p.id.startsWith('wind-tower:')) continue;
+    // the crests of the roadless fells, seen from far off and walked to across them, like the peaks; TERRA's cliff
+    // houses keep to the canyon walls of its roadless west the same way.
+    if (p.id.startsWith('wind-tower:') || p.id.startsWith('cliff-houses:')) continue;
     const allowed = /^isle:.+:(wreck|watch)$/.test(p.id) || p.id.startsWith('ruin:') ? 2600 : (reach[p.kind] ?? 300) + p.radius;
     assert.ok(d <= allowed, `${p.name} is ${Math.round(d)} m from the nearest road (at most ${Math.round(allowed)})`);
   }
