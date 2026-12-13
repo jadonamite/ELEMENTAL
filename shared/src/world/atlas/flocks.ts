@@ -15,6 +15,7 @@ import { onMill } from './mills.js';
 import { onWeir } from './weirs.js';
 import { onLeap } from './leaps.js';
 import { onTerraces } from './terraces.js';
+import { onClamp } from './charcoal.js';
 import { wildEncounters } from './wild-encounters.js';
 
 /**
@@ -72,7 +73,7 @@ function clear(x: number, z: number): boolean {
   if (HAMLET_PLACES.some(h => Math.hypot(h.x - x, h.z - z) < 160) || STEADING_PLACES.some(h => Math.hypot(h.x - x, h.z - z) < 90)) return false;
   const m = FLOCK_RADIUS + 10;
   if (fieldAt(x, z, m) || onLanding(x, z, m) || onWayside(x, z, m) || onRuin(x, z, m) || onWindTower(x, z, m) || onCliffHouses(x, z, m)
-    || onBloomery(x, z, m) || onHerbGarden(x, z, m) || onQuarry(x, z, m) || onMill(x, z, m) || onWeir(x, z, m) || onLeap(x, z, m) || onTerraces(x, z, m)) return false;
+    || onBloomery(x, z, m) || onHerbGarden(x, z, m) || onQuarry(x, z, m) || onMill(x, z, m) || onWeir(x, z, m) || onLeap(x, z, m) || onTerraces(x, z, m) || onClamp(x, z, m)) return false;
   foes ??= wildEncounters();
   return !foes.some(f => Math.hypot(f.x - x, f.z - z) < 250);
 }
