@@ -99,8 +99,9 @@ test('every place lies on a road or close by one, and every isle has a way acros
   for (const p of WORLD_PLACES) {
     if (['lake', 'peak', 'ward', 'bridge', 'isle'].includes(p.kind)) continue;
     const d = nearestRoad(p.x, p.z).distance;
-    // A wreck lies where the sea left it and a watch post on the heights, found by walking across the isle from its way.
-    const allowed = /^isle:.+:(wreck|watch)$/.test(p.id) ? 2600 : (reach[p.kind] ?? 300) + p.radius;
+    // A wreck lies where the sea left it and a watch post on the heights, found by walking across the isle from its way;
+    // a ruin from before the Edict lies off the roads, found by walking across the country.
+    const allowed = /^isle:.+:(wreck|watch)$/.test(p.id) || p.id.startsWith('ruin:') ? 2600 : (reach[p.kind] ?? 300) + p.radius;
     assert.ok(d <= allowed, `${p.name} is ${Math.round(d)} m from the nearest road (at most ${Math.round(allowed)})`);
   }
   for (const isle of WILD_ISLES) {

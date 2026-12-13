@@ -5,13 +5,14 @@ import { isleSites, type IsleSite } from '../../../shared/src/world/atlas/isle-s
 import { fieldsIn, type HamletField } from '../../../shared/src/world/atlas/fields.js';
 import { landingsIn, type ShoreLanding } from '../../../shared/src/world/atlas/landings.js';
 import { waysideIn, type WaysideStop } from '../../../shared/src/world/atlas/wayside.js';
+import { ruinsIn, type OldRuin } from '../../../shared/src/world/atlas/ruins.js';
 import { IGNIS_OFFSET } from '../../../shared/src/world/atlas/world.js';
 import { IGNIS } from '../../../shared/src/world/ignis/coordinates.js';
 import { nationalForestCell, type ForestSpot } from './national-forest.js';
 
-/** A near cell of the open country: its growth and boulders, the waystones in it, and the hamlets, isle sites, fields, landings and wayside stops whose middle is in it. */
+/** A near cell of the open country: its growth and boulders, the waystones in it, and the hamlets, isle sites, fields, landings, wayside stops and ruins whose middle is in it. */
 export interface CountryNearJob { kind: 'country'; ix: number; iz: number }
-export interface CountryNearResult extends CountryCell { kind: 'country'; ix: number; iz: number; waystones: Waystone[]; hamlets: Hamlet[]; isleSites: IsleSite[]; fields: HamletField[]; landings: ShoreLanding[]; wayside: WaysideStop[] }
+export interface CountryNearResult extends CountryCell { kind: 'country'; ix: number; iz: number; waystones: Waystone[]; hamlets: Hamlet[]; isleSites: IsleSite[]; fields: HamletField[]; landings: ShoreLanding[]; wayside: WaysideStop[]; ruins: OldRuin[] }
 /** A far cell: its woods as stands. */
 export interface CountryFarJob { kind: 'country-far'; mx: number; mz: number }
 export interface CountryFarResult { kind: 'country-far'; mx: number; mz: number; stands: CountryStand[] }
@@ -38,6 +39,7 @@ export function countryResult(job: CountryJob): CountryResult {
     fields: fieldsIn(x0, z0, x1, z1),
     landings: landingsIn(x0, z0, x1, z1),
     wayside: waysideIn(x0, z0, x1, z1),
+    ruins: ruinsIn(x0, z0, x1, z1),
   };
 }
 

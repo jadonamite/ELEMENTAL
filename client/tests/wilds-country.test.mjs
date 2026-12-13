@@ -142,3 +142,21 @@ test('the place banner names where the walker arrives at once, and a new place o
   const named = w.update(3400, away.x, away.z);
   assert.ok(named && named.name !== h.name, 'then the new place is named');
 });
+
+test('a ruin builds its raised court, columns, carved wall and a stair down choked with stone', async () => {
+  const { RUIN_PLAN } = await import('../../shared/src/world/atlas/ruin-plan.ts');
+  const { buildRuin } = await import('../src/world/ruin-build.ts');
+  for (const r of RUIN_PLAN) {
+    const b = new WorldBuilder({ low: false });
+    buildRuin(b, r);
+    assert.ok(b.colliders.length > 12, `${r.id}: solid`);
+    assert.ok(b.colliders.filter((k) => k.q).length >= 2, `${r.id}: steps up to the court and down the stair`);
+    assert.ok(b.colliders.some((k) => k.y < r.y - 0.5 && Math.hypot(k.x - r.x, k.z - r.z) < 8), `${r.id}: the stair goes down`);
+    for (const k of b.colliders) assert.ok(Math.hypot(k.x - r.x, k.z - r.z) < 26, `${r.id}: its stones stay on its ground`);
+    assert.equal(b.posts.length, 0, `${r.id}: nobody keeps it`);
+    assert.ok(b.build(() => null).children.length > 0);
+  }
+  const r = RUIN_PLAN[0];
+  const res = countryResult({ kind: 'country', ix: Math.floor(r.x / COUNTRY_CELL), iz: Math.floor(r.z / COUNTRY_CELL) });
+  assert.ok(res.ruins.some((x) => x.id === r.id), 'the worker hands the ruin to its cell');
+});

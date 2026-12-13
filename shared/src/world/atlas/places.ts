@@ -18,6 +18,7 @@ import {
 import { HAMLET_PLACES } from './hamlet-places.js';
 import { ISLE_PLACES } from './isle-places.js';
 import { LANDING_PLAN } from './landing-plan.js';
+import { RUIN_PLAN } from './ruin-plan.js';
 
 /**
  * Every place in the world at its world position (world.ts), and every road between them: the roads each zone
@@ -180,6 +181,11 @@ function hamletPlaces(): WorldPlace[] {
   return HAMLET_PLACES.map(h => ({ id: h.id, name: h.name, kind: 'settlement' as const, nation: h.land, x: h.x, z: h.z, radius: 34, tier: 3 as const }));
 }
 
+/** The ruins from before the Edict out in the country and on the isles (atlas/ruins.ts). */
+function ruinPlaces(): WorldPlace[] {
+  return RUIN_PLAN.map(r => ({ id: r.id, name: r.name, kind: 'landmark' as const, nation: r.land, x: Math.round(r.x), z: Math.round(r.z), radius: 26, tier: 3 as const }));
+}
+
 /** The fishing landings on the shore below the hamlets near the sea (atlas/landings.ts), named for their hamlet. */
 function landingPlaces(): WorldPlace[] {
   return LANDING_PLAN.flatMap(l => {
@@ -189,7 +195,7 @@ function landingPlaces(): WorldPlace[] {
 }
 
 export const WORLD_PLACES: readonly WorldPlace[] = [
-  ...chromaraPlaces(), ...ignisPlaces(), ...HOME_ZONE_LIST.flatMap(homePlaces), ...digPlaces(), ...islePlaces(), ...hamletPlaces(), ...landingPlaces(),
+  ...chromaraPlaces(), ...ignisPlaces(), ...HOME_ZONE_LIST.flatMap(homePlaces), ...digPlaces(), ...islePlaces(), ...hamletPlaces(), ...landingPlaces(), ...ruinPlaces(),
 ];
 
 export const worldPlace = (id: string): WorldPlace | undefined => WORLD_PLACES.find(p => p.id === id);
