@@ -1,7 +1,7 @@
 import path from 'node:path';
-import { Server } from '@colyseus/core';
+import { matchMaker, Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { setupApi } from './api.js';
+import { applyCorsPolicy, setupApi } from './api.js';
 import { setTokenVerifier } from './auth.js';
 import { startEconomyLoop } from './economy/index.js';
 import { startZama } from './zama/index.js';
@@ -38,6 +38,7 @@ const port = rawPort ? parseInt(rawPort, 10) : 2567;
 export function buildServer(): { server: Server; transport: WebSocketTransport } {
   const transport = new WebSocketTransport();
   const app = transport.getExpressApp();
+  applyCorsPolicy(matchMaker.controller);
   setupApi(app);
   // Every kill the game server judges counts toward the killer's next tier.
   onKill((k) => { if (!isGuest(k.killerAccountId)) recordWin(k.killerAccountId); });
