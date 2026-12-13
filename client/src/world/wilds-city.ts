@@ -107,21 +107,7 @@ export function cityProp(b: WorldBuilder, p: CityProp): void {
     }
     case 'boat': {
       // A canal boat tied up along the bank: a punt, or now and then a barge with its cargo under a cloth.
-      const L = p.w ?? 6, W = L > 8 ? 3 : 1.7, water = CANAL_Y;
-      b.at(p.x, p.z, p.yaw, water);
-      b.box('raw_timber', 0, -0.15, 0, W - 0.3, 0.2, L - 1);
-      for (const side of [-1, 1]) b.box('charred_timber_beams', side * (W / 2 - 0.08), 0.15, 0, 0.12, 0.7, L - 0.8);
-      for (const end of [-1, 1]) {
-        b.box('charred_timber_beams', 0, 0.2, end * (L / 2 - 0.3), W - 0.6, 0.6, 0.12, { y: 0 });
-        b.box('raw_timber', 0, 0.12, end * (L / 2 - 0.9), W - 0.4, 0.06, 1.2);
-      }
-      for (let k = -L / 2 + 1.5; k < L / 2 - 1; k += 1.6) b.box('raw_timber', 0, 0.3, k, W - 0.3, 0.06, 0.25);
-      if (L > 8) {
-        for (let k = -2; k <= 2; k++) b.box('raw_timber', (rand() - 0.5) * 0.6, 0.65, k * 1.5, 1.1, 0.8, 1.1);
-        b.box('indigo_cloth', 0, 1.15, 0, W - 0.5, 0.05, 7.6, { z: 0.02 });
-      } else if (rand() < 0.6) b.box('charred_timber_beams', 0.3, 0.45, 0, 0.06, 0.06, L + 1.2, { x: 0.08 });
-      b.ao([-W / 2 - 0.3, 0.02, -L / 2], [W / 2 + 0.3, 0.02, -L / 2], [0, 0, L], 0.3);
-      b.at(0, 0, 0);
+      boat(b, p.x, p.z, p.yaw, CANAL_Y, p.w ?? 6, rand);
       break;
     }
     case 'plot': {
@@ -141,6 +127,33 @@ export function cityProp(b: WorldBuilder, p: CityProp): void {
       break;
     }
   }
+}
+
+/**
+ * A working boat afloat at `water` (or drawn up on the shore at the ground's height): a punt, or past 8 m a barge
+ * with its cargo under a cloth; a sea boat (`sail`) has a mast with its sail furled on the yard.
+ */
+export function boat(b: WorldBuilder, x: number, z: number, yaw: number, water: number, L: number, rand: () => number, sail = false): void {
+  const W = L > 8 ? 3 : 1.7;
+  b.at(x, z, yaw, water);
+  b.box('raw_timber', 0, -0.15, 0, W - 0.3, 0.2, L - 1);
+  for (const side of [-1, 1]) b.box('charred_timber_beams', side * (W / 2 - 0.08), 0.15, 0, 0.12, 0.7, L - 0.8);
+  for (const end of [-1, 1]) {
+    b.box('charred_timber_beams', 0, 0.2, end * (L / 2 - 0.3), W - 0.6, 0.6, 0.12, { y: 0 });
+    b.box('raw_timber', 0, 0.12, end * (L / 2 - 0.9), W - 0.4, 0.06, 1.2);
+  }
+  for (let k = -L / 2 + 1.5; k < L / 2 - 1; k += 1.6) b.box('raw_timber', 0, 0.3, k, W - 0.3, 0.06, 0.25);
+  if (sail) {
+    b.cylinder('charred_timber_beams', 0, 2.6, L * 0.12, 0.07, 0.1, 5.4, 6);
+    b.box('charred_timber_beams', 0, 4.9, L * 0.12, 0.08, 0.08, 3.4, { x: 0.12 });
+    b.box('lime_plaster', 0, 4.72, L * 0.12, 0.34, 0.34, 3.1, { x: 0.12 });
+    b.box('indigo_cloth', 0, 0.5, -L * 0.25, W - 0.6, 0.35, 1.4);
+  } else if (L > 8) {
+    for (let k = -2; k <= 2; k++) b.box('raw_timber', (rand() - 0.5) * 0.6, 0.65, k * 1.5, 1.1, 0.8, 1.1);
+    b.box('indigo_cloth', 0, 1.15, 0, W - 0.5, 0.05, 7.6, { z: 0.02 });
+  } else if (rand() < 0.6) b.box('charred_timber_beams', 0.3, 0.45, 0, 0.06, 0.06, L + 1.2, { x: 0.08 });
+  b.ao([-W / 2 - 0.3, 0.02, -L / 2], [W / 2 + 0.3, 0.02, -L / 2], [0, 0, L], 0.3);
+  b.at(0, 0, 0);
 }
 
 export interface CityStreamOptions { lift?: number; quarter?: boolean }

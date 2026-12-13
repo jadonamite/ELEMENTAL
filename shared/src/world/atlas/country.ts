@@ -3,6 +3,7 @@ import { gradedRoads, openRoadAt, walkSceneAt, worldGround, zoneOwned, type Worl
 import { wildEncounters } from './wild-encounters.js';
 import { isleSitesNear } from './isle-sites.js';
 import { fieldAt } from './fields.js';
+import { onLanding } from './landings.js';
 
 /**
  * What stands on the open world's country between the built places, worked out the same way wherever it is asked
@@ -81,7 +82,7 @@ export function countryCell(ix: number, iz: number): CountryCell {
     const r = rng(Math.floor(hash(ix * n + a, iz * n + b, 77) * 4294967296));
     const x = x0 + (a + r()) * step, z = z0 + (b + r()) * step;
     // IGNIS's own ground and the home lands are dressed by their own scenes; the hamlets' fields are kept clear.
-    if (zoneOwned(x, z) || fieldAt(x, z, 3)) continue;
+    if (zoneOwned(x, z) || fieldAt(x, z, 3) || onLanding(x, z)) continue;
     const g = worldGround(x, z);
     const land = countryLand(g.nation);
     if (!land || g.kind === 'city' || g.kind === 'wall' || g.kind === 'moat' || g.kind === 'canal') continue;

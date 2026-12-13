@@ -81,3 +81,27 @@ test('every crop builds its field: bounds that are solid with a gate home, the c
   const r = countryResult({ kind: 'country', ix: Math.floor(f.x / COUNTRY_CELL), iz: Math.floor(f.z / COUNTRY_CELL) });
   assert.ok(r.fields.some((x) => x.id === f.id), 'the worker hands the field to its cell');
 });
+
+test('a fishing landing builds its jetty out over the sea, boats afloat beside it, gear ashore and fisherfolk at work', async () => {
+  const { LANDING_PLAN } = await import('../../shared/src/world/atlas/landing-plan.ts');
+  const { buildLanding } = await import('../src/world/landing-build.ts');
+  for (const l of LANDING_PLAN) {
+    const b = new WorldBuilder({ low: false });
+    buildLanding(b, l);
+    const s = Math.sin(l.yaw), c = Math.cos(l.yaw);
+    const end = { x: l.x + s * (l.jetty + 2), z: l.z + c * (l.jetty + 2) };
+    // A deck to stand on at the jetty's head, above the water.
+    assert.ok(b.colliders.some((k) => Math.hypot(k.x - end.x, k.z - end.z) < 1 && k.y > 0.8), `${l.id}: the jetty's head is solid`);
+    assert.ok(b.colliders.some((k) => k.q), `${l.id}: a ramp up from the beach`);
+    const crew = b.posts.filter((p) => p.kind === 'crew');
+    assert.ok(crew.length >= 2, `${l.id}: fisherfolk`);
+    for (const p of b.posts) {
+      const g = worldGround(p.x, p.z);
+      assert.ok(p.y >= g.y - 0.3 && p.y < Math.max(g.y, 0) + 2.5, `${l.id}: a ${p.kind} stands on the deck or the beach`);
+    }
+    assert.ok(b.build(() => null).children.length > 0);
+  }
+  const l = LANDING_PLAN[0];
+  const r = countryResult({ kind: 'country', ix: Math.floor(l.x / COUNTRY_CELL), iz: Math.floor(l.z / COUNTRY_CELL) });
+  assert.ok(r.landings.some((x) => x.id === l.id), 'the worker hands the landing to its cell');
+});
