@@ -16,6 +16,7 @@ import { buildField } from './field-build.js';
 import { buildLanding } from './landing-build.js';
 import { buildWayside } from './wayside-build.js';
 import { buildRuin } from './ruin-build.js';
+import { beast, LAND_STOCK, STOCK_SPACING } from './livestock.js';
 import { COUNTRY_CELL, COUNTRY_FAR_CELL, countryResult, type CountryJob, type CountryNearResult, type CountryResult } from './wilds-country-job.js';
 import { nationHouseForm, nationSwap } from './nation-style.js';
 
@@ -258,6 +259,7 @@ function steadingYard(b: WorldBuilder, h: Hamlet, kit: Kit, rand: () => number, 
     const px = house.x + s * (house.d / 2 + 1.6), pz = house.z + c * (house.d / 2 + 1.6);
     b.post('household', px, pz, house.yaw, worldGround(px, pz).y);
   });
+  stockPen(b, h, kit, at, groundY, wet);
   if (wet) return;
   // The kitchen garden: rows of dug earth behind a low post-and-rail fence, on the yard's open side.
   const [gx, gz] = at(-9, 9);
@@ -314,6 +316,66 @@ function yardThings(b: WorldBuilder, h: Hamlet, kit: Kit, rand: () => number,
   b.solid(0, 0.35, 0, 2.2, 0.7, 0.8);
   b.at(0, 0, 0);
   b.post('household', h.x - fz * 2, h.z + fx * 2, h.facing, h.y);
+}
+
+/**
+ * The farm's stock in a fold on the yard's open side, past the cart: a post-and-rail pen with its gate toward the
+ * yard where the ground is flat enough, the beasts loose on the slope where it isn't. The delta's stilt farms keep a
+ * buffalo or two wallowing in the reeds below the boardwalk instead. Its own seed, so the yard is as before.
+ */
+function stockPen(b: WorldBuilder, h: Hamlet, kit: Kit, at: (along: number, out: number) => [number, number],
+  groundY: (x: number, z: number) => number, wet: boolean): void {
+  const rand = rng((h.houses[0]?.seed ?? 1) ^ 0x7a11);
+  const kind = LAND_STOCK[h.land];
+  if (wet) {
+    for (let k = 0; k < 1 + Math.floor(rand() * 2); k++) {
+      const [x, z] = at(8 + k * 4, 13 + rand() * 3);
+      const g = worldGround(x, z);
+      beast(b, kind, x, z, h.facing + rand() * Math.PI * 2, g.y, rand);
+    }
+    return;
+  }
+  const PU = 10, PV = 15.5, W = 9, D = 6.5;
+  const [px, pz] = at(PU, PV);
+  const py = groundY(px, pz);
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([u, v]) => { const [x, z] = at(PU + u! * W / 2, PV + v! * D / 2); return groundY(x, z); });
+  const penned = Math.max(...corners) - Math.min(...corners) < 0.9;
+  const want = kind === 'buffalo' ? 1 + Math.floor(rand() * 2) : 3 + Math.floor(rand() * 4);
+  const spots: Array<[number, number]> = [];
+  for (let k = 0; k < want * 8 && spots.length < want; k++) {
+    const u = (rand() - 0.5) * (W - (kind === 'buffalo' ? 3 : 1.6)), v = (rand() - 0.5) * (D - (kind === 'buffalo' ? 3.2 : 1.8));
+    if (spots.some(([su, sv]) => Math.hypot(su - u, sv - v) < STOCK_SPACING[kind])) continue;
+    spots.push([u, v]);
+  }
+  if (penned) {
+    b.at(px, pz, h.facing, py);
+    for (const [u, v, len, along, gate] of [[0, -D / 2, W, true, true], [0, D / 2, W, true, false], [-W / 2, 0, D, false, false], [W / 2, 0, D, false, false]] as const) {
+      // Two rails on posts; the side toward the yard leaves a gateway in its middle with the gate swung open.
+      const parts: Array<[number, number]> = gate ? [[-len / 2, -1.1], [1.1, len / 2]] : [[-len / 2, len / 2]];
+      for (const [t0, t1] of parts) {
+        const mid = (t0 + t1) / 2, span = t1 - t0;
+        for (const ry of [0.45, 0.95]) b.box(kit.timber, along ? u + mid : u, ry, along ? v : v + mid, along ? span : 0.09, 0.08, along ? 0.09 : span);
+        const posts = Math.max(1, Math.round(span / 1.8));
+        for (let q = 0; q <= posts; q++) {
+          const t = t0 + (q / posts) * span;
+          b.box(kit.timber, along ? u + t : u, 0.55, along ? v : v + t, 0.13, 1.2, 0.13);
+        }
+      }
+      if (gate) b.box(kit.timber, u + 1.1 + 0.05, 0.7, v - 1.05, 0.08, 0.7, 2.1);
+    }
+    b.box('packed_dirt_road', 0, 0.02, 0, W - 0.3, 0.04, D - 0.3);
+    b.box(kit.stone, W / 2 - 0.7, 0.3, 0, 0.7, 0.6, 1.8);
+    b.box('fresh_water', W / 2 - 0.7, 0.57, 0, 0.5, 0.04, 1.6);
+    b.solid(0, 0.6, -D / 2, W, 1.2, 0.2);
+    b.solid(0, 0.6, D / 2, W, 1.2, 0.2);
+    b.solid(-W / 2, 0.6, 0, 0.2, 1.2, D);
+    b.solid(W / 2, 0.6, 0, 0.2, 1.2, D);
+    b.at(0, 0, 0);
+  }
+  for (const [u, v] of spots) {
+    const [x, z] = at(PU + u, PV + v);
+    beast(b, kind, x, z, h.facing + rand() * Math.PI * 2, penned ? py + 0.04 : groundY(x, z), rand);
+  }
 }
 
 // --- The stream ------------------------------------------------------------------------------------------------------

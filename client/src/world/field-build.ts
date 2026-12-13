@@ -3,6 +3,7 @@ import { fieldWorld, type HamletField } from '../../../shared/src/world/atlas/fi
 import type { Surface } from './materials.js';
 import { seeded, type WorldBuilder } from './builder.js';
 import { parkedCart, sack } from './street.js';
+import { beast, STOCK_SPACING } from './livestock.js';
 
 /**
  * A hamlet's field as walked (shared/src/world/atlas/fields.ts): its bounds in its land's manner (the delta's earth
@@ -142,17 +143,31 @@ export function buildField(b: WorldBuilder, f: HamletField): void {
     case 'pasture': {
       // Hay ricks and a stone trough; the grazing is the ground's own green.
       const ricks = 2 + Math.floor(rand() * 2);
+      const taken: Array<[number, number, number]> = [];
       for (let k = 0; k < ricks; k++) {
         const u = (rand() - 0.5) * (f.w - 8), v = (rand() - 0.5) * (f.d - 8), y = groundAt(u, v);
         b.cylinder('raw_timber', u, y + 0.9, v, 1.5, 1.6, 1.8, 12);
         b.cylinder('raw_timber', u, y + 2.25, v, 0.15, 1.6, 0.9, 12);
         b.solid(u, y + 1, v, 2.6, 2, 2.6);
+        taken.push([u, v, 2.6]);
       }
       const tu = hw - 3, tv = -hd + 4, ty = groundAt(tu, tv);
       b.box(WALL[f.land], tu, ty + 0.3, tv, 0.8, 0.6, 2.4);
       b.box('fresh_water', tu, ty + 0.55, tv, 0.6, 0.04, 2.2);
       b.solid(tu, ty + 0.3, tv, 0.8, 0.6, 2.4);
+      taken.push([tu, tv, 2.2]);
+      flock(b, f, groundAt, taken);
+      frame();
       break;
+    }
+  }
+
+  // A water buffalo stands in some of the delta's paddies, up to its knees.
+  if (f.crop === 'paddy') {
+    const stock = seeded(f.seed ^ 0x51ab);
+    if (stock() < 0.3) {
+      const u = (stock() - 0.5) * (f.w - 8), v = (stock() - 0.5) * (f.d - 8), p = fieldWorld(f, u, v);
+      beast(b, 'buffalo', p.x, p.z, f.yaw + stock() * Math.PI * 2, Math.min(groundAt(u, v), top - 0.5), stock);
     }
   }
 
@@ -179,4 +194,25 @@ export function buildField(b: WorldBuilder, f: HamletField): void {
     }
   }
   b.at(0, 0, 0);
+}
+
+/**
+ * A flock on the grazing: one bunch of sheep (they keep together), clear of the ricks, the trough and the walls,
+ * each standing on its own ground and turned its own way. Its own seed, so the rest of the field is as before.
+ */
+function flock(b: WorldBuilder, f: HamletField, groundAt: (u: number, v: number) => number, taken: Array<[number, number, number]>): void {
+  const rand = seeded(f.seed ^ 0x5eed);
+  const want = 8 + Math.floor(rand() * 7);
+  const cu = (rand() - 0.5) * (f.w - 16), cv = (rand() - 0.5) * (f.d - 16);
+  const placed: Array<[number, number]> = [];
+  for (let k = 0; k < want * 6 && placed.length < want; k++) {
+    const a = rand() * Math.PI * 2, r = 1 + rand() * 9;
+    const u = cu + Math.cos(a) * r, v = cv + Math.sin(a) * r;
+    if (Math.abs(u) > f.w / 2 - 2 || Math.abs(v) > f.d / 2 - 2) continue;
+    if (taken.some(([tu, tv, size]) => Math.hypot(tu - u, tv - v) < size / 2 + 1.2)) continue;
+    if (placed.some(([pu, pv]) => Math.hypot(pu - u, pv - v) < STOCK_SPACING.sheep)) continue;
+    placed.push([u, v]);
+    const p = fieldWorld(f, u, v);
+    beast(b, 'sheep', p.x, p.z, f.yaw + rand() * Math.PI * 2, groundAt(u, v), rand);
+  }
 }
