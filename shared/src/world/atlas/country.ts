@@ -21,6 +21,7 @@ import { onDrillYard } from './drill-yards.js';
 import { onHarp } from './harps.js';
 import { onBleachGreen } from './bleach-greens.js';
 import { onOchreWorks } from './ochre-works.js';
+import { onSpring } from './springs.js';
 import { offRoad } from './off-road.js';
 import { cairnsIn } from './cairns.js';
 import { FLOCK_RADIUS, flocksIn } from './flocks.js';
@@ -103,7 +104,7 @@ export function countryCell(ix: number, iz: number): CountryCell {
     const r = rng(Math.floor(hash(ix * n + a, iz * n + b, 77) * 4294967296));
     const x = x0 + (a + r()) * step, z = z0 + (b + r()) * step;
     // IGNIS's own ground and the home lands are dressed by their own scenes; the hamlets' fields are kept clear.
-    if (zoneOwned(x, z) || fieldAt(x, z, 3) || onLanding(x, z) || onWayside(x, z, 2) || onRuin(x, z, 3) || onWindTower(x, z, 3) || onCliffHouses(x, z, 2) || onBloomery(x, z, 2) || onHerbGarden(x, z, 2) || onQuarry(x, z, 2) || onMill(x, z, 2) || onWeir(x, z, 2) || onLeap(x, z, 2) || onTerraces(x, z, 2) || onClamp(x, z, 2) || onRefuge(x, z, 2) || onDrillYard(x, z, 2) || onHarp(x, z, 2) || onBleachGreen(x, z, 2) || onOchreWorks(x, z, 2)) continue;
+    if (zoneOwned(x, z) || fieldAt(x, z, 3) || onLanding(x, z) || onWayside(x, z, 2) || onRuin(x, z, 3) || onWindTower(x, z, 3) || onCliffHouses(x, z, 2) || onBloomery(x, z, 2) || onHerbGarden(x, z, 2) || onQuarry(x, z, 2) || onMill(x, z, 2) || onWeir(x, z, 2) || onLeap(x, z, 2) || onTerraces(x, z, 2) || onClamp(x, z, 2) || onRefuge(x, z, 2) || onDrillYard(x, z, 2) || onHarp(x, z, 2) || onBleachGreen(x, z, 2) || onOchreWorks(x, z, 2) || onSpring(x, z, 2)) continue;
     const g = worldGround(x, z);
     const land = countryLand(g.nation);
     if (!land || g.kind === 'city' || g.kind === 'wall' || g.kind === 'moat' || g.kind === 'canal') continue;
