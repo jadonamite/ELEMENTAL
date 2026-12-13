@@ -15,8 +15,8 @@ test("IGNIS's charcoal burners camp on level clearings of its open country, off 
     const g = worldGround(t.x, t.z);
     assert.equal(g.nation, 'IGNIS');
     assert.ok(!zoneOwned(t.x, t.z) && g.water === null && g.kind === 'land', 'dry open ground');
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2;
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
       assert.ok(Math.abs(worldGround(t.x + Math.sin(a) * CLAMP_RADIUS, t.z + Math.cos(a) * CLAMP_RADIUS).y - t.y) <= 1.8, 'level');
     }
     assert.ok(offRoad(t.x, t.z, CLAMP_RADIUS) && !onBloomery(t.x, t.z, CLAMP_RADIUS), 'off the roads, clear of the bloomeries');
