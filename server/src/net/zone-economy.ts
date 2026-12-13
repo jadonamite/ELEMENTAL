@@ -164,7 +164,8 @@ export class ZoneEconomy {
     return [{
       to: id,
       type: 'purse',
-      body: { chroma: getAccountBalance(p.accountId, this.db), items: getSatchel(p.accountId, this.db), locked: lockedPurse(p.accountId, now, this.db) },
+      // onChain: the coin is the wallet's, sealed on chain; `chroma` (the ledger's) is not the purse then.
+      body: { chroma: getAccountBalance(p.accountId, this.db), items: getSatchel(p.accountId, this.db), locked: lockedPurse(p.accountId, now, this.db), onChain: isChainAccount(p.accountId, this.db) },
     }];
   }
 

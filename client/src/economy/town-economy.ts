@@ -30,7 +30,7 @@ import { TradeWindow } from './trade-window.js';
 import { isOutlawHolder, onGround, placesFor, PLACE_REACH, TRADE_REACH, SINDR_MERCHANTS } from '../../../shared/src/index.js';
 import { stallsShut } from '../../../shared/src/net/clock.js';
 import { WorldLoot } from './world-loot.js';
-import { chainSession, type ChainNews, type ChainSession } from '../zama/chain.js';
+import { chainSession, incoming, type ChainNews, type ChainSession } from '../zama/chain.js';
 import { gateNotice, type GateNews } from './gate-news.js';
 
 // The money loop in the town: loot that falls where enemies die, picked up by walking over it, sold at
@@ -113,6 +113,9 @@ export class TownEconomy {
   /** A signed-in player's coin lives on chain once this is set; the server ledger no longer holds it. */
   private chain: ChainSession | null = null;
   private chainOff: (() => void) | null = null;
+  private landedOff: (() => void) | null = null;
+  /** The room said this player's coin lives on chain (their wallet's), before the wallet itself has started. */
+  private onChain = false;
   /** The pile an outlaw took from the hero, while he holds it. */
   private heldDrop: string | null = null;
 
@@ -409,10 +412,14 @@ export class TownEconomy {
     this.door = new RoomDoor(room);
     if (this.loot) this.loot.pollServer = false;
     room.on('purse', (m) => {
-      const p = m as { chroma: number; items: Record<string, number> };
+      const p = m as { chroma: number; items: Record<string, number>; onChain?: boolean };
       this.coin = p.chroma;
       this.items = p.items;
       this.known = true;
+      if (p.onChain && !this.onChain) {
+        this.onChain = true;
+        void incoming.check();
+      }
     });
     room.on('chain', (m) => this.chain?.news(m as ChainNews));
     room.on('gate', (m) => {
@@ -531,6 +538,7 @@ export class TownEconomy {
 
   dispose(): void {
     this.chainOff?.();
+    this.landedOff?.();
     this.loot?.dispose();
     this.shop?.dispose();
     this.countingHouse?.dispose();
@@ -561,7 +569,31 @@ export class TownEconomy {
         this.countingHouse?.chainChanged();
         this.satchelWindow?.purseChanged();
       });
+      // A payment from the town landed: read the purse with it in, then say so for the arrival pouch.
+      const settle = (): void => {
+        void chain.refresh().then(() => {
+          for (const { kind, amount } of incoming.read()) {
+            if (kind === 'arrival_pouch') this.events.notice(`Your pouch's ${amount.toLocaleString()} CHROMA is in your purse.`);
+          }
+        }).catch(() => undefined);
+      };
+      this.landedOff = incoming.onLanded(settle);
+      // Something may have landed while the wallet was starting.
+      if (incoming.amount > 0n) settle();
+      void incoming.check();
+      // In the world now: the game's contracts get their one-time allowances, out of the way of play.
+      void chain.warmOperators();
     }
+  }
+
+  /**
+   * The purse as the corner shows it. For a wallet player: `reading` until their sealed purse has been
+   * decrypted in this browser, and `incoming`, coin the town has sent that the purse does not show yet.
+   */
+  get purseNote(): { reading: boolean; incoming: number } {
+    const wallet = this.onChain || !!this.chain;
+    if (!wallet) return { reading: false, incoming: 0 };
+    return { reading: !this.chain || this.chain.view.purse === null, incoming: Number(incoming.amount) };
   }
 
   /** An offer at the player's price: sealed on chain when the market is there, else the server's keeper. */

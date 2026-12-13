@@ -37,8 +37,10 @@ export function getMission(accountId: string, db: DatabaseSync = getDatabase()):
 export function missionSnapshot(accountId: string, db: DatabaseSync = getDatabase()) {
   const state = getMission(accountId, db);
   const rising = getRising(accountId, db)!;
+  // A wallet account's coin lives on chain, sealed: `balance` is the ledger's and stays 0 for it, so the
+  // browser reads the purse from the chain instead (and the arrival pouch arrives there by a payment).
   return { accountId, state, balance: getAccountBalance(accountId, db), items: getSatchel(accountId, db),
-    tier: state.flags.mission_1_complete ? Math.max(1, rising.tier ?? 1) : 0 };
+    tier: state.flags.mission_1_complete ? Math.max(1, rising.tier ?? 1) : 0, onChain: isChainAccount(accountId, db) };
 }
 
 export type MissionSnapshot = ReturnType<typeof missionSnapshot>;

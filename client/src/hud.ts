@@ -38,10 +38,12 @@ export class FightHud {
   private readonly stanceBadge: HTMLSpanElement;
   private readonly purse: HTMLDivElement;
   private readonly coinAmount: HTMLElement;
+  private readonly coinIncoming: HTMLElement;
   private readonly flags: HTMLDivElement;
   private readonly elementArt: HTMLImageElement;
   debug = new URLSearchParams(window.location.search).has('debug');
   private chroma: number | null = null;
+  private purseKey = '';
   private standing = { redFlags: 0, hasBounty: false };
   private readonly roundTracker: HTMLDivElement;
   private readonly roundTitle: HTMLSpanElement;
@@ -66,7 +68,7 @@ export class FightHud {
       '<span class="round-sub">1 Villain • Remaining: 1</span>' +
       '</div>' +
       '<div class="hud-purse" hidden>' +
-      `<button type="button" class="purse-coin" aria-label="Open satchel (I)" title="Open satchel (I)"><img src="${ART}/coin.png" alt=""><b class="coin-amount" aria-label="CHROMA">0</b></button>` +
+      `<button type="button" class="purse-coin" aria-label="Open satchel (I)" title="Open satchel (I)"><img src="${ART}/coin.png" alt=""><b class="coin-amount" aria-label="CHROMA">0</b><span class="coin-incoming" hidden></span></button>` +
       '<div class="purse-flags" role="status"></div>' +
       '</div>' +
       '<div class="hud-vitals">' +
@@ -100,6 +102,7 @@ export class FightHud {
     this.stanceBadge = this.root.querySelector('.stance-badge')!;
     this.purse = this.root.querySelector('.hud-purse')!;
     this.coinAmount = this.root.querySelector('.coin-amount')!;
+    this.coinIncoming = this.root.querySelector('.coin-incoming')!;
     this.purse.querySelector('.purse-coin')?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.onSatchelClick?.();
@@ -121,11 +124,28 @@ export class FightHud {
     this.elementArt.src = `${ART}/shard-${element.toLowerCase()}.png`;
   }
 
-  /** Coin the player carries, or null where there is no purse (the arena, offline without a sign-in). */
-  setPurse(chroma: number | null): void {
-    if (chroma === this.chroma) return;
+  /**
+   * Coin the player carries, or null where there is no purse (the arena, offline without a sign-in). A wallet
+   * player's purse is sealed on chain: while it is still being read here it shows as pending, and coin the
+   * town has sent that has not reached it yet shows beside it as on its way.
+   */
+  setPurse(chroma: number | null, note: { reading?: boolean; incoming?: number } = {}): void {
+    const reading = chroma !== null && !!note.reading;
+    const incoming = chroma !== null ? Math.max(0, Math.round(note.incoming ?? 0)) : 0;
+    const key = `${chroma}|${reading}|${incoming}`;
+    if (key === this.purseKey) return;
+    this.purseKey = key;
     this.chroma = chroma;
-    if (chroma !== null) this.coinAmount.textContent = String(chroma);
+    if (chroma !== null) {
+      this.coinAmount.textContent = reading ? '…' : String(chroma);
+      this.coinAmount.classList.toggle('pending', reading);
+    }
+    this.coinIncoming.hidden = incoming === 0;
+    this.coinIncoming.textContent = incoming ? `+${incoming.toLocaleString()}` : '';
+    const coin = this.purse.querySelector<HTMLElement>('.purse-coin')!;
+    const states = [reading ? 'Reading your purse from the chain' : '', incoming ? `${incoming.toLocaleString()} CHROMA on its way to your purse` : ''].filter(Boolean);
+    coin.title = states.length ? `${states.join('. ')}. Open satchel (I)` : 'Open satchel (I)';
+    coin.setAttribute('aria-label', coin.title);
     this.showPurse();
   }
 

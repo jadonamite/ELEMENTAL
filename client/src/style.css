@@ -144,6 +144,11 @@ button.purse-coin { background: transparent; border: none; font: inherit; color:
 button.purse-coin:hover { filter: brightness(1.2); }
 .purse-coin, .purse-flags { display: flex; align-items: center; gap: var(--space-2); }
 .purse-coin img { width: 30px; height: 30px; }
+.coin-amount.pending { opacity: 0.7; }
+.coin-incoming[hidden] { display: none; }
+.coin-incoming { font-size: 13px; color: rgb(214 196 150); opacity: 0.85; animation: coin-incoming-pulse 1.6s ease-in-out infinite; }
+@keyframes coin-incoming-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .coin-incoming { animation: none; } }
 .purse-flags img { width: 26px; height: 26px; margin-left: -8px; }
 .purse-flags img:first-child { margin-left: 0; }
 .purse-flags span { color: rgb(255 150 130); text-transform: uppercase; letter-spacing: var(--letter-spacing-wide); font-size: 13px; }

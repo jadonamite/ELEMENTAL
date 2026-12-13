@@ -8,6 +8,7 @@ import type { ContextOffer } from '../ui/context-action.js';
 import { MissionActor } from './mission-actor.js';
 import { MissionApi, type MissionSnapshot } from './mission-api.js';
 import { saveProgressAtGate } from '../auth/save-progress.js';
+import { tookPouch } from './purse-words.js';
 import type { DrawingResult } from '../opening.js';
 import './mission-flow.css';
 
@@ -83,7 +84,7 @@ export class HomeRegistrar {
       this.opts.reach(); this.gestureUntil = performance.now() + 900;
       await new Promise(resolve => setTimeout(resolve, 650));
       await this.api.choose('take_pouch');
-      this.opts.notice(`Pouch received. ${this.api.snapshot!.balance.toLocaleString()} CHROMA carried.`);
+      this.opts.notice(tookPouch(this.api.snapshot!));
     }
     await this.question(this.copy.clue, 'Thank the registrar');
   }

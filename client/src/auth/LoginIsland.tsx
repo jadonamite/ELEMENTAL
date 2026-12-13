@@ -1,8 +1,10 @@
 import { StrictMode, useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
-import { getAccessToken, PrivyProvider, useLogin, usePrivy } from '@privy-io/react-auth';
+import { getAccessToken, useLogin, usePrivy } from '@privy-io/react-auth';
 import type { DrawingResult } from '../opening.js';
-import { privyAppId, privyConfig } from '../zama/privy.js';
+import { privyAppId } from '../zama/privy.js';
+import { inPrivy } from '../zama/privy-root.js';
 import {
   postSession,
   hasGameServer,
@@ -21,7 +23,7 @@ export interface LoginIslandProps {
   onSuccess: (payload: LoginSuccessPayload) => void;
   onOffline: () => void;
   /** Words for where the sign-in is asked; the opening's own words otherwise. */
-  copy?: { title: string; subtitle: string; offline: string; offlineNotice: string };
+  copy?: { title: string; subtitle: string; offline: string; offlineNotice: string; working?: string };
 }
 
 function LoginCard({ onSuccess, onOffline, copy }: LoginIslandProps) {
@@ -29,6 +31,8 @@ function LoginCard({ onSuccess, onOffline, copy }: LoginIslandProps) {
   const sessionStarted = useRef(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Signed in and handed over: what follows (the Drawing sealed to the account) is the caller's.
+  const [handedOver, setHandedOver] = useState(false);
 
   const handleSession = useCallback(async () => {
     if (sessionStarted.current) return;
@@ -46,6 +50,7 @@ function LoginCard({ onSuccess, onOffline, copy }: LoginIslandProps) {
       const session = hasGameServer() ? await postSession(token!) : localSession(user!.id);
       setStoredAuthToken(token);
       setStoredAccountId(session.accountId);
+      setHandedOver(true);
       onSuccess({
         accountId: session.accountId,
         token: token ?? '',
@@ -79,7 +84,7 @@ function LoginCard({ onSuccess, onOffline, copy }: LoginIslandProps) {
     return (
       <div className="opening-modal login-modal">
         <h2>Enter ELEMENTS</h2>
-        <p className="opening-subtitle">Connecting...</p>
+        <p className="opening-subtitle">{handedOver && copy?.working ? copy.working : 'Connecting...'}</p>
         <div className="login-loading-spinner" />
       </div>
     );
@@ -157,24 +162,26 @@ export function mountLoginIsland(
   container: HTMLElement,
   props: LoginIslandProps,
 ): { unmount: () => void } {
-  const root: Root = createRoot(container);
-  const appId = privyAppId();
+  // The card is drawn here, but it lives inside the page's one Privy (the same one the wallet signs with):
+  // a second Privy on the page fights the first over the wallet frame and stalls sign-in.
+  if (privyAppId()) {
+    const remove = inPrivy(createPortal(<StrictMode><LoginCard {...props} /></StrictMode>, container));
+    let removed = false;
+    return {
+      unmount: () => {
+        if (removed) return;
+        removed = true;
+        remove();
+      },
+    };
+  }
 
+  const root: Root = createRoot(container);
   root.render(
     <StrictMode>
-      {appId ? (
-        <PrivyProvider
-          appId={appId}
-          config={privyConfig}
-        >
-          <LoginCard {...props} />
-        </PrivyProvider>
-      ) : (
-        <MissingConfigCard onOffline={props.onOffline} copy={props.copy} />
-      )}
+      <MissingConfigCard onOffline={props.onOffline} copy={props.copy} />
     </StrictMode>,
   );
-
   return {
     unmount: () => {
       try {

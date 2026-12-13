@@ -143,6 +143,9 @@ test('a payment is written down before it is encrypted, and waits out an encrypt
   const sent = await job;
   assert.equal(sent.status, 'sent');
   assert.deepEqual(chain.sent, ['0xff']);
+  // The player's browser lists it as coin on its way to their purse; a player's own signed call carries none.
+  assert.equal(sent.amount, '255');
+  assert.deepEqual(queue.jobsFor('alice').map((j) => j.amount), ['255']);
 });
 
 test('a job queued inside a game transaction is kept and sent only if that transaction is', async () => {

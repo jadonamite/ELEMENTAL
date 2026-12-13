@@ -3,6 +3,8 @@ import { getServerUrl, getStoredAccountId, getStoredAuthToken, hasGameServer, is
 import type { RoomChannel } from '../economy/door.js';
 export interface MissionSnapshot {
   accountId: string; state: MissionState; balance: number; items: Record<string, number>; tier: number; applied?: boolean;
+  /** The account's coin lives on chain (its wallet's); `balance` is then the ledger's, not its purse. */
+  onChain?: boolean;
 }
 
 export class MissionApi {

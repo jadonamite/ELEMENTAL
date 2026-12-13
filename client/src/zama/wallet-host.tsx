@@ -1,42 +1,47 @@
 import { useEffect, useRef } from 'react';
-import { createRoot } from 'react-dom/client';
-import { PrivyProvider, useCreateWallet, usePrivy, useWallets } from '@privy-io/react-auth';
+import { useCreateWallet, usePrivy, useWallets } from '@privy-io/react-auth';
 import { createWalletClient, custom, type Address, type WalletClient } from 'viem';
 import { sepolia } from 'viem/chains';
-import { privyAppId, privyConfig } from './privy.js';
+import { inPrivy } from './privy-root.js';
 
 export interface PlayerWallet {
   address: Address;
   client: WalletClient;
 }
 
+/** How long a fresh account's wallet is left to Privy's own create-on-login before this asks for one. */
+const AUTO_CREATE_GRACE_MS = 3000;
+
 /**
- * Keeps Privy running, out of sight, for as long as the game is open, so the player's embedded
- * wallet can sign each action the moment they take it. Resolves with that wallet, creating it
- * first for an account that has none.
+ * The player's embedded wallet, from the page's one Privy (the same one the sign-in uses), so it can sign
+ * each action the moment the player takes it, without a window. Creates it first for an account that has
+ * none. A failed start removes itself, so the next call tries afresh.
  */
 export function startWalletHost(): Promise<PlayerWallet> {
-  const appId = privyAppId();
-  if (!appId) return Promise.reject(new Error('Sign-in is not configured'));
-  const holder = document.createElement('div');
-  holder.hidden = true;
-  holder.dataset.role = 'wallet-host';
-  document.body.appendChild(holder);
   return new Promise((resolve, reject) => {
-    createRoot(holder).render(
-      <PrivyProvider appId={appId} config={privyConfig}>
-        <Host resolve={resolve} reject={reject} />
-      </PrivyProvider>,
-    );
+    let remove: (() => void) | null = null;
+    const fail = (e: Error): void => {
+      remove?.();
+      reject(e);
+    };
+    try {
+      remove = inPrivy(<Host resolve={resolve} reject={fail} />);
+    } catch (e) {
+      reject(e instanceof Error ? e : new Error('Sign-in is not configured'));
+    }
   });
 }
 
 function Host({ resolve, reject }: { resolve: (w: PlayerWallet) => void; reject: (e: Error) => void }) {
-  const { ready, authenticated } = usePrivy();
+  const { ready, authenticated, user } = usePrivy();
   const { wallets, ready: walletsReady } = useWallets();
   const { createWallet } = useCreateWallet();
-  const creating = useRef(false);
+  const creating = useRef<ReturnType<typeof setTimeout> | true | null>(null);
   const done = useRef(false);
+
+  useEffect(() => () => {
+    if (creating.current && creating.current !== true) clearTimeout(creating.current);
+  }, []);
 
   useEffect(() => {
     if (done.current || !ready || !walletsReady) return;
@@ -47,15 +52,22 @@ function Host({ resolve, reject }: { resolve: (w: PlayerWallet) => void; reject:
     }
     const embedded = wallets.find((w) => w.walletClientType === 'privy');
     if (!embedded) {
-      if (!creating.current) {
+      // The account has its wallet already and Privy is still loading it: wait for it.
+      const linked = user?.linkedAccounts.some((a) => a.type === 'wallet' && (a as { walletClientType?: string }).walletClientType === 'privy');
+      if (linked || creating.current) return;
+      // A brand-new account: Privy makes its wallet on login. Ask for one only if that has not happened.
+      creating.current = setTimeout(() => {
         creating.current = true;
         createWallet().catch((e: unknown) => {
+          // Privy made it in the meantime; it arrives through useWallets.
+          if (e instanceof Error && /already has/i.test(e.message)) return;
           done.current = true;
           reject(e instanceof Error ? e : new Error('Wallet could not be made'));
         });
-      }
+      }, AUTO_CREATE_GRACE_MS);
       return;
     }
+    if (creating.current && creating.current !== true) clearTimeout(creating.current);
     done.current = true;
     void (async () => {
       try {
@@ -67,7 +79,7 @@ function Host({ resolve, reject }: { resolve: (w: PlayerWallet) => void; reject:
         reject(e instanceof Error ? e : new Error('Wallet could not start'));
       }
     })();
-  }, [ready, walletsReady, authenticated, wallets, createWallet, resolve, reject]);
+  }, [ready, walletsReady, authenticated, user, wallets, createWallet, resolve, reject]);
 
   return null;
 }

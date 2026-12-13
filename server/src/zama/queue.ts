@@ -17,6 +17,8 @@ export interface JobView {
   hash: string | null;
   error: string | null;
   createdAt: number;
+  /** For a payment from a server key to the player (the treasury's), the amount on its way; null for a call. */
+  amount: string | null;
 }
 
 export interface JobInput {
@@ -235,5 +237,5 @@ export class ChainQueue {
   }
 }
 
-const toView = (r: Row): JobView => ({ id: r.id, kind: r.kind, status: r.status, hash: r.hash, error: r.error, createdAt: r.created_at });
+const toView = (r: Row): JobView => ({ id: r.id, kind: r.kind, status: r.status, hash: r.hash, error: r.error, createdAt: r.created_at, amount: r.pay_amount });
 const short = (e: unknown) => (e instanceof Error ? (e as { shortMessage?: string }).shortMessage ?? e.message : String(e)).slice(0, 300);

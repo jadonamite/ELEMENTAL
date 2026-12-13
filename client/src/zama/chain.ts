@@ -6,9 +6,11 @@ import { chestOfPile, createHoldings, itemId, keeperId, lootAbi, walletSigner, t
 import { armourCatalogue, chainLootTables } from '@elements/shared';
 import balance from '../../../shared/balance.json';
 import { basicsFrom, fheFor, type ChainFacts } from './sdk.js';
+import type { Fhe } from '@elemental/holdings';
+import { IncomingPayments, type IncomingJob } from './incoming.js';
 import { call, EconomyError } from '../economy/api.js';
 import { startWalletHost } from './wallet-host.js';
-import { NEVER_EXPIRES, operatorKeeper } from './operators.js';
+import { operatorKeeper } from './operators.js';
 
 interface ServerChainConfig extends ChainFacts {
   wallet?: string | null;
@@ -79,6 +81,7 @@ export class ChainSession {
   private readonly listeners = new Set<(view: ChainHoldingsView) => void>();
   private refreshing: Promise<void> | null = null;
   private refreshAgain = false;
+  private warming: Promise<void> | null = null;
   private readonly operator: ReturnType<typeof operatorKeeper>;
 
   private constructor(
@@ -92,8 +95,10 @@ export class ChainSession {
   }
 
   /**
-   * Starts the player's chain session, or answers null when the server has no chain open.
-   * Takes a while (the encryption library loads and warms), so it runs after the world is up.
+   * Starts the player's chain session, or answers null when the server has no chain open. Answers as soon as
+   * the wallet is linked, so signing actions (the Drawing's reveal, a payment) can start at once: the
+   * encryption library loads and warms, and the read permit is signed, in the background, and only what
+   * encrypts or decrypts waits for them.
    */
   static async start(): Promise<ChainSession | null> {
     let config = await call<ServerChainConfig>('/api/zama/config');
@@ -104,22 +109,41 @@ export class ChainSession {
     }
     const basics = basicsFrom(config);
     if (!basics || !config.relayer) throw new Error('The chain answered without its settings');
+    const d = basics.deployment;
     const holdings = createHoldings({
-      deployment: basics.deployment,
+      deployment: d,
       player: walletSigner(wallet.client as any, wallet.address),
       relayer: getAddress(config.relayer),
-      fhe: await fheFor(basics, wallet.client),
+      fhe: backgroundFhe(() => fheFor(basics, wallet.client), [d.chroma, d.items, d.notes]),
       client: basics.publicClient as any,
       relay: async (request: RelayRequest) => (await call<{ hash: Hex }>('/api/zama/relay', { method: 'POST', body: JSON.stringify(request) })).hash,
     });
-    await holdings.grantPermit();
-    const session = new ChainSession(holdings, basics.deployment, basics.publicClient as any, wallet.address, config.treasury ? getAddress(config.treasury) : null);
-    void session.refresh();
+    const session = new ChainSession(holdings, d, basics.publicClient as any, wallet.address, config.treasury ? getAddress(config.treasury) : null);
+    void session.refresh().catch((e: unknown) => console.warn('[chain] purse not read:', e instanceof Error ? e.message : e));
     void session.confirmLeftover();
-    // The watch charges duty and fines at the gate (and the road scan follows it), so the gate must be
-    // allowed to draw from the purse before the first ride out, declared or not. Retried before a declaration.
-    void session.gateReady().catch(() => {});
+    void incoming.check();
+    // Operators are granted by `warmOperators`, once the player is in the world: queued here, they would
+    // go out on the player's relayer ahead of the Drawing's move and keep the registrar waiting a block each.
     return session;
+  }
+
+  /**
+   * Lets each game contract that draws from the purse or the satchel (the gate's duty, the counting house,
+   * the market, the rumour board) do so, once, one after another, in the background: the first ride out, deposit,
+   * offer or rumour then waits on nothing but itself. The relayer pays; the wallet signs without a window.
+   */
+  warmOperators(): Promise<void> {
+    this.warming ??= (async () => {
+      const d = this.deployment;
+      const wanted: Array<['chroma' | 'items', Address | undefined]> = [
+        ['chroma', d.gate], ['chroma', d.notes], ['chroma', d.market], ['items', d.market], ['chroma', d.rumours],
+      ];
+      for (const [kind, operator] of wanted) {
+        if (!operator) continue;
+        try { await this.operator(kind, operator); } catch { /* granted again when it is first needed */ }
+      }
+    })();
+    return this.warming;
   }
 
   /** Makes Gate an operator of this player's coin, once; a no-op where the gate is not on chain. */
@@ -141,6 +165,7 @@ export class ChainSession {
   /** The room said something moved: read the balances again. */
   news(_news: ChainNews): void {
     void this.refresh();
+    void incoming.check();
   }
 
   /** Decrypts purse and counting-house balance; concurrent calls share one read and queue one more. */
@@ -172,9 +197,7 @@ export class ChainSession {
   bank(amount: bigint): Promise<bigint> {
     return this.settle('Depositing', async () => {
       // The counting house draws from the purse, so it must be the purse's operator first (once).
-      if (!(await this.holdings.isOperator('chroma', this.deployment.notes))) {
-        await this.holdings.allowOperator('chroma', this.deployment.notes, NEVER_EXPIRES);
-      }
+      await this.operator('chroma', this.deployment.notes);
       return this.holdings.bank(amount);
     });
   }
@@ -240,7 +263,7 @@ export class ChainSession {
       const market = this.deployment.market!;
       // The market draws coin to buy and goods to sell, so it must be the player's operator (once).
       const kind = side === 'buy' ? 'chroma' : 'items';
-      if (!(await this.holdings.isOperator(kind, market))) await this.holdings.allowOperator(kind, market, NEVER_EXPIRES);
+      await this.operator(kind, market);
       const made = await this.holdings.offer(side, keeperId(merchantId), ready.item, BigInt(count), BigInt(price));
       this.view.lastTx = made.hash;
       const answer = await call<{ answer: string; words: string }>('/api/zama/market/settle', {
@@ -306,7 +329,7 @@ export class ChainSession {
     this.emit();
     try {
       // Rumours draws the price from the purse, so it must be the purse's operator first (once).
-      if (!(await this.holdings.isOperator('chroma', rumours))) await this.holdings.allowOperator('chroma', rumours, NEVER_EXPIRES);
+      await this.operator('chroma', rumours);
       const bought = await this.holdings.buyRumour(BigInt(id));
       this.view.lastTx = bought.hash;
       const { paid } = await call<{ paid: boolean }>('/api/zama/rumours/confirm', { method: 'POST', body: JSON.stringify({ purchaseId: bought.purchaseId.toString(), paid: bought.paid }) });
@@ -415,6 +438,42 @@ export class ChainSession {
     for (const fn of this.listeners) fn(this.view);
   }
 }
+
+/**
+ * The encryption library for a session, loaded and warmed in the background. Encrypting waits only for it to
+ * load; decrypting waits too for the read permit over `permitFor`, signed once (again after a failure).
+ */
+export function backgroundFhe(load: () => Promise<Fhe>, permitFor: Address[]): Fhe {
+  let loading: Promise<Fhe> | null = null;
+  let permitted: Promise<Fhe> | null = null;
+  const fhe = (): Promise<Fhe> => {
+    loading ??= load().catch((e) => { loading = null; throw e; });
+    return loading;
+  };
+  const readable = (): Promise<Fhe> => {
+    permitted ??= fhe().then(async (f) => { await f.grantPermit?.(permitFor); return f; }).catch((e) => { permitted = null; throw e; });
+    return permitted;
+  };
+  void readable().catch(() => undefined);
+  return {
+    encrypt64: async (value, contract, user) => (await fhe()).encrypt64(value, contract, user),
+    decrypt64: async (handle, contract) => (await readable()).decrypt64(handle, contract),
+    grantPermit: async (contracts) => { await (await fhe()).grantPermit?.(contracts); },
+    publicDecrypt: async (handle) => {
+      const f = await fhe();
+      if (!f.publicDecrypt) throw new Error('No public decryption available');
+      return f.publicDecrypt(handle);
+    },
+    publicDecryptMany: async (handles) => {
+      const f = await fhe();
+      if (!f.publicDecryptMany) throw new Error('No public decryption available');
+      return f.publicDecryptMany(handles);
+    },
+  };
+}
+
+/** Coin the town has sent this player on chain that their purse does not show yet. */
+export const incoming = new IncomingPayments(async () => (await call<{ jobs: IncomingJob[] }>('/api/zama/jobs')).jobs);
 
 let shared: Promise<ChainSession | null> | null = null;
 

@@ -7,6 +7,7 @@ import type { ContextOffer } from '../ui/context-action.js';
 import { MissionActor } from './mission-actor.js';
 import { MissionApi, type MissionSnapshot } from './mission-api.js';
 import { saveProgressAtGate } from '../auth/save-progress.js';
+import { carriedAfter, tookPouch } from './purse-words.js';
 import type { DrawingResult } from '../opening.js';
 import './mission-flow.css';
 
@@ -131,7 +132,7 @@ export class MissionFlow {
       this.opts.reach(); this.gestureUntil = performance.now() + 900;
       await new Promise(resolve => setTimeout(resolve, 650));
       await this.event('take_pouch');
-      this.opts.notice(`Pouch received. ${this.api.snapshot!.balance.toLocaleString()} CHROMA carried.`);
+      this.opts.notice(tookPouch(this.api.snapshot!));
     }
     await this.question('Registrar', COPY.clue, 'Enter town');
     this.close();
@@ -172,7 +173,7 @@ export class MissionFlow {
     } });
     replies.push({ label: `Buy a meal · ${HOME_MEAL_PRICE} CHROMA`, run: async () => {
       await this.event('buy_meal');
-      this.opts.notice(`Meal bought for 5 CHROMA. ${this.api.snapshot!.balance.toLocaleString()} CHROMA carried.`);
+      this.opts.notice(`Meal bought for ${HOME_MEAL_PRICE} CHROMA.${carriedAfter(this.api.snapshot!)}`);
       this.meal();
     } }, { label: 'Leave', run: () => this.close() });
     this.show('Food stall', 'A home meal costs 5 CHROMA. Eat it to restore your stamina.', replies);

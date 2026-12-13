@@ -20,6 +20,7 @@ const GATE_COPY = {
   subtitle: 'Sign in or create an account to enter town and keep your character.',
   offline: 'Return to the gate',
   offlineNotice: 'You can return later. The gate stays closed until you sign in.',
+  working: 'Signed in. Your Drawing is moving to your name on chain...',
 };
 
 /**

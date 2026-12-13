@@ -2416,7 +2416,7 @@ async function main(): Promise<void> {
     const baseSupply = isDim ? `${bend.shards} ${kitElement.toLowerCase()} shards`
       : kitElement === 'AQUES' ? `Waterskin ${bend.hasWaterEnvironment || bend.nearWater(controller.position) ? '∞ (reusable)' : `${bend.waterskin}/${balance.combat.waterskin.charges}`}${bend.healingQuality(controller.position) === 'wellspring' ? ' · Wellspring water Oasis' : bend.nearWater(controller.position) ? ' · Water source' : ''}${bend.isFullMoon ? ' · Full Moon (+50%)' : ''}` : null;
     fightHud.setBending(bend.meter, bend.max, bend.weakBelow, baseSupply);
-    fightHud.setPurse(zone ? (forcedCarry ?? townEconomy?.carried?.chroma ?? null) : null);
+    fightHud.setPurse(zone ? (forcedCarry ?? townEconomy?.carried?.chroma ?? null) : null, forcedCarry === null ? townEconomy?.purseNote : undefined);
     shoulderCamera.update(drawn, delta, reducedMotion.matches);
     nationIntro?.applyCamera(camera, delta, reducedMotion.matches);
     threatArrows.update(controller.position, fight.enemies, camera);

@@ -166,3 +166,13 @@ test('the post coach carries a newcomer signed in at home to Sindr for nothing t
   assert.deepEqual(econ.boardCoach('R', 'sindr').ride, { from: 'varda', to: 'sindr', fare: COACH_FARE }, 'the next ride pays');
   econ.dispose(); db.close();
 });
+
+test("a wallet account's mission snapshot says its coin is on chain, so the pouch is not read from the ledger", () => {
+  const db = fresh();
+  storeRising('ledger', { role: 'Shaper', element: 'TERRA' }, db);
+  storeRising('wallet', { role: 'Shaper', element: 'TERRA' }, db);
+  db.prepare('INSERT INTO zama_wallets (account_id, address, relayer, bound_at) VALUES (?, ?, 0, 0)').run('wallet', '0x00000000000000000000000000000000000000b7');
+  assert.equal(missionSnapshot('ledger', db).onChain, false);
+  assert.equal(missionSnapshot('wallet', db).onChain, true);
+  assert.equal(missionSnapshot('wallet', db).balance, 0, 'the ledger holds nothing for a wallet player');
+});
