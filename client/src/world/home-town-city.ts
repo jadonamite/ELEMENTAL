@@ -6,7 +6,7 @@ import { coachCarriage } from './coach-carriage.js';
 import type { Surface } from './materials.js';
 import { roof } from './roofs.js';
 import { withHouseForm, brazier, hall, marketStall, noticeBoard, registrarDesk, townHouse, well, type Rank } from './style-kit.js';
-import { clutter, lampPost, lanternString, paperLantern, parkedCart, paveStreet, timberStack, type Strip } from './street.js';
+import { clutter, lampPost, lanternString, paperLantern, parkedCart, paveStreet, streetMarket, timberStack, type Strip } from './street.js';
 import { bench, planter } from './walls.js';
 import { NATION_SWAP, nationHouseForm } from './nation-style.js';
 import { crag, cragRow } from './crags.js';
@@ -448,6 +448,33 @@ function fronts(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g
       }
     }
   }
+}
+
+/**
+ * The main street's own trade, as Cinder Row has: stalls under awnings along both kerbs, goods hung and stacked, a
+ * lantern at each. They stop short of every landmark on the street (arrival, master, market, registrar, arch, coach),
+ * of the streets and canals that open off it, and of the turn the first walk takes onto it; its middle stays open.
+ */
+function mainStreet(b: WorldBuilder, town: HomeTown): void {
+  const main = town.streets[0]!;
+  const zc = (main.z0 + main.z1) / 2;
+  const north: Array<[number, number]> = [], south: Array<[number, number]> = [];
+  const both = (a: number, c: number): void => { north.push([a, c]); south.push([a, c]); };
+  for (const a of town.anchors) {
+    if (a.kind === 'notice_board') continue;
+    if (Math.abs(a.z - zc) < 4.5 + a.reach + 2) both(a.x - a.reach - 3, a.x + a.reach + 3);
+  }
+  // Where another street opens off the main one, on the side it opens.
+  for (const st of town.streets.slice(1)) {
+    if (st.x0 > main.x1 || st.x1 < main.x0) continue;
+    if (st.z1 >= main.z0 - 0.6 && st.z0 < main.z0) north.push([st.x0 - 1.5, st.x1 + 1.5]);
+    if (st.z0 <= main.z1 + 0.6 && st.z1 > main.z1) south.push([st.x0 - 1.5, st.x1 + 1.5]);
+  }
+  // The first walk's turn onto the street, and the gates through the side walls at either end.
+  for (const p of town.route) if (Math.abs(p.z - zc) > 4.5) both(p.x - 6, p.x + 6);
+  // Keld's West Cut passes under the street on a bridge.
+  if (town.nation === 'AQUES') both(-46, -34);
+  streetMarket(b, Math.max(main.x0, town.bounds.x0 + 16), Math.min(main.x1, town.bounds.x1 - 16), 0, north, south);
 }
 
 /** Lamps along every street, a lantern string across the main ones. */
@@ -921,6 +948,7 @@ function buildTown(b: WorldBuilder, town: HomeTown): void {
   if (town.nation === 'AQUES') keld(b, town, s, rand, g);
   else if (town.nation === 'TERRA') { rauk(b, town, s, rand, g); forges.push({ x0: -12, x1: 12, z0: 12, z1: 44 }); }
   else hjall(b, town, s, rand, g);
+  mainStreet(b, town);
   fronts(b, town, s, rand, g, forges);
   lamps(b, town, g);
   yards(b, town, rand, g);

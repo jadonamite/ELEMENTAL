@@ -1,7 +1,7 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, Matrix4 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { WorldBuilder } from './builder.js';
-import type { Surface } from './materials.js';
+import { LOOKS, worldUv, type Surface } from './materials.js';
 
 /**
  * Rock masses for cliffs, crags and spires: a box subdivided into a lattice, narrowed toward its top, then pushed in
@@ -103,9 +103,17 @@ export function crag(b: WorldBuilder, c: CragSpec): void {
     shade[i * 3] = k * warm; shade[i * 3 + 1] = k; shade[i * 3 + 2] = k / warm;
   }
   g.setAttribute('color', new BufferAttribute(shade, 3));
+  // The scan laid on at the rock's own scale, turned and shifted per crag so neighbouring masses never line up.
+  g = worldUv(g.toNonIndexed(), LOOKS[c.surface].tile);
+  const uv = g.getAttribute('uv');
+  const turn = c.seed * 2.39996, cu = Math.cos(turn), su = Math.sin(turn), du = (c.seed * 0.618) % 1, dv = (c.seed * 0.414) % 1;
+  for (let i = 0; i < uv.count; i++) {
+    const u = uv.getX(i), v = uv.getY(i);
+    uv.setXY(i, u * cu - v * su + du, u * su + v * cu + dv);
+  }
   const m = new Matrix4().makeRotationY(c.yaw ?? 0).setPosition(c.x, y0 + H / 2 - sink, c.z);
   b.at(0, 0, 0);
-  b.add(c.surface, g, m);
+  b.add(c.surface, g, m, { u: 1, v: 1 });
   if (c.solid !== false) {
     // The collider stands inside the drawn faces, so nothing floats in front of the rock.
     const kk = 1 - (taper * 0.5);

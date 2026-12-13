@@ -90,6 +90,9 @@ const VIEWS = [
     ['hjall', 'overview', '0,0,0', '50,32,62,-6,4,-22'], ['hjall', 'street', '0,38,3.14', '0,2.2,40,0,1.8,0'],
     ['hjall', 'market', '32,-14,3.14', '28,3,-10,34,2,-40'], ['hjall', 'court', '0,10,3.14', '10,3,14,-6,6,-30'],
     ['hjall', 'high-town', '-50,-2,3.14', '-50,6,2,-50,6,-50'],
+    ['keld', 'main-east', '10,0,1.57', '6,2.6,2,60,1.6,0'], ['rauk', 'main-west', '-14,0,-1.57', '-14,2.6,-2,-70,1.6,0'],
+    ['rauk', 'main-east', '18,0,1.57', '16,2.6,-2,60,1.6,0'], ['hjall', 'main-west', '-14,0,-1.57', '-14,2.6,-2,-70,1.6,0'],
+    ['hjall', 'main-east', '18,0,1.57', '16,2.6,-2,60,1.6,0'],
   ].map(([town, tag, view, cam]) => ({ town, name: `cmp-${town}-${tag}`, view, extra: { cam } })),
 ];
 const HOURS = [{ tag: 'day', night: 0 }, { tag: 'dusk', night: 0.5 }].filter((h) => !process.env.SHOTS_HOURS || process.env.SHOTS_HOURS.split(',').includes(h.tag));

@@ -385,7 +385,7 @@ export function hangingGoods(b: WorldBuilder, x0: number, x1: number, y: number,
 /** Canopied traders along both margins, leaving a five-metre centre and gaps to side streets. */
 export function streetMarket(b: WorldBuilder, x0: number, x1: number, y: number,
   northGaps: Array<[number, number]> = [], southGaps: Array<[number, number]> = [], northBank?: { z: number; y: number }): void {
-  let seed = Math.round(x0 * 71 + 19);
+  let seed = Math.abs(Math.round(x0 * 71 + 19)) % 2147483646 || 1;
   const rand = (): number => ((seed = seed * 16807 % 2147483647) / 2147483647);
   for (const side of [-1, 1]) {
     const gaps = side < 0 ? northGaps : southGaps;
