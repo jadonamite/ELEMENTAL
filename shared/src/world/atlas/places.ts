@@ -16,6 +16,7 @@ import {
   type Pt, type WorldNation, type WorldZone,
 } from './world.js';
 import { HAMLET_PLACES } from './hamlet-places.js';
+import { ISLE_PLACES } from './isle-places.js';
 
 /**
  * Every place in the world at its world position (world.ts), and every road between them: the roads each zone
@@ -166,7 +167,11 @@ function digPlaces(): WorldPlace[] {
 }
 
 function islePlaces(): WorldPlace[] {
-  return WILD_ISLES.map(i => ({ id: `isle:${i.id}`, name: i.name, kind: 'isle' as const, nation: 'WILD' as const, x: i.x, z: i.z, radius: Math.min(i.rx, i.rz) * 0.7, tier: 3 as const }));
+  return [
+    ...WILD_ISLES.map(i => ({ id: `isle:${i.id}`, name: i.name, kind: 'isle' as const, nation: 'WILD' as const, x: i.x, z: i.z, radius: Math.min(i.rx, i.rz) * 0.7, tier: 3 as const })),
+    // The deserters' camps, the burnt watch posts and the wrecks on them (atlas/isle-sites.ts, from its baked list).
+    ...ISLE_PLACES.map(p => ({ id: p.id, name: p.name, kind: p.kind === 'camp' ? 'camp' as const : 'landmark' as const, nation: 'WILD' as const, x: p.x, z: p.z, radius: 26, tier: 3 as const })),
+  ];
 }
 
 /** The hamlets by the roads out in each nation's country (atlas/country.ts), from their baked list. */

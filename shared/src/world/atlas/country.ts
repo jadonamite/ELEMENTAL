@@ -1,6 +1,7 @@
 import { CHROMARA_CITY, worldFbm, worldLand, type WorldNation } from './world.js';
 import { gradedRoads, openRoadAt, walkSceneAt, worldGround, zoneOwned, type WorldGround } from './ground.js';
 import { wildEncounters } from './wild-encounters.js';
+import { isleSitesNear } from './isle-sites.js';
 
 /**
  * What stands on the open world's country between the built places, worked out the same way wherever it is asked
@@ -73,6 +74,7 @@ export function countryCell(ix: number, iz: number): CountryCell {
   const cx = x0 + COUNTRY_CELL / 2, cz = z0 + COUNTRY_CELL / 2;
   if (Math.hypot(cx, cz) < CHROMARA_CITY.moat + 40) return { plants, rocks };
   const near = hamletsNear(cx, cz, COUNTRY_CELL);
+  const sites = isleSitesNear(cx, cz, COUNTRY_CELL);
   const step = 8, n = COUNTRY_CELL / step;
   for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
     const r = rng(Math.floor(hash(ix * n + a, iz * n + b, 77) * 4294967296));
@@ -92,6 +94,7 @@ export function countryCell(ix: number, iz: number): CountryCell {
       continue;
     }
     if (near.some(h => Math.hypot(h.x - x, h.z - z) < h.radius)) continue;
+    if (sites.some(h => Math.hypot(h.x - x, h.z - z) < h.radius)) continue;
     // Above AURA's snow line only rock; above its tree line the growth thins.
     const high = land === 'AURA' ? (g.y > AURA_SNOW ? 0 : g.y > AURA_TREELINE ? 0.4 : 1) : 1;
     // Groves and clearings: the trees gather where the land's own noise is high.

@@ -1,13 +1,14 @@
 import { COUNTRY_CELL, COUNTRY_FAR_CELL, countryCell, countryStands, hamlets, waystonesIn,
   type CountryCell, type CountryPlant, type CountryStand, type Hamlet, type Waystone } from '../../../shared/src/world/atlas/country.js';
 import { worldGround, zoneOwned } from '../../../shared/src/world/atlas/ground.js';
+import { isleSites, type IsleSite } from '../../../shared/src/world/atlas/isle-sites.js';
 import { IGNIS_OFFSET } from '../../../shared/src/world/atlas/world.js';
 import { IGNIS } from '../../../shared/src/world/ignis/coordinates.js';
 import { nationalForestCell, type ForestSpot } from './national-forest.js';
 
 /** A near cell of the open country: its growth and boulders, the waystones in it and the hamlets whose green is in it. */
 export interface CountryNearJob { kind: 'country'; ix: number; iz: number }
-export interface CountryNearResult extends CountryCell { kind: 'country'; ix: number; iz: number; waystones: Waystone[]; hamlets: Hamlet[] }
+export interface CountryNearResult extends CountryCell { kind: 'country'; ix: number; iz: number; waystones: Waystone[]; hamlets: Hamlet[]; isleSites: IsleSite[] }
 /** A far cell: its woods as stands. */
 export interface CountryFarJob { kind: 'country-far'; mx: number; mz: number }
 export interface CountryFarResult { kind: 'country-far'; mx: number; mz: number; stands: CountryStand[] }
@@ -30,6 +31,7 @@ export function countryResult(job: CountryJob): CountryResult {
     kind: 'country', ix: job.ix, iz: job.iz, ...cell,
     waystones: waystonesIn(x0, z0, x1, z1),
     hamlets: hamlets().filter(h => h.x >= x0 && h.x < x1 && h.z >= z0 && h.z < z1),
+    isleSites: isleSites().filter(h => h.x >= x0 && h.x < x1 && h.z >= z0 && h.z < z1),
   };
 }
 
