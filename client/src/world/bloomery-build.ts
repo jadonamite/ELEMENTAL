@@ -40,7 +40,7 @@ export function buildBloomery(b: WorldBuilder, t: Bloomery): void {
     // The mouth at its foot, glowing, and the bloom's bed of slag before it.
     b.box('forge', 0, F + 0.45, z + FURNACE.r0 - 0.08, 0.62, 0.55, 0.06);
     b.box('basalt_rock_face', 0, F + 0.06, z + FURNACE.r0 + 0.55, 1.2, 0.12, 0.9);
-    b.light(0, F + 0.6, z + FURNACE.r0 + 0.6, 0xff7a2a, 1.6, 8, 0.4);
+    b.light(0, F + 0.6, z + FURNACE.r0 + 0.6, 0xff7a2a, 14, 9, 0.4);
     b.solid(0, (low + F + FURNACE.h) / 2, z, 2.4, F + FURNACE.h - low, 2.4);
     // The bellows on a timber frame at its side, their pipe into the shaft.
     const bx = 1.9;
@@ -69,7 +69,7 @@ export function buildBloomery(b: WorldBuilder, t: Bloomery): void {
     b.box('basalt_rock_face', sx - 1.4, y + 0.74, sz + 0.2, 0.56, 0.02, 1.46);
     // Blooms and bars by the back wall.
     for (let k = 0; k < 4; k++) b.box('blackened_rusted_iron', sx - 1 + k * 0.55, y + 0.3, sz - d / 2 + 0.5, 0.4, 0.3 - k * 0.04, 0.4, { y: rand() });
-    b.light(sx, y + 2.3, sz + d / 2 - 0.2, 0xffb060, 0.8, 6, 0.2);
+    b.light(sx, y + 2.3, sz + d / 2 - 0.2, 0xffb060, 5, 7, 0.2);
     b.post('smith', sx + 0.4, sz + 1.2, Math.PI, y + 0.15);
   }
 

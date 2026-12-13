@@ -135,7 +135,7 @@ function mill(b: WorldBuilder, t: Mill): void {
       sack(b, wx, wz, worldGround(wx, wz).y, rand);
     }
     b.at(t.x, t.z, t.yaw, 0);
-    b.light(0, F + 2.5, -at(2.5) - 0.4, 0xffc070, 0.7, 6, 0.2);
+    b.light(0, F + 2.5, -at(2.5) - 0.4, 0xffc070, 5, 7, 0.2);
   }
 
   // --- The miller's house beside the mill. ---

@@ -34,7 +34,7 @@ export function buildClamp(b: WorldBuilder, t: Clamp): void {
     const a = (k / 5) * Math.PI * 2 + rand(), r = BURNING.r * 0.93;
     b.box('forge', BURNING.x + Math.sin(a) * r, by + 0.3, BURNING.z + Math.cos(a) * r, 0.2, 0.14, 0.2);
   }
-  b.light(BURNING.x, y + 0.6, BURNING.z, 0xff6a20, 1.1, 7, 0.5);
+  b.light(BURNING.x, y + 0.6, BURNING.z, 0xff6a20, 8, 8, 0.5);
   // Smoke seeping from the crown and a vent.
   b.chimneys.push(b.world(BURNING.x, y + 0.3, BURNING.z), b.world(BURNING.x + BURNING.r * 0.5, by + 1.2, BURNING.z + BURNING.r * 0.4));
   b.solid(BURNING.x, by + (y - by) / 2, BURNING.z, BURNING.r * 1.6, y - by, BURNING.r * 1.6);
