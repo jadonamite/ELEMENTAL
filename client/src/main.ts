@@ -82,6 +82,7 @@ import { ContextAction } from './ui/context-action.js';
 import { ForgeStation } from './economy/forge-station.js';
 import { StreetChallenges } from './life/street-challenges.js';
 import { nightness } from './world/effects.js';
+import { createSkyBirds } from './life/birds.js';
 import { NationalEncounterManager, homeEncounters, wildsEncounters } from './world/national-encounters.js';
 import { HomeMenu } from './ui/home-menu.js';
 import { SindrLifeSystem } from './life/index.js';
@@ -750,6 +751,9 @@ async function main(): Promise<void> {
   // The name of each place the walker comes into, on the walkable map.
   const placeBanner = zone && walkScene ? new PlaceBanner(document.body) : null;
   cleanup.push(() => placeBanner?.dispose());
+  // Birds over the walkable world: gulls on the water, pigeons over the capital, crows and AURA's kites inland.
+  const skyBirds = zone && walkScene ? createSkyBirds(scene, walkScene) : null;
+  cleanup.push(() => skyBirds?.dispose());
   // The field road between Sindr's East Gate and the Ashfield.
   const fieldRoad = zone && (inSindr || inField) ? new FieldRoad({
     end: inField ? 'field' : 'town',
@@ -2352,6 +2356,7 @@ async function main(): Promise<void> {
     forgeStation?.update(controller.position);
     hollowRoad?.update();
     walkWatch?.update();
+    skyBirds?.update(delta, controller.position, nightness.value);
     if (placeBanner && walkScene) {
       const at = sceneToWorld(walkScene, controller.position.x, controller.position.y, controller.position.z);
       placeBanner.update(at.x, at.z);
