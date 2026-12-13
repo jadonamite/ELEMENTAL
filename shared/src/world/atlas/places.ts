@@ -21,6 +21,7 @@ import { LANDING_PLAN } from './landing-plan.js';
 import { RUIN_PLAN } from './ruin-plan.js';
 import { WIND_TOWER_PLAN } from './wind-tower-plan.js';
 import { CLIFF_HOUSE_PLAN } from './cliff-house-plan.js';
+import { BLOOMERY_PLAN } from './bloomery-plan.js';
 import { WAYSIDE_PLAN } from './wayside-plan.js';
 
 /**
@@ -199,6 +200,11 @@ function cliffHousePlaces(): WorldPlace[] {
   return CLIFF_HOUSE_PLAN.map(t => ({ id: t.id, name: t.name, kind: 'landmark' as const, nation: 'TERRA' as const, x: Math.round(t.x), z: Math.round(t.z), radius: 26, tier: 3 as const }));
 }
 
+/** IGNIS's bloomeries, its iron burners out in the open country (atlas/bloomeries.ts). */
+function bloomeryPlaces(): WorldPlace[] {
+  return BLOOMERY_PLAN.map(t => ({ id: t.id, name: t.name, kind: 'landmark' as const, nation: 'IGNIS' as const, x: Math.round(t.x), z: Math.round(t.z), radius: 20, tier: 3 as const }));
+}
+
 /** The fishing landings on the shore below the hamlets near the sea (atlas/landings.ts), named for their hamlet. */
 function landingPlaces(): WorldPlace[] {
   return LANDING_PLAN.flatMap(l => {
@@ -215,7 +221,7 @@ function watchPlaces(): WorldPlace[] {
 
 export const WORLD_PLACES: readonly WorldPlace[] = [
   ...chromaraPlaces(), ...ignisPlaces(), ...HOME_ZONE_LIST.flatMap(homePlaces), ...digPlaces(), ...islePlaces(), ...hamletPlaces(), ...landingPlaces(), ...ruinPlaces(),
-  ...watchPlaces(), ...windTowerPlaces(), ...cliffHousePlaces(),
+  ...watchPlaces(), ...windTowerPlaces(), ...cliffHousePlaces(), ...bloomeryPlaces(),
 ];
 
 export const worldPlace = (id: string): WorldPlace | undefined => WORLD_PLACES.find(p => p.id === id);

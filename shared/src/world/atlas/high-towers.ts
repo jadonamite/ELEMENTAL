@@ -1,6 +1,7 @@
 import { worldLand } from './world.js';
 import { walkSceneAt, worldGround, zoneOwned } from './ground.js';
 import { hamletName, hamlets, offRoad, steadings } from './country.js';
+import { WORLD_PLACES } from './places.js';
 import { wildEncounters } from './wild-encounters.js';
 import { fieldAt } from './fields.js';
 import { onLanding } from './landings.js';
@@ -50,6 +51,9 @@ export function planWindTowers(): WindTower[] {
     spots.push({ x, z, key: hash(ix * 11 + 5, iz * 17 + 3), turn: hash(ix - 211, iz + 409) });
   }
   spots.sort((a, b) => a.key - b.key);
+  // Names already given to a place are not given again.
+  const taken = new Set(WORLD_PLACES.filter(p => !p.id.startsWith('wind-tower:')).map(p => p.name.split(' ')[0]));
+  let k = 120;
   for (const s of spots) {
     if (out.length >= MAX) break;
     if (out.some(o => Math.hypot(o.x - s.x, o.z - s.z) < APART)) continue;
@@ -67,8 +71,9 @@ export function planWindTowers(): WindTower[] {
     const y = floorAt(s.x, s.z);
     if (y === null) continue;
     const n = out.length;
+    const nextName = (): string => { while (taken.has(hamletName('AURA', k))) k++; const name = hamletName('AURA', k++); taken.add(name); return name; };
     out.push({
-      id: `wind-tower:aura:${n}`, name: `${hamletName('AURA', 120 + n)} Gale Tower`,
+      id: `wind-tower:aura:${n}`, name: `${nextName()} Gale Tower`,
       x: round(s.x, 2), y: round(y, 2), z: round(s.z, 2), yaw: round(s.turn * Math.PI * 2 - Math.PI, 4), seed: Math.floor(s.turn * 1e9),
     });
   }

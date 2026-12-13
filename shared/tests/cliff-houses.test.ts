@@ -6,7 +6,7 @@ import { CLIFF_HOUSE_PLAN } from '../src/world/atlas/cliff-house-plan.js';
 import { CLIFF_HOUSE_RADIUS, cliffHousesIn, onCliffHouses } from '../src/world/atlas/cliff-houses.js';
 import { planCliffHouses } from '../src/world/atlas/cliff-house-sites.js';
 import { onRuin } from '../src/world/atlas/ruins.js';
-import { worldPlace } from '../src/world/atlas/places.js';
+import { WORLD_PLACES, worldPlace } from '../src/world/atlas/places.js';
 import { whereabouts } from '../src/world/atlas/where.js';
 import { speaksBanished } from '../src/story/banished.js';
 
@@ -33,6 +33,7 @@ test("TERRA's cliff houses stand at the foot of real canyon walls in its open co
     assert.ok(!onRuin(t.x, t.z, 100), `${t.name} is clear of the ruins`);
     assert.ok(!CLIFF_HOUSE_PLAN.some(o => o !== t && Math.hypot(o.x - t.x, o.z - t.z) < 1400), `${t.name} stands apart`);
     assert.ok(!speaksBanished(t.name), `${t.name} speaks no banished name`);
+    assert.ok(!WORLD_PLACES.some(p => p.id !== t.id && p.name.split(' ')[0] === t.name.split(' ')[0]), `${t.name} shares its name with no other place`);
     assert.equal(worldPlace(t.id)?.name, t.name, `${t.name} is on the map`);
     assert.equal(whereabouts(t.x, t.z).name, t.name, `walking up to ${t.name} names it`);
     assert.ok(onCliffHouses(t.x + CLIFF_HOUSE_RADIUS - 1, t.z) && !onCliffHouses(t.x + CLIFF_HOUSE_RADIUS + 1, t.z), 'its ground has an edge');

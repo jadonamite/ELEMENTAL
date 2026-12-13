@@ -6,7 +6,7 @@ import { WIND_TOWER_PLAN } from '../src/world/atlas/wind-tower-plan.js';
 import { WIND_TOWER_RADIUS, onWindTower, windTowersIn } from '../src/world/atlas/wind-towers.js';
 import { planWindTowers } from '../src/world/atlas/high-towers.js';
 import { onRuin } from '../src/world/atlas/ruins.js';
-import { worldPlace } from '../src/world/atlas/places.js';
+import { WORLD_PLACES, worldPlace } from '../src/world/atlas/places.js';
 import { whereabouts } from '../src/world/atlas/where.js';
 import { speaksBanished } from '../src/story/banished.js';
 
@@ -29,6 +29,7 @@ test("AURA's wind towers stand on its open heights, spread far apart, clear of t
     assert.ok(!onRuin(t.x, t.z, 100), `${t.name} is clear of the ruins`);
     assert.ok(!WIND_TOWER_PLAN.some(o => o !== t && Math.hypot(o.x - t.x, o.z - t.z) < 1700), `${t.name} stands apart`);
     assert.ok(!speaksBanished(t.name), `${t.name} speaks no banished name`);
+    assert.ok(!WORLD_PLACES.some(p => p.id !== t.id && p.name.split(' ')[0] === t.name.split(' ')[0]), `${t.name} shares its name with no other place`);
     const place = worldPlace(t.id);
     assert.equal(place?.name, t.name, `${t.name} is on the map`);
     assert.equal(whereabouts(t.x, t.z).name, t.name, `walking up to ${t.name} names it`);

@@ -22,8 +22,8 @@ export const WIND_TOWER_PLAN: readonly WindTower[] = [
   { id: 'wind-tower:aura:17', name: 'Swiftshield Gale Tower', x: 9345.31, y: 371.41, z: -20034.22, yaw: 0.2115, seed: 533661099 },
   { id: 'wind-tower:aura:18', name: 'Rimefell Gale Tower', x: 5745.46, y: 1213.63, z: -27360.2, yaw: -2.5555, seed: 93274586 },
   { id: 'wind-tower:aura:19', name: 'Paleloft Gale Tower', x: -4825.68, y: 142.81, z: -15354.47, yaw: -1.5205, seed: 258001302 },
-  { id: 'wind-tower:aura:20', name: 'Cloudfell Gale Tower', x: -5022.87, y: 1080.52, z: -27887.74, yaw: -1.3518, seed: 284857538 },
-  { id: 'wind-tower:aura:21', name: 'Larkloft Gale Tower', x: 5113.94, y: 205.01, z: -18936.24, yaw: 3.0251, seed: 981459314 },
-  { id: 'wind-tower:aura:22', name: 'Frosttop Gale Tower', x: -846.56, y: 151.1, z: -16205.67, yaw: -0.7529, seed: 380180029 },
-  { id: 'wind-tower:aura:23', name: 'Eyrieridge Gale Tower', x: 251.12, y: 438.43, z: -27370.54, yaw: -0.4318, seed: 431273371 },
+  { id: 'wind-tower:aura:20', name: 'Cloudloft Gale Tower', x: -5022.87, y: 1080.52, z: -27887.74, yaw: -1.3518, seed: 284857538 },
+  { id: 'wind-tower:aura:21', name: 'Larktop Gale Tower', x: 5113.94, y: 205.01, z: -18936.24, yaw: 3.0251, seed: 981459314 },
+  { id: 'wind-tower:aura:22', name: 'Frostridge Gale Tower', x: -846.56, y: 151.1, z: -16205.67, yaw: -0.7529, seed: 380180029 },
+  { id: 'wind-tower:aura:23', name: 'Eyriescaur Gale Tower', x: 251.12, y: 438.43, z: -27370.54, yaw: -0.4318, seed: 431273371 },
 ];

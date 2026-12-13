@@ -1,6 +1,7 @@
 import { worldLand } from './world.js';
 import { walkSceneAt, worldGround, zoneOwned } from './ground.js';
 import { hamletName, hamlets, offRoad, steadings } from './country.js';
+import { WORLD_PLACES } from './places.js';
 import { wildEncounters } from './wild-encounters.js';
 import { fieldAt } from './fields.js';
 import { onLanding } from './landings.js';
@@ -72,6 +73,9 @@ export function planCliffHouses(): CliffHouses[] {
     spots.push({ x, z, key: hash(ix * 13 + 7, iz * 19 + 1), turn: hash(ix - 97, iz + 305) });
   }
   spots.sort((a, b) => a.key - b.key);
+  // Names already given to a place are not given again.
+  const taken = new Set(WORLD_PLACES.filter(p => !p.id.startsWith('cliff-houses:')).map(p => p.name.split(' ')[0]));
+  let k = 120;
   for (const s of spots) {
     if (out.length >= MAX) break;
     if (out.some(o => Math.hypot(o.x - s.x, o.z - s.z) < APART)) continue;
@@ -87,8 +91,9 @@ export function planCliffHouses(): CliffHouses[] {
     }
     if (!found) continue;
     const n = out.length;
+    const nextName = (): string => { while (taken.has(hamletName('TERRA', k))) k++; const name = hamletName('TERRA', k++); taken.add(name); return name; };
     out.push({
-      id: `cliff-houses:terra:${n}`, name: `${hamletName('TERRA', 120 + n)} Cliff Houses`,
+      id: `cliff-houses:terra:${n}`, name: `${nextName()} Cliff Houses`,
       x: round(found.x, 2), y: round(found.y, 2), z: round(found.z, 2), yaw: round(found.yaw, 4), fronts: 3 + Math.floor(s.turn * 3), seed: Math.floor(s.turn * 1e9),
     });
   }
