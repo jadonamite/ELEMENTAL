@@ -12,6 +12,7 @@ import { lampPost, paperLantern, parkedCart, sack } from './street.js';
 import { noticeBoard, townHouse, well } from './style-kit.js';
 import { leafMaterial, plantShape } from './trees.js';
 import { buildIsleSite } from './isle-build.js';
+import { buildField } from './field-build.js';
 import { COUNTRY_CELL, COUNTRY_FAR_CELL, countryResult, type CountryJob, type CountryNearResult, type CountryResult } from './wilds-country-job.js';
 
 /**
@@ -311,6 +312,7 @@ export function createCountryStream(scene: Scene, world: RAPIER.World, material:
     for (const w of d.waystones) buildWaystone(b, w, waystoneCount++);
     for (const h of d.hamlets) buildHamlet(b, h);
     for (const site of d.isleSites) buildIsleSite(b, site);
+    for (const f of d.fields) buildField(b, f);
     const g = b.build(material);
     group.add(g);
     cell.built = {
@@ -411,7 +413,7 @@ export function createCountryStream(scene: Scene, world: RAPIER.World, material:
         const ring = ringOf(key);
         if (ring <= BRUSH && !cell.colliders) addSolids(cell);
         else if (ring > BRUSH + 1 && cell.colliders) dropSolids(cell);
-        if (ring <= BUILT && !cell.built && (cell.data.hamlets.length || cell.data.waystones.length || cell.data.isleSites.length) && ring < best) { best = ring; toBuild = cell; }
+        if (ring <= BUILT && !cell.built && (cell.data.hamlets.length || cell.data.waystones.length || cell.data.isleSites.length || cell.data.fields.length) && ring < best) { best = ring; toBuild = cell; }
         else if (ring > BUILT + 1 && cell.built) unbuild(cell);
       }
       if (toBuild) build(toBuild);

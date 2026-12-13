@@ -53,3 +53,31 @@ test('the worker hands back a cell with its growth, its waystones and the hamlet
   const g = boulderGeometry();
   assert.ok(g.getAttribute('position').count > 0 && g.getAttribute('uv1'));
 });
+
+test('every crop builds its field: bounds that are solid with a gate home, the crop on the ground, the job hands fields to their cell', async () => {
+  const { FIELD_PLAN } = await import('../../shared/src/world/atlas/field-plan.ts');
+  const { fieldAt, fieldLocal } = await import('../../shared/src/world/atlas/fields.ts');
+  const { buildField } = await import('../src/world/field-build.ts');
+  const crops = new Set(FIELD_PLAN.map((f) => f.crop));
+  for (const crop of crops) {
+    const f = FIELD_PLAN.find((x) => x.crop === crop);
+    const b = new WorldBuilder({ low: false });
+    buildField(b, f);
+    assert.ok(b.colliders.length > 12, `${crop}: its bounds are solid`);
+    // No solid stands in the gate's gap.
+    for (const c of b.colliders) {
+      const { u, v } = fieldLocal(f, c.x, c.z);
+      assert.ok(!(Math.abs(u) < 1.2 && Math.abs(v - f.d / 2) < 0.5), `${crop}: the gate is open`);
+      const g = worldGround(c.x, c.z);
+      assert.ok(c.y + c.hy > g.y - 0.2 && c.y - c.hy < g.y + 2.5, `${crop}: its solids stand on the ground`);
+    }
+    if (crop === 'paddy' || crop === 'roots' || crop === 'ash') assert.ok(b.plants.length > 50, `${crop}: rows of shoots`);
+    for (const p of b.plants) assert.equal(fieldAt(p.x, p.z, 1)?.id, f.id, `${crop}: its plants stand in the field`);
+    for (const p of b.posts) assert.ok(fieldAt(p.x, p.z, 1), `${crop}: its worker stands in the field`);
+    const g = b.build(() => null);
+    assert.ok(g.children.length > 0, `${crop}: something is drawn`);
+  }
+  const f = FIELD_PLAN[0];
+  const r = countryResult({ kind: 'country', ix: Math.floor(f.x / COUNTRY_CELL), iz: Math.floor(f.z / COUNTRY_CELL) });
+  assert.ok(r.fields.some((x) => x.id === f.id), 'the worker hands the field to its cell');
+});

@@ -12,6 +12,7 @@ import {
 } from './world.js';
 import { LAND_POLYGON } from '../ignis/land-form.js';
 import { cityBlock, cityPark, LANE, laneDistance, yardAt } from './city-plan.js';
+import { fieldAt, fieldColour } from './fields.js';
 
 /**
  * The world painted as a map, from the same ground every zone is built from: IGNIS's own heights, water and land
@@ -172,6 +173,14 @@ const outsideRect = (b: { x0: number; x1: number; z0: number; z1: number }, x: n
 
 /** The map at one world point, before shading. `slope` is IGNIS's ground slope there (its land types read it). */
 export function mapSample(x: number, z: number, slope = 0): MapSample {
+  const s = landSample(x, z, slope);
+  if (s.water) return s;
+  // The hamlets' fields over the land.
+  const field = fieldAt(x, z);
+  return field ? { ...s, rgb: mix3(s.rgb, fieldColour(field), 0.85) } : s;
+}
+
+function landSample(x: number, z: number, slope: number): MapSample {
   if (Math.hypot(x, z) < CHROMARA_CITY.moat) return citySample(x, z);
   const land = worldLand(x, z);
   const lx = x - IGNIS_OFFSET.x, lz = z - IGNIS_OFFSET.z;
