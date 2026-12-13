@@ -12,6 +12,7 @@ import {
   MeshStandardMaterial,
   PointLight,
   RingGeometry,
+  Float32BufferAttribute,
   TorusGeometry,
   type BufferGeometry,
   type Material,
@@ -49,11 +50,12 @@ export class UnnamedModel {
   private readonly chains: Group[] = [];
   private readonly orbit = new Group();
   private readonly extras: Record<Element, Group> = { IGNIS: new Group(), AQUES: new Group(), TERRA: new Group(), AURA: new Group() };
-  private readonly stone = new MeshStandardMaterial({ color: surfaceColor('basalt_rock_face'), roughness: 0.92, flatShading: true });
+  private readonly stone = new MeshStandardMaterial({ color: surfaceColor('basalt_rock_face'), roughness: 0.92, flatShading: true, vertexColors: true });
+  private link: BufferGeometry | null = null;
   private readonly iron = new MeshStandardMaterial({ color: 0x2a2624, roughness: 0.55, metalness: 0.75, flatShading: true });
   private readonly vein = new MeshStandardMaterial({ color: 0x3a1408, emissive: 0xff5212, emissiveIntensity: 2.2, roughness: 0.6 });
   private readonly void = new MeshBasicMaterial({ color: 0x000000 });
-  private readonly moss = new MeshStandardMaterial({ color: 0x4a5a2a, roughness: 1, flatShading: true });
+  private readonly moss = new MeshStandardMaterial({ color: 0x4a5a2a, roughness: 1, flatShading: true, vertexColors: true });
   private readonly amber = new MeshStandardMaterial({ color: 0xc88a2a, emissive: 0x9a5a10, emissiveIntensity: 0.8, roughness: 0.3 });
   private readonly sheen = new MeshStandardMaterial({ color: 0x6ab8e8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false });
   private readonly lava = new MeshStandardMaterial({ color: 0xff5918, emissive: 0xff3a06, emissiveIntensity: 2.6 });
@@ -66,12 +68,19 @@ export class UnnamedModel {
 
   constructor() {
     const ico = this.keep(new IcosahedronGeometry(1, 1));
+    // Hewn stone: four craggy boulders, each a finely cut ball pushed in and out, dark in its hollows. Every stone part
+    // of the body takes the next one, so no two neighbouring limbs share a shape.
+    const rocks = [11, 23, 37, 53].map((seed) => this.keep(rockGeometry(seed)));
+    let nextRock = 0;
+    const link = this.keep(new TorusGeometry(0.2, 0.065, 6, 12));
+    this.link = link;
     const box = this.keep(new BoxGeometry(1, 1, 1));
     const cone = this.keep(new ConeGeometry(1, 1, 6));
     const cyl = this.keep(new CylinderGeometry(1, 1, 1, 10));
     const part = (parent: Group, g: BufferGeometry, m: Material, x: number, y: number, z: number, sx: number, sy: number, sz: number,
       rx = 0, ry = 0, rz = 0): Mesh => {
-      const mesh = new Mesh(g, m);
+      const stoneLike = g === ico && (m === this.stone || m === this.moss);
+      const mesh = new Mesh(stoneLike ? rocks[nextRock++ % rocks.length]! : g, m);
       mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz); mesh.rotation.set(rx, ry, rz);
       mesh.castShadow = true; mesh.receiveShadow = true;
       parent.add(mesh);
@@ -100,9 +109,12 @@ export class UnnamedModel {
       part(this.torso, box, this.vein, x, y, z, 0.14, len, 0.1, 0, 0, rz);
     }
     // Chains wrapped round the torso, one of them broken and hanging.
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * Math.PI * 2;
-      part(this.torso, box, this.iron, Math.sin(a) * 3.05, 2.0 + Math.sin(a * 1) * 0.5, Math.cos(a) * 2.3, i % 2 ? 0.16 : 0.5, i % 2 ? 0.5 : 0.16, 0.5, 0, a, 0.4);
+    for (let i = 0; i < 30; i++) {
+      // Big links round the girth, each along the wrap and turned a quarter from the last.
+      const a = (i / 30) * Math.PI * 2;
+      const l = part(this.torso, link, this.iron, Math.sin(a) * 3.1, 2.0 + Math.sin(a) * 0.5, Math.cos(a) * 2.36, 2.0, 1.25, 1.25);
+      l.rotation.order = 'YXZ';
+      l.rotation.set(i % 2 ? Math.PI / 2 : 0, a + Math.PI / 2, 0.4 * Math.cos(a));
     }
     this.chain(this.torso, 2.6, 1.2, 1.6, 7, box, 0.2);
     // Shoulders, and the arms on their pivots.
@@ -173,9 +185,11 @@ export class UnnamedModel {
     run.position.set(x, y, z);
     run.rotation.z = tilt;
     for (let i = 0; i < links; i++) {
-      const link = new Mesh(box, this.iron);
-      link.position.set(0, -0.35 - i * 0.5, 0);
-      link.scale.set(i % 2 ? 0.12 : 0.36, 0.5, i % 2 ? 0.36 : 0.12);
+      // Oval links, each turned a quarter from the last, hanging through one another.
+      const link = new Mesh(this.link ?? box, this.iron);
+      link.position.set(0, -0.35 - i * 0.42, 0);
+      link.scale.set(1, 1.55, 1);
+      link.rotation.y = i % 2 ? Math.PI / 2 : 0;
       link.castShadow = true;
       run.add(link);
     }
@@ -323,3 +337,28 @@ export class StrikeTelegraph {
 
 /** The element's colour, as a Color, for the HUD and effects. */
 export const elementColor = (e: Element): Color => new Color(UNNAMED_LOOKS[e].vein);
+
+/** A boulder of hewn stone, about a unit across: a cut ball pushed in and out by a few waves, darker in its hollows. */
+function rockGeometry(seed: number): BufferGeometry {
+  const g = new IcosahedronGeometry(1, 3);
+  const pos = g.attributes.position!;
+  const colors = new Float32Array(pos.count * 3);
+  const r = (k: number): number => { const v = Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+  const waves = Array.from({ length: 6 }, (_, i) => {
+    const a = r(i * 3) * Math.PI * 2, b = Math.acos(2 * r(i * 3 + 1) - 1);
+    return { x: Math.sin(b) * Math.cos(a), y: Math.cos(b), z: Math.sin(b) * Math.sin(a), f: 2 + i * 1.7, p: r(i * 3 + 2) * 6.28, amp: 0.13 / (1 + i * 0.7) };
+  });
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    let n = 0;
+    for (const w of waves) n += Math.sin((x * w.x + y * w.y + z * w.z) * w.f + w.p) * w.amp;
+    // Flat cleaved faces here and there: the high spots are shaved off.
+    const k = 1 + Math.min(n, 0.07);
+    pos.setXYZ(i, x * k, y * k, z * k);
+    const shade = Math.max(0.55, Math.min(1.1, 0.88 + n * 2.2));
+    colors[i * 3] = shade; colors[i * 3 + 1] = shade; colors[i * 3 + 2] = shade;
+  }
+  g.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  g.computeVertexNormals();
+  return g;
+}
