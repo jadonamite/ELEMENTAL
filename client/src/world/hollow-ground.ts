@@ -143,6 +143,105 @@ function anchors(b: WorldBuilder): void {
   }
 }
 
+/**
+ * What is left of the Lord's soldiers who fought it here: spears driven into the ash, red shields, helmets, swords,
+ * a fallen standard, and heaps of rubble from the hall. All low and loose, so nothing snags a fighter.
+ */
+function fallen(b: WorldBuilder, rand: () => number): void {
+  const pillars = Array.from({ length: 8 }, (_, i) => {
+    const a = (i / 8) * TAU + Math.PI / 8, r = HOLLOW.floor - 4;
+    return [Math.sin(a) * r, Math.cos(a) * r] as const;
+  });
+  const anchorsAt = Array.from({ length: 4 }, (_, i) => {
+    const a = (i / 4) * TAU + Math.PI / 4;
+    return [Math.sin(a) * 10.5, Math.cos(a) * 10.5] as const;
+  });
+  // A free spot on the floor: off the causeway's line, clear of the pillars, the anchors and the dais.
+  const spot = (rMin: number, rMax: number): [number, number] => {
+    for (let tries = 0; tries < 40; tries++) {
+      const a = rand() * TAU, r = rMin + rand() * (rMax - rMin);
+      if (Math.abs(Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI))) < 0.32) continue;
+      const x = Math.sin(a) * r, z = Math.cos(a) * r;
+      if (pillars.some(([px, pz]) => Math.hypot(x - px, z - pz) < 4.2)) continue;
+      if (anchorsAt.some(([px, pz]) => Math.hypot(x - px, z - pz) < 3.4)) continue;
+      return [x, z];
+    }
+    return [0, 20];
+  };
+  const place = (x: number, z: number, yaw: number, build: () => void): void => { b.at(x, z, yaw); build(); b.at(0, 0, 0); };
+
+  // Spears driven into the floor at a lean, some snapped short.
+  for (let i = 0; i < 22; i++) {
+    const [x, z] = spot(12, 30);
+    const snapped = rand() < 0.35, len = snapped ? 0.7 + rand() * 0.6 : 1.8 + rand() * 0.7;
+    const lean = 0.15 + rand() * 0.45;
+    place(x, z, rand() * TAU, () => {
+      const cy = Math.cos(lean) * len / 2 - 0.15, cz = Math.sin(lean) * len / 2;
+      b.box('charred_timber_beams', 0, cy, cz, 0.06, len, 0.06, { x: lean });
+      if (!snapped) {
+        const ty = Math.cos(lean) * (len - 0.15), tz = Math.sin(lean) * (len - 0.15);
+        b.box('blackened_rusted_iron', 0, ty + Math.cos(lean) * 0.18, tz + Math.sin(lean) * 0.18, 0.11, 0.36, 0.025, { x: lean });
+      }
+    });
+  }
+  // Shields: round ones fallen flat, tall ones leaning on whatever they hit.
+  for (let i = 0; i < 12; i++) {
+    const [x, z] = spot(13, 30);
+    if (i % 2 === 0) {
+      b.cylinder('red_lacquer', x, 0.05, z, 0.52, 0.55, 0.06, 18);
+      b.cylinder('gold_trim', x, 0.09, z, 0.12, 0.14, 0.05, 10);
+    } else {
+      const tilt = 0.9 + rand() * 0.5;
+      place(x, z, rand() * TAU, () => {
+        b.box('red_lacquer', 0, Math.cos(tilt) * 0.5 + 0.04, Math.sin(tilt) * 0.5, 0.66, 1.0, 0.06, { x: tilt });
+        b.box('gold_trim', 0, Math.cos(tilt) * 0.5 + 0.04 + Math.sin(tilt) * 0.035, Math.sin(tilt) * 0.5 - Math.cos(tilt) * 0.035, 0.1, 1.0, 0.012, { x: tilt });
+      });
+    }
+  }
+  // Helmets, dented and rusted, with the nose guard the Lord's men wear.
+  for (let i = 0; i < 12; i++) {
+    const [x, z] = spot(12, 30);
+    place(x, z, rand() * TAU, () => {
+      b.cylinder('blackened_rusted_iron', 0, 0.13, 0, 0.1, 0.2, 0.22, 10);
+      b.cylinder('blackened_rusted_iron', 0, 0.03, 0, 0.23, 0.23, 0.04, 12);
+      b.box('blackened_rusted_iron', 0, 0.1, 0.2, 0.04, 0.16, 0.025, { x: -0.2 });
+    });
+  }
+  // Swords lying where they dropped.
+  for (let i = 0; i < 10; i++) {
+    const [x, z] = spot(12, 29);
+    place(x, z, rand() * TAU, () => {
+      b.box('blackened_rusted_iron', 0, 0.02, 0.15, 0.07, 0.018, 0.9);
+      b.box('gold_trim', 0, 0.035, -0.32, 0.26, 0.04, 0.05);
+      b.box('charred_timber_beams', 0, 0.035, -0.45, 0.045, 0.045, 0.2);
+    });
+  }
+  // Two of the Lord's standards, fallen across the floor, their red cloth in the ash.
+  for (let i = 0; i < 2; i++) {
+    const [x, z] = spot(16, 26);
+    place(x, z, rand() * TAU, () => {
+      b.box('charred_timber_beams', 0, 0.06, 0, 0.1, 0.1, 4.4);
+      b.box('gold_trim', 0, 0.07, 2.25, 0.16, 0.16, 0.18);
+      b.box('red_lacquer', 0.75, 0.025, 1.4, 1.4, 0.02, 1.6, { y: 0.08, z: 0.04 });
+      b.box('gold_trim', 0.75, 0.04, 0.62, 1.4, 0.012, 0.06, { y: 0.08 });
+    });
+  }
+  // Heaps of rubble from the hall, low enough to step over.
+  for (let i = 0; i < 7; i++) {
+    const [x, z] = spot(15, 29);
+    place(x, z, rand() * TAU, () => {
+      const n = 5 + Math.floor(rand() * 4);
+      for (let s = 0; s < n; s++) {
+        const sa = rand() * TAU, sr = rand() * 1.1, w = 0.35 + rand() * 0.5;
+        const block = rand() < 0.6 ? 'ashlar_stone_blocks' : 'basalt_rock_face';
+        b.box(block, Math.sin(sa) * sr, w * 0.3, Math.cos(sa) * sr, w, w * 0.6, w * (0.7 + rand() * 0.6),
+          { y: rand() * TAU, x: (rand() - 0.5) * 0.4, z: (rand() - 0.5) * 0.4 });
+      }
+    });
+    b.ao([x - 1.5, 0.03, z - 1.5], [x + 1.5, 0.03, z - 1.5], [0, 0, 3], 0.3);
+  }
+}
+
 /** The causeway: a stone bridge over the pit from the cliff foot to the floor, parapets and the Lord's barricades. */
 function causeway(b: WorldBuilder, rand: () => number): void {
   const z0 = CAUSEWAY_END, z1 = -HOLLOW.floor + 1, len = z1 - z0, cz = (z0 + z1) / 2;
@@ -294,6 +393,7 @@ export function buildHollow(b: WorldBuilder): void {
   floor(b, rand);
   ruins(b, rand);
   anchors(b);
+  fallen(b, rand);
   causeway(b, rand);
   cliff(b, rand);
   cityAbove(b, rand);
