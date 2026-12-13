@@ -7,7 +7,7 @@ import { onBloomery } from './bloomeries.js';
 import { onHerbGarden } from './herb-gardens.js';
 import { onCliffHouses } from './cliff-houses.js';
 import { onWindTower } from './wind-towers.js';
-import { offRoad } from './country.js';
+import { offRoad } from './off-road.js';
 
 /**
  * Waymarks across the roadless country: AURA's northern fells and TERRA's western canyon country have no roads, so

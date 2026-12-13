@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { worldGround, zoneOwned } from '../src/world/atlas/ground.js';
 import { cairns, cairnsIn, cairnTrails } from '../src/world/atlas/cairns.js';
-import { offRoad } from '../src/world/atlas/country.js';
+import { COUNTRY_CELL, countryCell, offRoad } from '../src/world/atlas/country.js';
 import { onWindTower } from '../src/world/atlas/wind-towers.js';
 import { onCliffHouses } from '../src/world/atlas/cliff-houses.js';
 import { onBloomery } from '../src/world/atlas/bloomeries.js';
@@ -30,4 +30,12 @@ test('cairns are found by their square, the same as from the full list', () => {
   const c = cairns()[17]!;
   assert.ok(cairnsIn(c.x - 1, c.z - 1, c.x + 1, c.z + 1).some(o => o.x === c.x && o.z === c.z));
   assert.equal(cairnsIn(-1e6, -1e6, 1e6, 1e6).length, cairns().length);
+});
+
+test('no tree, bush or boulder of the open country stands on a waymark', () => {
+  const some = cairns().filter((_, i) => i % 40 === 0);
+  for (const c of some) {
+    const cell = countryCell(Math.floor(c.x / COUNTRY_CELL), Math.floor(c.z / COUNTRY_CELL));
+    for (const p of [...cell.plants, ...cell.rocks]) assert.ok(Math.hypot(p.x - c.x, p.z - c.z) >= 3, `growth at ${p.x},${p.z} on the waymark at ${c.x},${c.z}`);
+  }
 });

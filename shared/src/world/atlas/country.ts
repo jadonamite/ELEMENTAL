@@ -1,5 +1,5 @@
 import { CHROMARA_CITY, worldFbm, worldLand, type WorldNation } from './world.js';
-import { gradedRoads, openRoadAt, walkSceneAt, worldGround, zoneOwned, type WorldGround } from './ground.js';
+import { gradedRoads, walkSceneAt, worldGround, zoneOwned, type WorldGround } from './ground.js';
 import { wildEncounters } from './wild-encounters.js';
 import { isleSitesNear } from './isle-sites.js';
 import { fieldAt } from './fields.js';
@@ -10,6 +10,8 @@ import { onWindTower } from './wind-towers.js';
 import { onCliffHouses } from './cliff-houses.js';
 import { onBloomery } from './bloomeries.js';
 import { onHerbGarden } from './herb-gardens.js';
+import { offRoad } from './off-road.js';
+import { cairnsIn } from './cairns.js';
 
 /**
  * What stands on the open world's country between the built places, worked out the same way wherever it is asked
@@ -70,11 +72,7 @@ function slopeAt(x: number, z: number, y: number): number {
   return Math.hypot(e - y, n - y) / 2;
 }
 
-/** Whether a point is clear of the roads by `margin` metres past their edge. */
-export function offRoad(x: number, z: number, margin: number): boolean {
-  const road = openRoadAt(x, z);
-  return !road || road.distance > road.road.width / 2 + margin;
-}
+export { offRoad };
 
 /** One cell of the country's growth and boulders. */
 export function countryCell(ix: number, iz: number): CountryCell {
@@ -84,6 +82,8 @@ export function countryCell(ix: number, iz: number): CountryCell {
   if (Math.hypot(cx, cz) < CHROMARA_CITY.moat + 40) return { plants, rocks };
   const near = hamletsNear(cx, cz, COUNTRY_CELL);
   const sites = isleSitesNear(cx, cz, COUNTRY_CELL);
+  // The waymarks along the roadless ways stand clear of the growth and the boulders.
+  const marks = cairnsIn(x0 - 4, z0 - 4, x0 + COUNTRY_CELL + 4, z0 + COUNTRY_CELL + 4);
   const step = 8, n = COUNTRY_CELL / step;
   for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
     const r = rng(Math.floor(hash(ix * n + a, iz * n + b, 77) * 4294967296));
@@ -104,6 +104,7 @@ export function countryCell(ix: number, iz: number): CountryCell {
     }
     if (near.some(h => Math.hypot(h.x - x, h.z - z) < h.radius)) continue;
     if (sites.some(h => Math.hypot(h.x - x, h.z - z) < h.radius)) continue;
+    if (marks.some(c => Math.hypot(c.x - x, c.z - z) < 3)) continue;
     // Above AURA's snow line only rock; above its tree line the growth thins.
     const high = land === 'AURA' ? (g.y > AURA_SNOW ? 0 : g.y > AURA_TREELINE ? 0.4 : 1) : 1;
     // Groves and clearings: the trees gather where the land's own noise is high.
