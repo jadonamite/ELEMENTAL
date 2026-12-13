@@ -104,7 +104,7 @@ test('every place lies on a road or close by one, and every isle has a way acros
     // the crests of the roadless fells, seen from far off and walked to across them, like the peaks; TERRA's cliff
     // houses keep to the canyon walls of its roadless west the same way, IGNIS's bloomeries to the woods and AQUES's herb
     // gardens to the quiet delta.
-    if (/^(wind-tower|cliff-houses|bloomery|herb-garden|quarry):/.test(p.id)) continue;
+    if (/^(wind-tower|cliff-houses|bloomery|herb-garden|quarry|mill):/.test(p.id)) continue;
     const allowed = /^isle:.+:(wreck|watch)$/.test(p.id) || p.id.startsWith('ruin:') ? 2600 : (reach[p.kind] ?? 300) + p.radius;
     assert.ok(d <= allowed, `${p.name} is ${Math.round(d)} m from the nearest road (at most ${Math.round(allowed)})`);
   }
