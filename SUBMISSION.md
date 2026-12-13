@@ -174,12 +174,12 @@ npm run deploy:features    # Drawing, Loot, Market, Roads, Gate, Rumours, Maps; 
 
 All tests run offline. The contract tests run on Zama's FHE mock through `@fhevm/hardhat-plugin`.
 
-| Suite | Command | Result (12 Dec 2026) |
+| Suite | Command | Result (13 Dec 2026) |
 |---|---|---|
 | Contracts | `cd contracts && npm ci && npm test` | 51 passing |
-| Shared rules | `npm test --workspace @elements/shared` | 253 passing |
-| Server | `npm test --workspace @elements/server` | 320 passing |
-| Client | `npm test --workspace @elements/client` | 368 passing |
+| Shared rules | `npm test --workspace @elements/shared` | 340 passing |
+| Server | `npm test --workspace @elements/server` | 337 passing |
+| Client | `npm test --workspace @elements/client` | 463 passing |
 
 The contract tests cover each feature end to end: `core.ts` and `holdings.ts` (coin, items, notes, carried value, relayed actions), `drawing.ts`, `loot.ts`, `market.ts` (haggling, every answer code, the overflow case), `roads-gate.ts` (bands, honest and caught declarations, the strongbox), and `rumours-maps.ts` (sealing, early reads, opening proofs, digs and claims).
 
