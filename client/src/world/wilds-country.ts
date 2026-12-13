@@ -29,6 +29,7 @@ import { buildTerraces } from './terrace-build.js';
 import { buildClamp } from './charcoal-build.js';
 import { buildRefuge } from './refuge-build.js';
 import { buildDrillYard } from './drill-yard-build.js';
+import { buildHarp } from './harp-build.js';
 import { buildCairn } from './cairn-build.js';
 import { beast, LAND_STOCK, STOCK_SPACING } from './livestock.js';
 import { COUNTRY_CELL, COUNTRY_FAR_CELL, countryResult, type CountryJob, type CountryNearResult, type CountryResult } from './wilds-country-job.js';
@@ -531,6 +532,7 @@ export function createCountryStream(scene: Scene, world: RAPIER.World, material:
     for (const t of d.clamps) buildClamp(b, t);
     for (const t of d.refuges) buildRefuge(b, t);
     for (const t of d.drillYards) buildDrillYard(b, t);
+    for (const t of d.harps) buildHarp(b, t);
     for (const c of d.cairns) buildCairn(b, c);
     const g = b.build(material);
     group.add(g);
@@ -632,7 +634,7 @@ export function createCountryStream(scene: Scene, world: RAPIER.World, material:
         const ring = ringOf(key);
         if (ring <= BRUSH && !cell.colliders) addSolids(cell);
         else if (ring > BRUSH + 1 && cell.colliders) dropSolids(cell);
-        if (ring <= BUILT && !cell.built && (cell.data.hamlets.length || cell.data.waystones.length || cell.data.isleSites.length || cell.data.fields.length || cell.data.landings.length || cell.data.wayside.length || cell.data.ruins.length || cell.data.towers.length || cell.data.cliffHouses.length || cell.data.bloomeries.length || cell.data.herbGardens.length || cell.data.quarries.length || cell.data.mills.length || cell.data.flocks.length || cell.data.weirs.length || cell.data.leaps.length || cell.data.terraces.length || cell.data.clamps.length || cell.data.refuges.length || cell.data.drillYards.length || cell.data.cairns.length) && ring < best) { best = ring; toBuild = cell; }
+        if (ring <= BUILT && !cell.built && (cell.data.hamlets.length || cell.data.waystones.length || cell.data.isleSites.length || cell.data.fields.length || cell.data.landings.length || cell.data.wayside.length || cell.data.ruins.length || cell.data.towers.length || cell.data.cliffHouses.length || cell.data.bloomeries.length || cell.data.herbGardens.length || cell.data.quarries.length || cell.data.mills.length || cell.data.flocks.length || cell.data.weirs.length || cell.data.leaps.length || cell.data.terraces.length || cell.data.clamps.length || cell.data.refuges.length || cell.data.drillYards.length || cell.data.harps.length || cell.data.cairns.length) && ring < best) { best = ring; toBuild = cell; }
         else if (ring > BUILT + 1 && cell.built) unbuild(cell);
       }
       if (toBuild) build(toBuild);
