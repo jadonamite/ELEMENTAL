@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  CITY_Y, gradedRoads, MAX_GRADE, openRoadAt, walkSceneAt, worldGround, worldPointToZone, zonePointToWorld,
+  CITY_Y, gradedRoads, roadGrade, openRoadAt, walkSceneAt, worldGround, worldPointToZone, zonePointToWorld,
   isleCentres, HOME_EXIT, IGNIS_EXIT, baseWorldGround,
 } from '../src/world/atlas/ground.js';
 import { cityFree, housesIn, wardAt } from '../src/world/atlas/city-plan.js';
@@ -15,7 +15,7 @@ test('every open road climbs no steeper than its limit', () => {
       // Through a zone's own ground the road keeps to the ground the zone draws.
       if (a.owned && b.owned) continue;
       const grade = Math.abs(b.y - a.y) / Math.max(1e-6, b.s - a.s);
-      assert.ok(grade <= MAX_GRADE + 1e-6, `${g.road.id} climbs ${(grade * 100).toFixed(1)}% at ${a.s.toFixed(0)} m`);
+      assert.ok(grade <= roadGrade(g.road) + 1e-6, `${g.road.id} climbs ${(grade * 100).toFixed(1)}% at ${a.s.toFixed(0)} m`);
     }
   }
 });

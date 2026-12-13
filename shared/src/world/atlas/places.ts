@@ -292,12 +292,14 @@ function worldRoads(): WorldRoad[] {
     },
     {
       id: 'world:ashen_way', name: 'The Ashen Way', kind: 'way', nation: 'WILD',
-      points: [ignisEnd('north', 'last'), [22800, -10500], [21000, -12900], [18600, -15400], [16400, -15700], [14600, -15600], [13600, -17200],
+      // Down off IGNIS's heights in switchbacks across the face of the escarpment to the plateau, then to the shore.
+      points: [ignisEnd('north', 'last'), [22300, -8900], [20600, -8950], [21900, -9450], [20600, -9750], [20800, -10500], [21000, -11300], [21000, -12900], [18600, -15400], [16400, -15700], [14600, -15600], [13600, -17200],
         [13000, -18800], [11200, -18600], [7600, -18200], [3600, -17600], endOf('naust', 'stair_track')],
     },
     {
       id: 'world:tide_way', name: 'The Tide Way', kind: 'way', nation: 'WILD',
-      points: [ignisEnd('ash', 'last'), [22600, 10800], [20400, 12600], [19400, 13200], [17200, 14400], [15200, 15600], [12400, 18400], [10600, 19800],
+      // Round the east of the coast ridge, along the low shore, and out over the strait.
+      points: [ignisEnd('ash', 'last'), [24500, 9300], [24300, 10400], [22600, 10800], [20400, 12600], [19400, 13200], [17200, 14400], [15200, 15600], [12400, 18400], [10600, 19800],
         [6800, 21000], [4200, 23600], [2400, 25600], endOf('varda', 'march_road')],
     },
     {

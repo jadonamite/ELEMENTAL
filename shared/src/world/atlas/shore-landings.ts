@@ -3,6 +3,7 @@ import { walkSceneAt, worldGround, zoneOwned } from './ground.js';
 import { wildEncounters } from './wild-encounters.js';
 import { fieldAt } from './fields.js';
 import { LANDING_RADIUS, type ShoreLanding } from './landings.js';
+import { nearestRoad } from './places.js';
 
 /**
  * Works out the fishing landings: for every hamlet within REACH of the sea, the nearest stretch of shore that slopes
@@ -11,7 +12,7 @@ import { LANDING_RADIUS, type ShoreLanding } from './landings.js';
  * atlas/landing-plan.ts and everything else reads that.
  */
 
-const REACH = 1000, DIRECTIONS = 64, STEP = 4;
+const REACH = 1000, DIRECTIONS = 64, STEP = 4, ROAD_WALK = 780;
 
 function hash(a: number, b: number): number {
   let v = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263);
@@ -87,6 +88,8 @@ export function planLandings(): ShoreLanding[] {
       const yaw = Math.atan2(ax, az);
       if (foes.some(f => Math.hypot(f.x - s.x, f.z - s.z) < 160)) continue;
       if (out.some(o => Math.hypot(o.x - s.x, o.z - s.z) < 400)) continue;
+      // Within a short walk of a road, so the map's road network reaches it.
+      if (nearestRoad(s.x, s.z).distance > ROAD_WALK) continue;
       const at = landingAt(s.x, s.z, yaw);
       if (!at) continue;
       out.push({
