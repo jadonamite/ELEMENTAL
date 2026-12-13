@@ -9,7 +9,7 @@ import { WorldBuilder, type Bucket, type Collider, type Part, type PlantKind, ty
 import { KITS, type Kit } from './nation-land-build.js';
 import { farCard, farSheet, needleMaterial, pineKit, snagKit } from './national-forest.js';
 import { lampPost, paperLantern, parkedCart, sack } from './street.js';
-import { noticeBoard, townHouse, well } from './style-kit.js';
+import { noticeBoard, townHouse, well, withHouseForm } from './style-kit.js';
 import { leafMaterial, plantShape } from './trees.js';
 import { buildIsleSite } from './isle-build.js';
 import { buildField } from './field-build.js';
@@ -17,7 +17,7 @@ import { buildLanding } from './landing-build.js';
 import { buildWayside } from './wayside-build.js';
 import { buildRuin } from './ruin-build.js';
 import { COUNTRY_CELL, COUNTRY_FAR_CELL, countryResult, type CountryJob, type CountryNearResult, type CountryResult } from './wilds-country-job.js';
-import { nationSwap } from './nation-style.js';
+import { nationHouseForm, nationSwap } from './nation-style.js';
 
 /**
  * The open world's country round the walker, dressed to the finish of the towns: each land's woods, brush and
@@ -142,7 +142,7 @@ export function buildWaystone(b: WorldBuilder, w: Waystone, n: number): void {
 /** A hamlet: houses of its nation's kit round a green, a well or AURA's wind tower, a notice board and lamp at the road, people at home. */
 export function buildHamlet(b: WorldBuilder, h: Hamlet): void {
   const swap = nationSwap(h.land);
-  if (swap) b.restyled(swap, () => hamlet(b, h)); else hamlet(b, h);
+  withHouseForm(nationHouseForm(h.land), () => { if (swap) b.restyled(swap, () => hamlet(b, h)); else hamlet(b, h); });
 }
 
 function hamlet(b: WorldBuilder, h: Hamlet): void {

@@ -1,4 +1,5 @@
 import type { Surface } from './materials.js';
+import type { HouseForm } from './style-kit.js';
 
 /**
  * Each nation's own materials over the shared house kit (docs/LORE.md), so a street of the same house plans reads as
@@ -31,6 +32,11 @@ export const NATION_SWAP: Record<StyledNation, Partial<Record<Surface, Surface>>
 };
 
 /** The swap for a land's houses, or none for IGNIS and the wild isles (they keep the kit as it is). */
+/** How each nation roofs its houses (style-kit.ts): IGNIS keeps the curved tile roofs. */
+export function nationHouseForm(nation: string | undefined): HouseForm {
+  return nation === 'AQUES' ? 'delta' : nation === 'TERRA' ? 'canyon' : nation === 'AURA' ? 'cliff' : 'tile';
+}
+
 export function nationSwap(nation: string | undefined): Partial<Record<Surface, Surface>> | null {
   return nation === 'AQUES' || nation === 'TERRA' || nation === 'AURA' ? NATION_SWAP[nation] : null;
 }

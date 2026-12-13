@@ -4,10 +4,10 @@ import { homeAnchor, type HomeNation, type HomeTown } from '../../../shared/src/
 import { coachCarriage } from './coach-carriage.js';
 import type { Surface } from './materials.js';
 import { roof } from './roofs.js';
-import { brazier, hall, marketStall, noticeBoard, townHouse, well, type Rank } from './style-kit.js';
+import { withHouseForm, brazier, hall, marketStall, noticeBoard, townHouse, well, type Rank } from './style-kit.js';
 import { clutter, lampPost, lanternString, paperLantern, parkedCart, paveStreet, timberStack, type Strip } from './street.js';
 import { planter } from './walls.js';
-import { NATION_SWAP } from './nation-style.js';
+import { NATION_SWAP, nationHouseForm } from './nation-style.js';
 
 /**
  * The home towns of AQUES, TERRA and AURA, each on its own street plan (shared/src/world/home/hometowns.ts places
@@ -813,7 +813,7 @@ function highTerraces(b: WorldBuilder, town: HomeTown, s: Style, g: Ground, rand
 
 /** Builds the whole home town into `b`, in its nation's own stone, paint and tiles (nation-style.ts). */
 export function buildHomeTown(b: WorldBuilder, town: HomeTown): void {
-  b.restyled(NATION_SWAP[town.nation], () => buildTown(b, town));
+  b.restyled(NATION_SWAP[town.nation], () => withHouseForm(nationHouseForm(town.nation), () => buildTown(b, town)));
 }
 
 function buildTown(b: WorldBuilder, town: HomeTown): void {

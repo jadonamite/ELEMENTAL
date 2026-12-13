@@ -59,6 +59,21 @@ const TIMBER: Record<Rank, Surface> = { common: 'charred_timber_beams', merchant
 const rich = (rank: Rank): boolean => rank === 'guild' || rank === 'noble';
 
 /**
+ * How a town's houses are roofed, by the land they stand in. Sindr's (and Chromara's) are curved tile roofs; a
+ * nation's home town builds its own way: Varda's delta houses under low, wide boat-eaved roofs, Halda's canyon houses
+ * flat-roofed behind parapets with beam ends out of the walls, Naust's cliff houses under steep, narrow-ridged roofs
+ * that shed the wind.
+ */
+export type HouseForm = 'tile' | 'delta' | 'canyon' | 'cliff';
+let houseForm: HouseForm = 'tile';
+/** Builds with every town house in `form`, then goes back to the form before. */
+export function withHouseForm(form: HouseForm, build: () => void): void {
+  const before = houseForm;
+  houseForm = form;
+  try { build(); } finally { houseForm = before; }
+}
+
+/**
  * A town house from real East Asian street fronts: a stone footing, a ground floor with posts, a tie beam,
  * a lacquer-framed door and slatted lattice windows, a pent roof over the street on two-floor houses,
  * a low upper floor with slatted windows, and a curved hip-and-gable roof.
@@ -163,12 +178,42 @@ export function townHouse(b: WorldBuilder, h: TownHouseSpec, rand: () => number)
   }
   // Soot under the eaves, where rain never washes the plaster.
   b.ao([-w / 2 + 0.1, top - 0.02, front - 0.19], [w / 2 - 0.1, top - 0.02, front - 0.19], [0, -1.2, 0], 0.45);
-  roof(b, {
-    w: w + 0.3, d: d + 0.1, base: top, pitch: rich(h.rank) ? 0.58 : 0.5, overhang: h.balcony ? 1.45 : 1.15, curve: rich(h.rank) ? 0.2 : 0.16,
-    cornerLift: h.rank === 'noble' ? 0.32 : h.rank === 'guild' ? 0.26 : 0.1, gableRatio: 0.45,
-    tile: rich(h.rank) ? 'roof_tile_red' : 'roof_tile_charcoal', trim: rich(h.rank),
-  }, rand);
-  if (h.rank !== 'common') {
+  if (houseForm === 'canyon') {
+    // A flat roof of packed earth on beams, behind a parapet; the beam ends stand out of the front wall.
+    const skin = h.floors === 2 ? UPPER[h.rank] : wall;
+    b.box(skin, 0, top + 0.14, -0.2, w, 0.28, d - 0.4);
+    for (const [px, pz, sx, sz] of [[0, front - 0.32, w + 0.1, 0.26], [0, -d / 2 + 0.1, w + 0.1, 0.26], [-w / 2 + 0.08, -0.2, 0.26, d - 0.4], [w / 2 - 0.08, -0.2, 0.26, d - 0.4]] as const) {
+      b.box(skin, px, top + 0.55, pz, sx, 0.8, sz);
+      b.box('ashlar_stone_blocks', px, top + 0.98, pz, sx + 0.06, 0.08, sz + 0.06);
+    }
+    for (let bx = -w / 2 + 0.5; bx < w / 2 - 0.3; bx += 0.85) b.cylinder('raw_timber', bx, top - 0.12, front - 0.05, 0.09, 0.09, 0.5, 6);
+    // Up top: a stair hut on some, jars and a drying rack on others.
+    if (rand() < 0.4) {
+      const hx = (rand() - 0.5) * (w - 3);
+      b.box(skin, hx, top + 1.2, -d / 2 + 1.4, 1.8, 1.8, 1.8);
+      b.box('ashlar_stone_blocks', hx, top + 2.14, -d / 2 + 1.4, 2.0, 0.08, 2.0);
+      b.box('charred_timber_beams', hx, top + 1.0, -d / 2 + 2.31, 0.8, 1.4, 0.04);
+    } else {
+      for (let k = 0; k < 3; k++) b.cylinder('terracotta', -w / 2 + 1 + k * 0.6, top + 0.52, -d / 2 + 0.9, 0.18, 0.24, 0.5, 9);
+      if (rand() < 0.5) {
+        for (const sx of [-1, 1]) b.box('raw_timber', sx * 1.2, top + 0.9, -0.6, 0.08, 1.2, 0.08);
+        b.box('raw_timber', 0, top + 1.45, -0.6, 2.5, 0.06, 0.06);
+        b.box('terracotta', -0.3, top + 1.1, -0.6, 1.2, 0.6, 0.03);
+      }
+    }
+  } else {
+    const delta = houseForm === 'delta', cliff = houseForm === 'cliff';
+    roof(b, {
+      w: w + 0.3, d: d + 0.1, base: top,
+      pitch: delta ? 0.4 : cliff ? 0.86 : rich(h.rank) ? 0.58 : 0.5,
+      overhang: delta ? (h.balcony ? 1.7 : 1.5) : cliff ? 0.7 : h.balcony ? 1.45 : 1.15,
+      curve: delta ? 0.3 : cliff ? 0.06 : rich(h.rank) ? 0.2 : 0.16,
+      cornerLift: delta ? 0.42 : cliff ? 0.04 : h.rank === 'noble' ? 0.32 : h.rank === 'guild' ? 0.26 : 0.1,
+      gableRatio: delta ? 0.7 : cliff ? 0.2 : 0.45,
+      tile: rich(h.rank) ? 'roof_tile_red' : 'roof_tile_charcoal', trim: rich(h.rank),
+    }, rand);
+  }
+  if (h.rank !== 'common' && houseForm !== 'canyon') {
     const n = rich(h.rank) ? Math.max(2, Math.round(w / 2.2)) : 1;
     const xs = Array.from({ length: n + 1 }, (_, k) => -w / 2 + 0.4 + k * (w - 0.8) / n);
     brackets(b, 'x', xs, top, front - 0.2, rich(h.rank));

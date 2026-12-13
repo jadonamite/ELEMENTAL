@@ -3,10 +3,10 @@ import { HOME_EXIT } from '../../../shared/src/world/atlas/ground.js';
 import { landGround, landHeight, settlementY, type LandSettlement, type NationLand, type RoadSample } from '../../../shared/src/world/home/nation-lands.js';
 import type { Surface } from './materials.js';
 import { roof } from './roofs.js';
-import { brazier, compoundWall, hall, marketStall, noticeBoard, townHouse, well, type Rank } from './style-kit.js';
+import { brazier, compoundWall, hall, marketStall, noticeBoard, townHouse, well, withHouseForm, type Rank } from './style-kit.js';
 import { lampPost, lanternString, paperLantern, parkedCart, sack } from './street.js';
 import { planter } from './walls.js';
-import { NATION_SWAP } from './nation-style.js';
+import { NATION_SWAP, nationHouseForm } from './nation-style.js';
 
 /**
  * What stands on a nation's land, raised into the walled-town builder: bridges where the roads cross water and
@@ -561,7 +561,7 @@ export function buildNationLand(b: WorldBuilder, land: NationLand): void {
   const kit = KITS[land.nation];
   const first = b.posts.length;
   bridges(b, land, kit);
-  b.restyled(NATION_SWAP[land.nation], () => { for (const s of land.settlements) settlement(b, land, s, kit); });
+  b.restyled(NATION_SWAP[land.nation], () => withHouseForm(nationHouseForm(land.nation), () => { for (const s of land.settlements) settlement(b, land, s, kit); }));
   waystones(b, land, kit);
   brush(b, land);
   edges(b, land);
