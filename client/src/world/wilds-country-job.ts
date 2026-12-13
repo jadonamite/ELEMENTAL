@@ -26,14 +26,15 @@ import { springsIn, type Spring } from '../../../shared/src/world/atlas/springs.
 import { seepsIn, type Seep } from '../../../shared/src/world/atlas/seeps.js';
 import { bellStairsIn, type BellStair } from '../../../shared/src/world/atlas/bell-stairs.js';
 import { brickyardsIn, type Brickyard } from '../../../shared/src/world/atlas/brickyards.js';
+import { reedGroundsIn, type ReedGround } from '../../../shared/src/world/atlas/reeds.js';
 import { cairnsIn, type Cairn } from '../../../shared/src/world/atlas/cairns.js';
 import { IGNIS_OFFSET } from '../../../shared/src/world/atlas/world.js';
 import { IGNIS } from '../../../shared/src/world/ignis/coordinates.js';
 import { nationalForestCell, type ForestSpot } from './national-forest.js';
 
-/** A near cell of the open country: its growth and boulders, the waystones in it, and the hamlets, isle sites, fields, landings, wayside stops, ruins, gale towers, cliff houses, bloomeries, herb gardens, quarries, mills, flocks at grass, fish weirs, glider leaps, vine terraces, charcoal burners' camps, high refuges, drill yards, wind harps, bleaching greens, ochre works, healing springs, lava seeps, bell stairs, brickyards and waymark cairns whose middle is in it. */
+/** A near cell of the open country: its growth and boulders, the waystones in it, and the hamlets, isle sites, fields, landings, wayside stops, ruins, gale towers, cliff houses, bloomeries, herb gardens, quarries, mills, flocks at grass, fish weirs, glider leaps, vine terraces, charcoal burners' camps, high refuges, drill yards, wind harps, bleaching greens, ochre works, healing springs, lava seeps, bell stairs, brickyards, reed cutters' grounds and waymark cairns whose middle is in it. */
 export interface CountryNearJob { kind: 'country'; ix: number; iz: number }
-export interface CountryNearResult extends CountryCell { kind: 'country'; ix: number; iz: number; waystones: Waystone[]; hamlets: Hamlet[]; isleSites: IsleSite[]; fields: HamletField[]; landings: ShoreLanding[]; wayside: WaysideStop[]; ruins: OldRuin[]; towers: WindTower[]; cliffHouses: CliffHouses[]; bloomeries: Bloomery[]; herbGardens: HerbGarden[]; quarries: Quarry[]; mills: Mill[]; flocks: Flock[]; weirs: Weir[]; leaps: Leap[]; terraces: Terraces[]; clamps: Clamp[]; refuges: Refuge[]; drillYards: DrillYard[]; harps: Harp[]; bleachGreens: BleachGreen[]; ochreWorks: OchreWorks[]; springs: Spring[]; seeps: Seep[]; bellStairs: BellStair[]; brickyards: Brickyard[]; cairns: Cairn[] }
+export interface CountryNearResult extends CountryCell { kind: 'country'; ix: number; iz: number; waystones: Waystone[]; hamlets: Hamlet[]; isleSites: IsleSite[]; fields: HamletField[]; landings: ShoreLanding[]; wayside: WaysideStop[]; ruins: OldRuin[]; towers: WindTower[]; cliffHouses: CliffHouses[]; bloomeries: Bloomery[]; herbGardens: HerbGarden[]; quarries: Quarry[]; mills: Mill[]; flocks: Flock[]; weirs: Weir[]; leaps: Leap[]; terraces: Terraces[]; clamps: Clamp[]; refuges: Refuge[]; drillYards: DrillYard[]; harps: Harp[]; bleachGreens: BleachGreen[]; ochreWorks: OchreWorks[]; springs: Spring[]; seeps: Seep[]; bellStairs: BellStair[]; brickyards: Brickyard[]; reeds: ReedGround[]; cairns: Cairn[] }
 /** A far cell: its woods as stands. */
 export interface CountryFarJob { kind: 'country-far'; mx: number; mz: number }
 export interface CountryFarResult { kind: 'country-far'; mx: number; mz: number; stands: CountryStand[] }
@@ -81,6 +82,7 @@ export function countryResult(job: CountryJob): CountryResult {
     seeps: seepsIn(x0, z0, x1, z1),
     bellStairs: bellStairsIn(x0, z0, x1, z1),
     brickyards: brickyardsIn(x0, z0, x1, z1),
+    reeds: reedGroundsIn(x0, z0, x1, z1),
     cairns: cairnsIn(x0, z0, x1, z1),
   };
 }
