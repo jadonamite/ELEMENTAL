@@ -25,6 +25,7 @@ import { BLOOMERY_PLAN } from './bloomery-plan.js';
 import { HERB_GARDEN_PLAN } from './herb-garden-plan.js';
 import { QUARRY_PLAN } from './quarry-plan.js';
 import { MILL_PLAN } from './mill-plan.js';
+import { LEAP_PLAN } from './leap-plan.js';
 import { WAYSIDE_PLAN } from './wayside-plan.js';
 
 /**
@@ -223,6 +224,11 @@ function millPlaces(): WorldPlace[] {
   return MILL_PLAN.map(t => ({ id: t.id, name: t.name, kind: 'landmark' as const, nation: 'AURA' as const, x: Math.round(t.x), z: Math.round(t.z), radius: 22, tier: 3 as const }));
 }
 
+/** AURA's glider leaps on the brinks of its heights (atlas/leaps.ts). */
+function leapPlaces(): WorldPlace[] {
+  return LEAP_PLAN.map(t => ({ id: t.id, name: t.name, kind: 'landmark' as const, nation: 'AURA' as const, x: Math.round(t.x), z: Math.round(t.z), radius: 20, tier: 3 as const }));
+}
+
 /** The fishing landings on the shore below the hamlets near the sea (atlas/landings.ts), named for their hamlet. */
 function landingPlaces(): WorldPlace[] {
   return LANDING_PLAN.flatMap(l => {
@@ -239,7 +245,7 @@ function watchPlaces(): WorldPlace[] {
 
 export const WORLD_PLACES: readonly WorldPlace[] = [
   ...chromaraPlaces(), ...ignisPlaces(), ...HOME_ZONE_LIST.flatMap(homePlaces), ...digPlaces(), ...islePlaces(), ...hamletPlaces(), ...landingPlaces(), ...ruinPlaces(),
-  ...watchPlaces(), ...windTowerPlaces(), ...cliffHousePlaces(), ...bloomeryPlaces(), ...herbGardenPlaces(), ...quarryPlaces(), ...millPlaces(),
+  ...watchPlaces(), ...windTowerPlaces(), ...cliffHousePlaces(), ...bloomeryPlaces(), ...herbGardenPlaces(), ...quarryPlaces(), ...millPlaces(), ...leapPlaces(),
 ];
 
 export const worldPlace = (id: string): WorldPlace | undefined => WORLD_PLACES.find(p => p.id === id);
