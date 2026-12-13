@@ -99,3 +99,34 @@ test('the delta has river serpents in its deep water; the canyon and the heights
   assert.equal(homeEncounters(NATION_LANDS.halda).water, null);
   assert.equal(homeEncounters(NATION_LANDS.naust).water, null);
 });
+
+test("the heights cross their gorges on rope bridges: solid underfoot, hand ropes either side, nothing down into the gorge", async () => {
+  const { Mesh, MeshBasicMaterial } = await import('three');
+  const land = NATION_LANDS.naust;
+  const b = landBuilt(land);
+  const group = b.build(() => new MeshBasicMaterial());
+  const tris = [];
+  group.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const p = o.geometry.attributes.position.array, id = o.geometry.index?.array;
+    const n = id ? id.length : p.length / 3;
+    for (let i = 0; i < n; i += 3) { const v = [0, 1, 2].map((j) => (id ? id[i + j] : i + j) * 3); tris.push(v.map((k) => [p[k], p[k + 1], p[k + 2]])); }
+  });
+  const g = landGround(land);
+  let checked = 0;
+  for (const r of land.roads) {
+    const line = g.profiles.get(r.id) ?? [];
+    for (let i = 2; i < line.length - 2; i++) {
+      const p = line[i];
+      if (!p.bridge || !line[i - 2].bridge || !line[i + 2].bridge) continue;
+      checked++;
+      const under = b.colliders.some((c) => Math.abs(c.x - p.x) < 3 && Math.abs(c.z - p.z) < 3 && Math.abs(c.y + c.hy - (p.y + 0.03)) < 0.3);
+      assert.ok(under, `${r.id}: deck solid at ${p.d.toFixed(0)} m`);
+      const below = tris.filter((t) => t.every(([x, y, z]) => Math.hypot(x - p.x, z - p.z) < 1.5 && y < p.y - 3));
+      assert.equal(below.length, 0, `${r.id}: nothing stands down into the gorge at ${p.d.toFixed(0)} m`);
+      const ropes = tris.filter((t) => t.every(([x, y, z]) => Math.hypot(x - p.x, z - p.z) < r.width && y > p.y + 0.9 && y < p.y + 2));
+      assert.ok(ropes.length >= 8, `${r.id}: hand ropes at ${p.d.toFixed(0)} m`);
+    }
+  }
+  assert.ok(checked > 30, `checked ${checked} spans`);
+});

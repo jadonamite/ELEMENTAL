@@ -40,11 +40,82 @@ function bridges(b: WorldBuilder, land: NationLand, kit: Kit): void {
     const line = g.profiles.get(r.id);
     if (!line) continue;
     const w = (r.track ? r.width * 0.75 : r.width) + 0.6;
+    if (land.nation === 'AURA') {
+      // The heights cross their gorges on rope bridges (docs/LORE.md): one bridge to each run of spans.
+      let run: RoadSample[] = [];
+      for (let i = 0; i < line.length - 1; i++) {
+        const a = line[i]!, c = line[i + 1]!;
+        if (a.bridge || c.bridge) { if (!run.length) run.push(a); run.push(c); continue; }
+        if (run.length) { ropeBridge(b, land, run, w, kit); run = []; }
+      }
+      if (run.length) ropeBridge(b, land, run, w, kit);
+      continue;
+    }
     for (let i = 0; i < line.length - 1; i++) {
       const a = line[i]!, c = line[i + 1]!;
       if (!a.bridge && !c.bridge) continue;
       span(b, land, a, c, w, kit, i);
     }
+  }
+}
+
+/** Hemp: the ropes and lashings of the heights' bridges. */
+const ROPE: Surface = 'ochre_cloth';
+
+/**
+ * A rope bridge over a gorge, with no piers down into it. Each end has two anchor posts on stone footings, stayed
+ * back to stakes in the ground. Hand ropes sag from the post tops to the middle, with a knee rope under each and
+ * hangers down to the deck's edge. The deck is slats laid across two stringers, gaps between them showing the drop.
+ * It walks like any other bridge: a solid deck, solid sides.
+ */
+function ropeBridge(b: WorldBuilder, land: NationLand, run: RoadSample[], w: number, kit: Kit): void {
+  const total = run[run.length - 1]!.d - run[0]!.d || 1;
+  const hand = (p: RoadSample): number => { const s = (p.d - run[0]!.d) / total; return 1.85 - 0.8 * 4 * s * (1 - s); };
+  for (let i = 0; i < run.length - 1; i++) {
+    const a = run[i]!, c = run[i + 1]!;
+    const len = Math.hypot(c.x - a.x, c.z - a.z) + 0.2;
+    const yaw = Math.atan2(c.x - a.x, c.z - a.z);
+    const y = (a.y + c.y) / 2, rise = c.y - a.y, pitch = -Math.atan2(rise, len);
+    b.at((a.x + c.x) / 2, (a.z + c.z) / 2, yaw);
+    b.solidTilted(0, y - 0.12, 0, w, 0.3, len, pitch);
+    for (const side of [-1, 1]) b.solidTilted(side * (w / 2 - 0.1), y + 0.6, 0, 0.2, 1.2, len, pitch);
+    // Stringers, then slats across them a hand's width apart.
+    for (const side of [-1, 1]) b.box(kit.timber, side * (w / 2 - 0.35), y - 0.2, 0, 0.14, 0.14, len, { x: pitch });
+    const slats = Math.max(1, Math.round(len / 0.42));
+    for (let k = 0; k < slats; k++) {
+      const z = -len / 2 + (k + 0.5) * (len / slats);
+      b.box(kit.timber, 0, y + (z / len) * rise - 0.06, z, w - 0.1, 0.07, 0.3);
+    }
+    // Hand ropes sagging along the run, knee ropes, and a hanger from each at the sample.
+    const ha = a.y + hand(a), hc = c.y + hand(c);
+    const handPitch = -Math.atan2(hc - ha, len);
+    for (const side of [-1, 1]) {
+      const x = side * (w / 2 - 0.05);
+      b.box(ROPE, x, (ha + hc) / 2, 0, 0.06, 0.06, Math.hypot(len, hc - ha), { x: handPitch });
+      b.box(ROPE, x, y + 0.6, 0, 0.04, 0.04, len, { x: pitch });
+      b.box(ROPE, x, (a.y + ha) / 2, -len / 2, 0.04, ha - a.y, 0.04);
+    }
+    b.at(0, 0, 0);
+  }
+  // The anchor posts at each end, footed in stone on the ground, stayed back to a stake.
+  for (const [end, next] of [[run[0]!, run[1]!], [run[run.length - 1]!, run[run.length - 2]!]] as const) {
+    const yaw = Math.atan2(end.x - next.x, end.z - next.z);
+    b.at(end.x, end.z, yaw);
+    const ground = Math.min(end.y, landHeight(land, end.x, end.z)), top = end.y + 2.4;
+    for (const side of [-1, 1]) {
+      const x = side * (w / 2 + 0.15);
+      b.box(kit.stone, x, (ground - 0.3 + end.y + 0.6) / 2, 0, 0.9, end.y - ground + 0.9, 0.9);
+      b.cylinder(kit.timber, x, (ground + top) / 2, 0, 0.17, 0.22, top - ground, 8);
+      b.solid(x, (ground + top) / 2, 0, 0.5, top - ground, 0.5);
+      b.box(kit.timber, x, top + 0.08, 0, 0.5, 0.16, 0.5);
+      // A stay down and back to a stake three metres behind the post.
+      const stakeY = landHeight(land, end.x + Math.sin(yaw) * 3, end.z + Math.cos(yaw) * 3);
+      const drop = top - 0.2 - (stakeY + 0.3), run3 = 3;
+      b.box(ROPE, x, (top - 0.2 + stakeY + 0.3) / 2, run3 / 2, 0.05, 0.05, Math.hypot(run3, drop), { x: Math.atan2(drop, run3) });
+      b.box(kit.timber, x, stakeY + 0.25, run3, 0.14, 0.7, 0.14);
+    }
+    b.box(kit.timber, 0, top + 0.05, 0, w + 0.8, 0.18, 0.22);
+    b.at(0, 0, 0);
   }
 }
 
