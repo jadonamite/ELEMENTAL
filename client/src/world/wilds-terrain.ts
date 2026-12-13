@@ -1,6 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { BufferAttribute, BufferGeometry, Mesh, Vector4, type Material, type MeshStandardMaterial, type Scene } from 'three';
 import { CITY_Y, worldGround } from '../../../shared/src/world/atlas/ground.js';
+import { nearestAvenue } from '../../../shared/src/world/atlas/city-plan.js';
+import { QUAY_WATER } from '../../../shared/src/world/atlas/city-props.js';
+import { CHROMARA_CITY } from '../../../shared/src/world/atlas/world.js';
 import { onAvenueBridge } from './wilds-bridges.js';
 import { slopeBlend } from './landscape.js';
 import type { LandMap } from './land-map.js';
@@ -61,7 +64,13 @@ function bankTop(x: number, z: number): number | null {
   const g = worldGround(x, z);
   if (g.water === null || g.water - g.y <= WADE_DEPTH) return null;
   // A canal's bank stands above the street, so its edge is a kerb; the avenue bridges cross clear of it.
-  if (g.kind === 'canal') return onAvenueBridge(x, z, 10) ? null : CITY_Y + 2.5;
+  if (g.kind === 'canal') {
+    if (onAvenueBridge(x, z, 10)) return null;
+    // Along the quays the paving and its parapet stand over the first metres of water and hold the walker.
+    const r = Math.hypot(x, z), av = nearestAvenue(x, z);
+    const onQuay = CHROMARA_CITY.canals.some(c => r > c.r0 && r < c.r1 && (r - c.r0 < QUAY_WATER - 0.6 || c.r1 - r < QUAY_WATER - 0.6)) && av.across >= av.half + 7;
+    return onQuay ? null : CITY_Y + 2.5;
+  }
   return g.water + 5;
 }
 

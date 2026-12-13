@@ -11,6 +11,8 @@ import {
   type Pt,
 } from './world.js';
 import { LAND_POLYGON } from '../ignis/land-form.js';
+import { cityBlock, cityPark, LANE, laneDistance, yardAt } from './city-plan.js';
+import { fieldAt, fieldColour } from './fields.js';
 
 /**
  * The world painted as a map, from the same ground every zone is built from: IGNIS's own heights, water and land
@@ -171,6 +173,14 @@ const outsideRect = (b: { x0: number; x1: number; z0: number; z1: number }, x: n
 
 /** The map at one world point, before shading. `slope` is IGNIS's ground slope there (its land types read it). */
 export function mapSample(x: number, z: number, slope = 0): MapSample {
+  const s = landSample(x, z, slope);
+  if (s.water) return s;
+  // The hamlets' fields over the land.
+  const field = fieldAt(x, z);
+  return field ? { ...s, rgb: mix3(s.rgb, fieldColour(field), 0.85) } : s;
+}
+
+function landSample(x: number, z: number, slope: number): MapSample {
   if (Math.hypot(x, z) < CHROMARA_CITY.moat) return citySample(x, z);
   const land = worldLand(x, z);
   const lx = x - IGNIS_OFFSET.x, lz = z - IGNIS_OFFSET.z;
@@ -265,6 +275,7 @@ export const worldPixel = (x: number, z: number, size: number): { px: number; pz
 // --- The ground as walked --------------------------------------------------------------------------------------------
 
 const ROAD_DUST = rgb(0x9c8c70), ROAD_STONE = rgb(0xb8ad98), QUAY = rgb(0x8a8378), COURT = rgb(0xa89c88), CANAL_BED = rgb(0x3a4a44);
+const PATH = rgb(0xb5a98e), SOIL = rgb(0x6e5a42);
 
 /**
  * The colour of the ground itself where it is walked (the wilds scene's land): the map's colours, but in the city
@@ -301,6 +312,13 @@ function cityGroundColour(x: number, z: number, r: number): RGB {
   if (inBand < 14 || inSector < 12) return mix3(STREET, QUAY, worldNoise(x, z, 4, 613) * 0.5);
   const roll = hash(band, cell);
   const garden = r < canals[0].r0 ? 0.25 : 0.08;
-  if (roll < garden || worldFbm(x, z, 1800, 601) > 0.72) return mix3(PARK, rgb(0x7a9456), worldNoise(x, z, 60, 603));
+  const block = cityBlock(band, Math.min(count - 1, cell));
+  // The lanes through each block, paved like its streets; gravel paths where they cross a garden.
+  if (block && laneDistance(block, x, z) < LANE / 2) return roll < garden ? mix3(PATH, QUAY, worldNoise(x, z, 5, 617) * 0.4) : mix3(STREET, QUAY, worldNoise(x, z, 4, 613) * 0.5);
+  if (roll < garden || cityPark(x, z)) return mix3(PARK, rgb(0x7a9456), worldNoise(x, z, 60, 603));
+  const yard = block ? yardAt(block, x, z) : null;
+  if (yard?.use === 'green') return mix3(PARK, rgb(0x7a9456), worldNoise(x, z, 40, 619) * 0.7);
+  if (yard?.use === 'plots') return mix3(SOIL, PARK, worldNoise(x, z, 14, 621) * 0.45);
+  if (yard?.use === 'market') return mix3(PLAZA, COURT, worldNoise(x, z, 7, 623) * 0.6);
   return mix3(COURT, STREET, worldNoise(x, z, 9, 615) * 0.5);
 }

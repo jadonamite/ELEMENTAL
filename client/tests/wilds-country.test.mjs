@@ -53,3 +53,55 @@ test('the worker hands back a cell with its growth, its waystones and the hamlet
   const g = boulderGeometry();
   assert.ok(g.getAttribute('position').count > 0 && g.getAttribute('uv1'));
 });
+
+test('every crop builds its field: bounds that are solid with a gate home, the crop on the ground, the job hands fields to their cell', async () => {
+  const { FIELD_PLAN } = await import('../../shared/src/world/atlas/field-plan.ts');
+  const { fieldAt, fieldLocal } = await import('../../shared/src/world/atlas/fields.ts');
+  const { buildField } = await import('../src/world/field-build.ts');
+  const crops = new Set(FIELD_PLAN.map((f) => f.crop));
+  for (const crop of crops) {
+    const f = FIELD_PLAN.find((x) => x.crop === crop);
+    const b = new WorldBuilder({ low: false });
+    buildField(b, f);
+    assert.ok(b.colliders.length > 12, `${crop}: its bounds are solid`);
+    // No solid stands in the gate's gap.
+    for (const c of b.colliders) {
+      const { u, v } = fieldLocal(f, c.x, c.z);
+      assert.ok(!(Math.abs(u) < 1.2 && Math.abs(v - f.d / 2) < 0.5), `${crop}: the gate is open`);
+      const g = worldGround(c.x, c.z);
+      assert.ok(c.y + c.hy > g.y - 0.2 && c.y - c.hy < g.y + 2.5, `${crop}: its solids stand on the ground`);
+    }
+    if (crop === 'paddy' || crop === 'roots' || crop === 'ash') assert.ok(b.plants.length > 50, `${crop}: rows of shoots`);
+    for (const p of b.plants) assert.equal(fieldAt(p.x, p.z, 1)?.id, f.id, `${crop}: its plants stand in the field`);
+    for (const p of b.posts) assert.ok(fieldAt(p.x, p.z, 1), `${crop}: its worker stands in the field`);
+    const g = b.build(() => null);
+    assert.ok(g.children.length > 0, `${crop}: something is drawn`);
+  }
+  const f = FIELD_PLAN[0];
+  const r = countryResult({ kind: 'country', ix: Math.floor(f.x / COUNTRY_CELL), iz: Math.floor(f.z / COUNTRY_CELL) });
+  assert.ok(r.fields.some((x) => x.id === f.id), 'the worker hands the field to its cell');
+});
+
+test('a fishing landing builds its jetty out over the sea, boats afloat beside it, gear ashore and fisherfolk at work', async () => {
+  const { LANDING_PLAN } = await import('../../shared/src/world/atlas/landing-plan.ts');
+  const { buildLanding } = await import('../src/world/landing-build.ts');
+  for (const l of LANDING_PLAN) {
+    const b = new WorldBuilder({ low: false });
+    buildLanding(b, l);
+    const s = Math.sin(l.yaw), c = Math.cos(l.yaw);
+    const end = { x: l.x + s * (l.jetty + 2), z: l.z + c * (l.jetty + 2) };
+    // A deck to stand on at the jetty's head, above the water.
+    assert.ok(b.colliders.some((k) => Math.hypot(k.x - end.x, k.z - end.z) < 1 && k.y > 0.8), `${l.id}: the jetty's head is solid`);
+    assert.ok(b.colliders.some((k) => k.q), `${l.id}: a ramp up from the beach`);
+    const crew = b.posts.filter((p) => p.kind === 'crew');
+    assert.ok(crew.length >= 2, `${l.id}: fisherfolk`);
+    for (const p of b.posts) {
+      const g = worldGround(p.x, p.z);
+      assert.ok(p.y >= g.y - 0.3 && p.y < Math.max(g.y, 0) + 2.5, `${l.id}: a ${p.kind} stands on the deck or the beach`);
+    }
+    assert.ok(b.build(() => null).children.length > 0);
+  }
+  const l = LANDING_PLAN[0];
+  const r = countryResult({ kind: 'country', ix: Math.floor(l.x / COUNTRY_CELL), iz: Math.floor(l.z / COUNTRY_CELL) });
+  assert.ok(r.landings.some((x) => x.id === l.id), 'the worker hands the landing to its cell');
+});
