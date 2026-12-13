@@ -417,3 +417,31 @@ button.purse-coin:hover { filter: brightness(1.2); }
   font: 700 12px/1 var(--font-family-body);
   color: rgb(255 214 150);
 }
+
+/* The name of the place the walker comes into, a moment at the top of the screen. */
+.place-banner {
+  position: fixed;
+  z-index: 15;
+  left: 50%;
+  top: 9%;
+  transform: translate(-50%, -6px);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 900ms ease, transform 900ms ease;
+}
+.place-banner.shown { opacity: 1; transform: translate(-50%, 0); }
+.place-banner p { margin: 0; text-shadow: 0 2px 14px rgb(0 0 0 / 0.85); }
+.place-banner-name {
+  color: rgb(246 238 226);
+  font: var(--font-weight-bold) var(--font-size-3xl)/1.1 var(--font-family-display);
+  letter-spacing: var(--letter-spacing-wider);
+}
+.place-banner-region {
+  margin-top: 6px !important;
+  color: rgb(214 198 170);
+  font: var(--font-weight-regular) var(--font-size-sm)/1 var(--font-family-body);
+  letter-spacing: var(--letter-spacing-widest);
+  text-transform: uppercase;
+}
+.place-banner-region::before, .place-banner-region::after { content: '—'; margin: 0 0.6em; opacity: 0.5; }

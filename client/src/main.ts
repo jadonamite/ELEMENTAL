@@ -20,7 +20,8 @@ import { inTurn } from './world/warmup.js';
 import { createZone, SPAWN } from './world/zone.js';
 import { createChromara } from './world/chromara.js';
 import { createWilds, wildsNation, wildsSpawn, wildsWalkAround } from './world/wilds.js';
-import { WalkWatch, walkArrival, type WalkHost } from './travel/walk.js';
+import { WalkWatch, sceneToWorld, walkArrival, type WalkHost } from './travel/walk.js';
+import { PlaceBanner } from './ui/place-banner.js';
 import { CHROMARA_CITY } from '../../shared/src/world/atlas/world.js';
 import { worldPointToZone, type WalkScene } from '../../shared/src/world/atlas/ground.js';
 import { createHollow, HOLLOW_SPAWN } from './world/hollow.js';
@@ -725,6 +726,9 @@ async function main(): Promise<void> {
     href: () => window.location.href,
     notice: (msg) => notice(msg),
   } satisfies WalkHost) : null;
+  // The name of each place the walker comes into, on the walkable map.
+  const placeBanner = zone && walkScene ? new PlaceBanner(document.body) : null;
+  cleanup.push(() => placeBanner?.dispose());
   // The field road between Sindr's East Gate and the Ashfield.
   const fieldRoad = zone && (inSindr || inField) ? new FieldRoad({
     end: inField ? 'field' : 'town',
@@ -2319,6 +2323,10 @@ async function main(): Promise<void> {
     forgeStation?.update(controller.position);
     hollowRoad?.update();
     walkWatch?.update();
+    if (placeBanner && walkScene) {
+      const at = sceneToWorld(walkScene, controller.position.x, controller.position.y, controller.position.z);
+      placeBanner.update(at.x, at.z);
+    }
     if (bossFight?.update(delta, !playingOnline)) {
       // Offline nobody knocks you out: the road brings you back to the causeway.
       controller.place(HOLLOW.entry.x, 0.1, HOLLOW.entry.z);

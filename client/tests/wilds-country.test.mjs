@@ -127,3 +127,18 @@ test('a wayside stop builds by its road: a shelter roofed and solid with a troug
   const r = countryResult({ kind: 'country', ix: Math.floor(w.x / COUNTRY_CELL), iz: Math.floor(w.z / COUNTRY_CELL) });
   assert.ok(r.wayside.some((x) => x.id === w.id), 'the worker hands the stop to its cell');
 });
+
+test('the place banner names where the walker arrives at once, and a new place only once they stay in it', async () => {
+  const { PlaceWatch } = await import('../src/ui/place-banner.ts');
+  const { HAMLET_PLACES } = await import('../../shared/src/world/atlas/hamlet-places.ts');
+  const w = new PlaceWatch();
+  const h = HAMLET_PLACES[0];
+  assert.equal(w.update(0, h.x, h.z)?.name, h.name, 'named on arrival');
+  assert.equal(w.update(500, h.x, h.z), null, 'not named twice');
+  const away = { x: h.x + 400, z: h.z };
+  assert.equal(w.update(1000, away.x, away.z), null, 'a new place waits a moment');
+  assert.equal(w.update(1500, h.x, h.z), null, 'stepping back in names nothing');
+  assert.equal(w.update(2000, away.x, away.z), null);
+  const named = w.update(3400, away.x, away.z);
+  assert.ok(named && named.name !== h.name, 'then the new place is named');
+});
