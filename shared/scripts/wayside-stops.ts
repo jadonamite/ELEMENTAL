@@ -6,7 +6,7 @@
 import { writeFileSync } from 'node:fs';
 import { planWayside } from '../src/world/atlas/wayside-stops.js';
 
-const rows = planWayside().map(w => `  { id: '${w.id}', kind: '${w.kind}', x: ${w.x}, y: ${w.y}, z: ${w.z}, yaw: ${w.yaw}, land: '${w.land}', seed: ${w.seed} },`);
+const rows = planWayside().map(w => `  { id: '${w.id}', kind: '${w.kind}', x: ${w.x}, y: ${w.y}, z: ${w.z}, yaw: ${w.yaw}, land: '${w.land}', seed: ${w.seed}${w.name ? `, name: '${w.name}'` : ''} },`);
 writeFileSync(new URL('../src/world/atlas/wayside-plan.ts', import.meta.url), `/** The open world's wayside stops, written by scripts/wayside-stops.ts from atlas/wayside-stops.ts; do not edit by hand. */
 import type { WaysideStop } from './wayside.js';
 

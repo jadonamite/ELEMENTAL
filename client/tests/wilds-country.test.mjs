@@ -109,12 +109,12 @@ test('a fishing landing builds its jetty out over the sea, boats afloat beside i
 test('a wayside stop builds by its road: a shelter roofed and solid with a trough, a camp with its fire and travellers', async () => {
   const { WAYSIDE_PLAN } = await import('../../shared/src/world/atlas/wayside-plan.ts');
   const { buildWayside } = await import('../src/world/wayside-build.ts');
-  for (const kind of ['shelter', 'camp']) assert.ok(WAYSIDE_PLAN.some((w) => w.kind === kind), `some stops are ${kind}s`);
+  for (const kind of ['shelter', 'camp', 'watch']) assert.ok(WAYSIDE_PLAN.some((w) => w.kind === kind), `some stops are ${kind}s`);
   for (const w of WAYSIDE_PLAN) {
     const b = new WorldBuilder({ low: false });
     buildWayside(b, w);
     assert.ok(b.colliders.length >= 4, `${w.id}: solid`);
-    for (const k of b.colliders) assert.ok(Math.hypot(k.x - w.x, k.z - w.z) < 14, `${w.id}: everything stands on the stop's ground`);
+    for (const k of b.colliders) assert.ok(Math.hypot(k.x - w.x, k.z - w.z) < (w.kind === 'watch' ? 19 : 14), `${w.id}: everything stands on the stop's ground`);
     if (w.kind === 'camp') assert.equal(b.fires.length, 1, `${w.id}: a fire burns`);
     else assert.ok(b.colliders.some((k) => k.y > w.y + 1), `${w.id}: posts hold up the roof`);
     for (const p of b.posts) {

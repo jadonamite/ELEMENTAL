@@ -219,7 +219,6 @@ export const STEADING_PLACES: readonly HamletPlace[] = [
   { id: 'steading:6:-15', name: 'Rimeridge Fold', land: 'AURA', x: 8433, z: -19036 },
   { id: 'steading:6:-14', name: 'Palescaur Croft', land: 'AURA', x: 8787, z: -17167 },
   { id: 'steading:7:-16', name: 'Cloudridge Farm', land: 'AURA', x: 9926, z: -20120 },
-  { id: 'steading:7:-15', name: 'Larkscaur Shieling', land: 'AURA', x: 9690, z: -18490 },
   { id: 'steading:12:-5', name: 'Brandstead Farm', land: 'IGNIS', x: 16092, z: -5879 },
   { id: 'steading:13:-7', name: 'Slagcross Croft', land: 'IGNIS', x: 17536, z: -8466 },
   { id: 'steading:13:3', name: 'Embercross Steading', land: 'IGNIS', x: 17447, z: 4687 },

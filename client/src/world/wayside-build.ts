@@ -3,12 +3,14 @@ import type { WaysideStop } from '../../../shared/src/world/atlas/wayside.js';
 import type { Surface } from './materials.js';
 import { seeded, type WorldBuilder } from './builder.js';
 import { parkedCart, sack } from './street.js';
+import { brazier } from './style-kit.js';
 
 /**
  * A stop beside an open road (shared/src/world/atlas/wayside.ts). A shelter: a timber roof on four posts over a stone
  * floor, a back wall and a bench under it, a water trough and a hitching rail out front, a hay heap, sometimes a cart
  * left for the night. A camp: a fire ring with logs to sit on, bedrolls, a lean-to of cloth, a cart drawn off the road
- * and sacks, and two travellers. Built in the land's own stone and roofing; the stop's frame faces the road along +z.
+ * and sacks, and two travellers. A border watch: the nation's stone watchtower in its colours, a barrier raised over
+ * the road, flags either side of it, a brazier, a spear rack and its guards. Built in the land's own stone and roofing; the stop's frame faces the road along +z.
  */
 
 const STONE: Record<WaysideStop['land'], Surface> = { AQUES: 'pale_stone', TERRA: 'ashlar_stone_blocks', AURA: 'pale_stone', IGNIS: 'basalt_rock_face', WILD: 'basalt_rock_face' };
@@ -22,6 +24,7 @@ export function buildWayside(b: WorldBuilder, w: WaysideStop): void {
   const groundAt = (u: number, v: number): number => { const p = world(u, v); return worldGround(p.x, p.z).y; };
   const frame = (): void => { b.at(w.x, w.z, w.yaw, 0); };
   if (w.kind === 'shelter') shelter(b, w, rand, groundAt, world, frame);
+  else if (w.kind === 'watch') watch(b, w, rand, groundAt, world, frame);
   else camp(b, w, rand, groundAt, world, frame);
   b.at(0, 0, 0);
 }
@@ -138,5 +141,92 @@ function camp(b: WorldBuilder, w: WaysideStop, rand: () => number, groundAt: At,
   for (let k = 0; k < 5; k++) {
     const a = rand() * Math.PI * 2, r = 7 + rand() * 3;
     b.plant('weed', Math.cos(a) * r, fv + Math.sin(a) * r, 0.8 + rand() * 0.5, groundAt(Math.cos(a) * r, fv + Math.sin(a) * r));
+  }
+}
+
+/** Each nation's colour on its flags (docs/LORE.md: crimson, azure, ochre, pale white). */
+const COLOURS: Record<WaysideStop['land'], Surface> = { IGNIS: 'red_lacquer', AQUES: 'indigo_cloth', TERRA: 'terracotta', AURA: 'sail_cloth', WILD: 'raw_timber' };
+/** How far the watch stands back from the road's edge (atlas/wayside-stops.ts). */
+const ROAD_EDGE = 16;
+
+function watch(b: WorldBuilder, w: WaysideStop, rand: () => number, groundAt: At, world: World, frame: () => void): void {
+  frame();
+  const timber = TIMBER[w.land], stone = STONE[w.land], cloth = COLOURS[w.land];
+  // The tower: a square stone keep on a plinth that takes up the slope, its door toward the road.
+  const tv = -2, A = 2.6, H = 9;
+  const corners = [[-A, tv - A], [A, tv - A], [-A, tv + A], [A, tv + A], [0, tv]].map(([u, v]) => groundAt(u!, v!));
+  const lo = Math.min(...corners) - 0.4, top = Math.max(...corners) + 0.3;
+  b.box(stone, 0, (lo + top) / 2, tv, A * 2 + 0.8, top - lo, A * 2 + 0.8);
+  b.box(stone, 0, top + H / 2, tv, A * 2, H, A * 2);
+  b.solid(0, (lo + top + H) / 2, tv, A * 2 + 0.8, top + H - lo, A * 2 + 0.8);
+  // A string course under the battlements, and a merlon at every corner and mid-side.
+  b.box('pale_stone', 0, top + H - 0.15, tv, A * 2 + 0.3, 0.3, A * 2 + 0.3);
+  for (const u of [-A + 0.3, 0, A - 0.3]) for (const v of [-A + 0.3, 0, A - 0.3]) {
+    if (u === 0 && v === 0) continue;
+    b.box(stone, u, top + H + 0.45, tv + v, 0.8, 0.9, 0.8);
+  }
+  // A pyramid roof on four posts over the fighting top, in the land's own roofing.
+  for (const u of [-A + 0.4, A - 0.4]) for (const v of [-A + 0.4, A - 0.4]) b.box(timber, u, top + H + 1.2, tv + v, 0.2, 2.4, 0.2);
+  const p = world(0, tv);
+  b.at(p.x, p.z, w.yaw + Math.PI / 4, 0);
+  b.cylinder(ROOF[w.land], 0, top + H + 3.2, 0, 0.12, (A + 0.6) * Math.SQRT2, 1.8, 4);
+  frame();
+  // The door and slit windows, a lantern over the door, the nation's long banner down the road face.
+  const face = tv + A;
+  b.box('charred_timber_beams', 0, top + 1.1, face + 0.05, 1.2, 2.2, 0.1);
+  b.box(stone, 0, top + 2.35, face + 0.08, 1.6, 0.3, 0.16);
+  for (const [u, y] of [[-1.3, 4.6], [1.3, 4.6], [0, 7.1]] as const) b.box('charred_timber_beams', u, top + y, face + 0.03, 0.22, 1.1, 0.06);
+  for (const side of [-1, 1]) {
+    b.box('charred_timber_beams', side * (A + 0.03), top + 5.6, tv, 0.06, 1.1, 0.22);
+    b.box('charred_timber_beams', 0, top + 5.6, tv - side * (A + 0.03), 0.22, 1.1, 0.06);
+  }
+  b.box(cloth, 1.55, top + 6.3, face + 0.06, 0.9, 3.4, 0.04);
+  b.box('charred_timber_beams', 1.55, top + 8.05, face + 0.1, 1.1, 0.1, 0.1);
+  b.light(0, top + 2.8, face + 0.5, 0xffb060, 10, 8, 0.2);
+  // The barrier: a post on the road's very edge, down at the road's own level where it runs in a cutting, its boom
+  // raised, a stone counterweight on the short end.
+  const bu = 4.2, bv = ROAD_EDGE + 0.4, by = groundAt(bu, bv), pivot = by + 1.3;
+  b.box(timber, bu, by + 0.65, bv, 0.36, 1.3, 0.36);
+  b.solid(bu, by + 0.65, bv, 0.4, 1.3, 0.4);
+  const L = 9, rise = 1.15;
+  b.box('pale_stone', bu, pivot + Math.sin(rise) * L / 2, bv + Math.cos(rise) * L / 2, 0.16, 0.16, L, { x: -rise });
+  for (let k = 0; k < 4; k++) {
+    const t = 1.5 + k * 2;
+    b.box(cloth, bu, pivot + Math.sin(rise) * t, bv + Math.cos(rise) * t, 0.18, 0.18, 0.5, { x: -rise });
+  }
+  b.box(stone, bu, pivot - Math.sin(rise) * 0.7, bv - Math.cos(rise) * 0.7, 0.5, 0.5, 0.6, { x: -rise });
+  // Flags either side of the barrier, on tall poles.
+  for (const u of [bu - 2.2, bu + 2.2]) {
+    const y = groundAt(u, bv);
+    b.cylinder(timber, u, y + 3.2, bv, 0.07, 0.09, 6.4, 6);
+    b.solid(u, y + 3, bv, 0.25, 6, 0.25);
+    b.box(cloth, u + 0.75, y + 5.7, bv, 1.4, 0.9, 0.04);
+  }
+  // A brazier by the door, a bench against the wall, barrels and a rack of spears.
+  const fp = world(-2.2, face + 2.2);
+  brazier(b, fp.x, fp.z, worldGround(fp.x, fp.z).y);
+  frame();
+  b.box(timber, -0.2, top + 0.45, face + 0.45, 1.6, 0.08, 0.4);
+  b.box('charred_timber_beams', -0.2, top + 0.2, face + 0.45, 1.4, 0.4, 0.3);
+  for (let k = 0; k < 2; k++) {
+    const u = A + 0.9, v = tv - 1 + k * 0.9;
+    b.cylinder('charred_timber_beams', u, groundAt(u, v) + 0.45, v, 0.34, 0.3, 0.9, 10);
+    b.solid(u, groundAt(u, v) + 0.45, v, 0.7, 0.9, 0.7);
+  }
+  const ru = -A - 0.9, rv = tv + 0.5, ry = groundAt(ru, rv);
+  b.box(timber, ru, ry + 1.1, rv, 0.12, 0.12, 1.8);
+  for (let k = 0; k < 5; k++) {
+    const v = rv - 0.75 + k * 0.37;
+    b.box(timber, ru + 0.15, ry + 1.05, v, 0.05, 2.1, 0.05, { z: 0.12 });
+    b.box('pale_stone', ru + 0.28, ry + 2.15, v, 0.04, 0.2, 0.06, { z: 0.12 });
+  }
+  b.solid(ru, ry + 1, rv, 0.5, 2, 2);
+  sack(b, A + 0.9, tv + 1.3, groundAt(A + 0.9, tv + 1.3), rand);
+  // The guards: one at the barrier, watching the road, one at the door.
+  b.post('guard', bu - 1.1, bv - 1.2, 0, groundAt(bu - 1.1, bv - 1.2), 'always');
+  b.post('guard', 0.9, face + 1.6, 0, groundAt(0.9, face + 1.6), 'always');
+  for (let k = 0; k < 6; k++) {
+    const a = rand() * Math.PI * 2, r = 7 + rand() * 3;
+    b.plant('weed', Math.cos(a) * r, tv + Math.sin(a) * r, 0.8 + rand() * 0.5, groundAt(Math.cos(a) * r, tv + Math.sin(a) * r));
   }
 }

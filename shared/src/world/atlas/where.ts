@@ -2,10 +2,11 @@ import { CHROMARA_CITY, chromaraWard, worldLand } from './world.js';
 import { WORLD_PLACES, type WorldPlace } from './places.js';
 import { openRoadAt } from './ground.js';
 import { STEADING_PLACES } from './steading-places.js';
+import { WAYSIDE_PLAN } from './wayside-plan.js';
 
 /**
- * Where a walker is, by name: the most particular named place their point lies in (a lone farm's yard, a hamlet, a
- * landing, a camp on an isle, a town's walls, a ward of the city), else the road they are on, else the country, isle or sea around them.
+ * Where a walker is, by name: the most particular named place their point lies in (a nation's border watch, a lone
+ * farm's yard, a hamlet, a landing, a camp on an isle, a town's walls, a ward of the city), else the road they are on, else the country, isle or sea around them.
  * The game shows it as the walker crosses from one to the next.
  */
 export interface Whereabouts {
@@ -26,8 +27,16 @@ const inside = (p: WorldPlace, x: number, z: number): boolean =>
 
 /** How far from its yard's middle a lone farm counts as the place a walker is in. */
 const STEADING_REACH = 26;
+/** The border watches on the open roads, and how far round one counts as being at it. */
+const WATCHES = WAYSIDE_PLAN.filter(w => w.kind === 'watch' && w.name);
+const WATCH_REACH = 24;
 
 export function whereabouts(x: number, z: number): Whereabouts {
+  for (const w of WATCHES) {
+    if (Math.abs(w.x - x) <= WATCH_REACH && Math.abs(w.z - z) <= WATCH_REACH && Math.hypot(w.x - x, w.z - z) <= WATCH_REACH) {
+      return { id: w.id, name: w.name!, region: REGION[w.land] ?? w.land };
+    }
+  }
   for (const f of STEADING_PLACES) {
     if (Math.abs(f.x - x) <= STEADING_REACH && Math.abs(f.z - z) <= STEADING_REACH && Math.hypot(f.x - x, f.z - z) <= STEADING_REACH) {
       return { id: f.id, name: f.name, region: REGION[f.land] ?? f.land };

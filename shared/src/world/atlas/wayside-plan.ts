@@ -2,7 +2,6 @@
 import type { WaysideStop } from './wayside.js';
 
 export const WAYSIDE_PLAN: readonly WaysideStop[] = [
-  { id: 'wayside:world:delta_road:0', kind: 'shelter', x: -150.87, y: 8.87, z: 15891.96, yaw: -1.5208, land: 'AQUES', seed: 213177022 },
   { id: 'wayside:world:delta_road:1', kind: 'shelter', x: -60.19, y: 12.74, z: 17705.59, yaw: -1.5208, land: 'AQUES', seed: 101698619 },
   { id: 'wayside:world:delta_road:2', kind: 'camp', x: 47.67, y: 7.56, z: 19522.89, yaw: 1.6705, land: 'AQUES', seed: 925558415 },
   { id: 'wayside:world:delta_road:3', kind: 'camp', x: 210.74, y: 7.94, z: 21335.9, yaw: 1.6162, land: 'AQUES', seed: 918850277 },
@@ -49,4 +48,14 @@ export const WAYSIDE_PLAN: readonly WaysideStop[] = [
   { id: 'wayside:world:gale_way:10', kind: 'shelter', x: -6406.88, y: 138.87, z: -16227.14, yaw: -0.3588, land: 'AURA', seed: 168653972 },
   { id: 'wayside:world:gale_way:11', kind: 'shelter', x: -4686.55, y: 141.86, z: -15611.04, yaw: -2.8414, land: 'AURA', seed: 505453722 },
   { id: 'wayside:world:gale_way:12', kind: 'camp', x: -3389.87, y: 136.58, z: -16060.51, yaw: 0.3001, land: 'AURA', seed: 137489954 },
+  { id: 'watch:world:cliff_road:aura', kind: 'watch', x: 971.69, y: 64.62, z: -15676.89, yaw: -1.7524, land: 'AURA', seed: 627929150, name: 'The White Watch, Cliff Road' },
+  { id: 'watch:world:delta_road:aques', kind: 'watch', x: -213.32, y: 2.77, z: 15544.21, yaw: 1.6208, land: 'AQUES', seed: 343992777, name: 'The Azure Watch, Delta Road' },
+  { id: 'watch:world:ashen_way:ignis', kind: 'watch', x: 21019, y: 59.21, z: -11364, yaw: -1.5708, land: 'IGNIS', seed: 559894906, name: 'The Crimson Watch, Ashen Way' },
+  { id: 'watch:world:ashen_way:aura', kind: 'watch', x: 9627.86, y: 261.05, z: -18444.43, yaw: 0.1107, land: 'AURA', seed: 384773399, name: 'The White Watch, Ashen Way' },
+  { id: 'watch:world:tide_way:ignis', kind: 'watch', x: 24481.55, y: 94.03, z: 9507.68, yaw: -1.7506, land: 'IGNIS', seed: 184572408, name: 'The Crimson Watch, Tide Way' },
+  { id: 'watch:world:tide_way:aques', kind: 'watch', x: 6673.52, y: 0.1, z: 21099.61, yaw: 0.7854, land: 'AQUES', seed: 853855127, name: 'The Azure Watch, Tide Way' },
+  { id: 'watch:world:silt_way:aques', kind: 'watch', x: -10337.07, y: 1.89, z: 19952.71, yaw: 2.6779, land: 'AQUES', seed: 62618574, name: 'The Azure Watch, Silt Way' },
+  { id: 'watch:world:silt_way:terra', kind: 'watch', x: -15925.58, y: 22.69, z: 10189.29, yaw: 1.4559, land: 'TERRA', seed: 82076184, name: 'The Ochre Watch, Silt Way' },
+  { id: 'watch:world:gale_way:terra', kind: 'watch', x: -15994.77, y: 29.56, z: -10343.36, yaw: 1.3102, land: 'TERRA', seed: 101673763, name: 'The Ochre Watch, Gale Way' },
+  { id: 'watch:world:gale_way:aura', kind: 'watch', x: -10490.07, y: 128.29, z: -17769.36, yaw: -0.9828, land: 'AURA', seed: 622052693, name: 'The White Watch, Gale Way' },
 ];
