@@ -9,13 +9,14 @@ import { ruinsIn, type OldRuin } from '../../../shared/src/world/atlas/ruins.js'
 import { windTowersIn, type WindTower } from '../../../shared/src/world/atlas/wind-towers.js';
 import { cliffHousesIn, type CliffHouses } from '../../../shared/src/world/atlas/cliff-houses.js';
 import { bloomeriesIn, type Bloomery } from '../../../shared/src/world/atlas/bloomeries.js';
+import { herbGardensIn, type HerbGarden } from '../../../shared/src/world/atlas/herb-gardens.js';
 import { IGNIS_OFFSET } from '../../../shared/src/world/atlas/world.js';
 import { IGNIS } from '../../../shared/src/world/ignis/coordinates.js';
 import { nationalForestCell, type ForestSpot } from './national-forest.js';
 
-/** A near cell of the open country: its growth and boulders, the waystones in it, and the hamlets, isle sites, fields, landings, wayside stops, ruins, gale towers, cliff houses and bloomeries whose middle is in it. */
+/** A near cell of the open country: its growth and boulders, the waystones in it, and the hamlets, isle sites, fields, landings, wayside stops, ruins, gale towers, cliff houses, bloomeries and herb gardens whose middle is in it. */
 export interface CountryNearJob { kind: 'country'; ix: number; iz: number }
-export interface CountryNearResult extends CountryCell { kind: 'country'; ix: number; iz: number; waystones: Waystone[]; hamlets: Hamlet[]; isleSites: IsleSite[]; fields: HamletField[]; landings: ShoreLanding[]; wayside: WaysideStop[]; ruins: OldRuin[]; towers: WindTower[]; cliffHouses: CliffHouses[]; bloomeries: Bloomery[] }
+export interface CountryNearResult extends CountryCell { kind: 'country'; ix: number; iz: number; waystones: Waystone[]; hamlets: Hamlet[]; isleSites: IsleSite[]; fields: HamletField[]; landings: ShoreLanding[]; wayside: WaysideStop[]; ruins: OldRuin[]; towers: WindTower[]; cliffHouses: CliffHouses[]; bloomeries: Bloomery[]; herbGardens: HerbGarden[] }
 /** A far cell: its woods as stands. */
 export interface CountryFarJob { kind: 'country-far'; mx: number; mz: number }
 export interface CountryFarResult { kind: 'country-far'; mx: number; mz: number; stands: CountryStand[] }
@@ -46,6 +47,7 @@ export function countryResult(job: CountryJob): CountryResult {
     towers: windTowersIn(x0, z0, x1, z1),
     cliffHouses: cliffHousesIn(x0, z0, x1, z1),
     bloomeries: bloomeriesIn(x0, z0, x1, z1),
+    herbGardens: herbGardensIn(x0, z0, x1, z1),
   };
 }
 

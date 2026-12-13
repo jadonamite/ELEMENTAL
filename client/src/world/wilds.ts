@@ -17,6 +17,8 @@ import { buildFarCliffHouses } from './cliff-house-build.js';
 import { cliffHouses } from '../../../shared/src/world/atlas/cliff-houses.js';
 import { buildFarBloomeries } from './bloomery-build.js';
 import { bloomeries } from '../../../shared/src/world/atlas/bloomeries.js';
+import { buildFarHerbGardens } from './herb-garden-build.js';
+import { herbGardens } from '../../../shared/src/world/atlas/herb-gardens.js';
 import { createHomeProxies } from './wilds-homes.js';
 import { WildsTerrain } from './wilds-terrain.js';
 import type { Zone } from './zone.js';
@@ -75,12 +77,13 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
       // Ox-carts hauling goods along the open roads.
       const carts = createRoadTraffic(scene, material, low);
       carts.update(spawn.x, spawn.z);
-      // AURA's gale towers on the crests, TERRA's cliff houses under the canyon walls and IGNIS's bloomeries, seen from
-      // afar before their near build is raised round the walker.
+      // AURA's gale towers on the crests, TERRA's cliff houses under the canyon walls, IGNIS's bloomeries and AQUES's
+      // herb gardens, seen from afar before their near build is raised round the walker.
       const farTowerBuilder = new WorldBuilder({ low });
       buildFarWindTowers(farTowerBuilder, windTowers());
       buildFarCliffHouses(farTowerBuilder, cliffHouses());
       buildFarBloomeries(farTowerBuilder, bloomeries());
+      buildFarHerbGardens(farTowerBuilder, herbGardens());
       const farTowers = farTowerBuilder.build(material);
       farTowers.name = 'far-gale-towers';
       scene.add(farTowers);
