@@ -19,6 +19,7 @@ import { HAMLET_PLACES } from './hamlet-places.js';
 import { ISLE_PLACES } from './isle-places.js';
 import { LANDING_PLAN } from './landing-plan.js';
 import { RUIN_PLAN } from './ruin-plan.js';
+import { WAYSIDE_PLAN } from './wayside-plan.js';
 
 /**
  * Every place in the world at its world position (world.ts), and every road between them: the roads each zone
@@ -194,8 +195,15 @@ function landingPlaces(): WorldPlace[] {
   });
 }
 
+/** The nations' border watches where the open roads come ashore (atlas/wayside.ts), from the baked wayside plan. */
+function watchPlaces(): WorldPlace[] {
+  return WAYSIDE_PLAN.flatMap(w => w.kind === 'watch' && w.name && w.land !== 'WILD'
+    ? [{ id: w.id, name: w.name, kind: 'fort' as const, nation: w.land, x: Math.round(w.x), z: Math.round(w.z), radius: 24, tier: 3 as const }] : []);
+}
+
 export const WORLD_PLACES: readonly WorldPlace[] = [
   ...chromaraPlaces(), ...ignisPlaces(), ...HOME_ZONE_LIST.flatMap(homePlaces), ...digPlaces(), ...islePlaces(), ...hamletPlaces(), ...landingPlaces(), ...ruinPlaces(),
+  ...watchPlaces(),
 ];
 
 export const worldPlace = (id: string): WorldPlace | undefined => WORLD_PLACES.find(p => p.id === id);
