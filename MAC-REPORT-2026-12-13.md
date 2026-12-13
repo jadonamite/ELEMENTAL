@@ -65,3 +65,9 @@ Broken, bare or unfinished next to Sindr:
 - `SUBMISSION.md` has the live demo URL; it still needs the pitch video and the X thread.
 - No `hosting-steps.md` exists on the `ktltw6` branch or in history; I followed that branch's commit notes, `railway.json`, `Dockerfile` and `.env.example` instead.
 - The local game server and RPC proxy that ran tonight's round stop with this Mac; nothing depends on them.
+
+## Update: live at elements.namite.xyz
+
+- main is the deploy branch. A push to main builds the client on Vercel project `elemental` (which now holds elements.namite.xyz) and the server on Railway `elemental-server`.
+- The old Vercel project `elements` (from the ELEMENTS repo) keeps elements-olive-six.vercel.app and is otherwise untouched; moving the domain back reverses this.
+- Still behind Sindr after the world merge: Varda's grand canal is a dry dark slab, Halda is flat orange blocks, Naust is a bare square under blank towers; the wilds hills are untextured, the moat bridge view looks into a rock face over a void, and townsfolk still bunch round the walker.
