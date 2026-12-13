@@ -2,7 +2,7 @@
 
 ELEMENTS is a third-person action RPG that runs in the browser. You fight with a sword and with your element, take loot from whoever you beat, haggle with shopkeepers, and carry your coin across roads where robbers are watching. Every secret a real economy needs is kept on chain with Zama's FHE: what you are, what a chest holds, a keeper's lowest price, what you carry, what you declare at the gate, where a treasure is buried, and what is about to happen in the world.
 
-- **Live demo:** **[FILL AFTER DEPLOY: demo URL]**
+- **Live demo:** https://elemental-swart.vercel.app
 - **Pitch video (3 min):** **[FILL: video link]**
 - **X thread:** **[FILL: link to the thread]**
 - **Code:** https://github.com/jadonamite/ELEMENTAL (contracts in `contracts/src`)
