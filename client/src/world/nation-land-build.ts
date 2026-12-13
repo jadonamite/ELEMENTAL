@@ -1,12 +1,13 @@
 import { seeded, type WorldBuilder } from './builder.js';
 import { HOME_EXIT } from '../../../shared/src/world/atlas/ground.js';
-import { landGround, landHeight, settlementY, type LandSettlement, type NationLand, type RoadSample } from '../../../shared/src/world/home/nation-lands.js';
+import { landGround, landHeight, landMask, settlementY, type LandSettlement, type NationLand, type RoadSample } from '../../../shared/src/world/home/nation-lands.js';
 import type { Surface } from './materials.js';
 import { roof } from './roofs.js';
 import { brazier, compoundWall, hall, marketStall, noticeBoard, townHouse, well, withHouseForm, type Rank } from './style-kit.js';
 import { lampPost, lanternString, paperLantern, parkedCart, sack } from './street.js';
 import { planter } from './walls.js';
 import { NATION_SWAP, nationHouseForm } from './nation-style.js';
+import { beast, LAND_STOCK, STOCK_SPACING, type Stock } from './livestock.js';
 
 /**
  * What stands on a nation's land, raised into the walled-town builder: bridges where the roads cross water and
@@ -386,7 +387,47 @@ function pasture(b: WorldBuilder, kit: Kit, rand: () => number, y: number): void
   }
   heart(b, kit, rand, 6, y);
   ring(b, kit, rand, 6, 14, y, { shop: 1, gap: 0.8 });
+  // A flock in every fold, kept a pace inside the fence.
+  const own = seeded(Math.round(rand() * 1e6) ^ 0x5eed);
+  for (const [cx, cz] of [[-24, -10], [24, -10], [0, -32]] as const) {
+    const placed: Array<[number, number]> = [];
+    const n = 6 + Math.floor(own() * 4);
+    for (let tries = 0; placed.length < n && tries < n * 20; tries++) {
+      const t = own() * Math.PI * 2, r = Math.sqrt(own()) * 7.5, x = cx + Math.sin(t) * r, z = cz + Math.cos(t) * r;
+      if (placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < STOCK_SPACING.sheep)) continue;
+      placed.push([x, z]);
+      beast(b, 'sheep', x, z, own() * Math.PI * 2, y, own);
+    }
+  }
 }
+
+/**
+ * The land's stock grazing out on a settlement's level ground between its houses and its edge: `count` beasts
+ * between `r0` and `r1` metres from its heart, kept off the roads that cross it. Settlement-local, like the rest.
+ */
+export function settlementStock(b: WorldBuilder, land: NationLand, s: LandSettlement, y: number, count: number, r0: number, r1: number): Array<[number, number]> {
+  const kind: Stock = LAND_STOCK[land.nation];
+  const own = seeded(Math.round(Math.abs(s.x * 3 + s.z * 5)) ^ 0x57c4);
+  const c = Math.cos(s.yaw), sn = Math.sin(s.yaw);
+  const placed: Array<[number, number]> = [];
+  // They keep to one side of the settlement, a herd rather than a scatter.
+  const side = own() * Math.PI * 2;
+  for (let tries = 0; placed.length < count && tries < count * 30; tries++) {
+    const t = side + (own() - 0.5) * 2.2, r = r0 + own() * (r1 - r0);
+    const x = Math.sin(t) * r, z = Math.cos(t) * r;
+    const wx = s.x + x * c + z * sn, wz = s.z - x * sn + z * c;
+    if (landMask(land, 'road', wx, wz) > 0.01) continue;
+    if (placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < STOCK_SPACING[kind] + 0.6)) continue;
+    placed.push([x, z]);
+    beast(b, kind, x, z, own() * Math.PI * 2, y, own);
+  }
+  return placed;
+}
+
+/** Which settlements keep stock about them, how many and where (metres from the heart). */
+const STOCKED: Partial<Record<LandSettlement['kind'], readonly [number, number, number]>> = {
+  village: [4, 47, 56], mill: [3, 31, 41], serai: [5, 36, 54], granary: [6, 33, 51], windmills: [7, 34, 51], eyrie: [5, 27, 46],
+};
 
 function hermitage(b: WorldBuilder, kit: Kit, rand: () => number, y: number): void {
   townHouse(b, { x: 0, z: -4, y, yaw: 0, w: 7, d: 6, floors: 1, rank: 'common', lantern: true, footing: 1.4, weeds: true }, rand);
@@ -470,6 +511,8 @@ function settlement(b: WorldBuilder, land: NationLand, s: LandSettlement, kit: K
       case 'hermitage': hermitage(b, kit, rand, y); break;
       case 'camp': camp(b, kit, rand, y); break;
     }
+    const stock = STOCKED[s.kind];
+    if (stock) settlementStock(b, land, s, y, ...stock);
   });
   b.at(0, 0, 0);
 }

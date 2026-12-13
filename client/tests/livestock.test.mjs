@@ -80,3 +80,22 @@ test("a hamlet's beasts graze behind its houses, clear of the houses and the roa
   }
   assert.ok(total > 12, `hamlets keep beasts (${total})`);
 });
+
+test("the home lands' farming settlements keep their land's stock on their level ground, off the roads", async () => {
+  const { buildNationLand } = await import('../src/world/nation-land-build.ts');
+  const { NATION_LANDS } = await import('../../shared/src/world/home/nation-world.ts');
+  const { landMask, settlementY } = await import('../../shared/src/world/home/nation-lands.ts');
+  for (const land of Object.values(NATION_LANDS)) {
+    const b = new WorldBuilder({ low: false });
+    buildNationLand(b, land);
+    const kind = LAND_STOCK[land.nation];
+    const beasts = b.colliders.filter((c) => near(c.hx, SIZE[kind][0]) && near(c.hz, SIZE[kind][2]));
+    assert.ok(beasts.length >= 6, `${land.name}: ${beasts.length} ${kind}`);
+    for (const c of beasts) {
+      const s = land.settlements.find((q) => Math.hypot(c.x - q.x, c.z - q.z) <= q.radius);
+      assert.ok(s, `${land.name}: a beast at ${c.x.toFixed(0)},${c.z.toFixed(0)} stands on a settlement's ground`);
+      assert.ok(landMask(land, 'road', c.x, c.z) <= 0.01, `${land.name}: ${s.name}'s stock keeps off the road`);
+      assert.ok(Math.abs(c.y - c.hy - settlementY(land, s.id)) < 0.05, `${land.name}: ${s.name}'s stock stands on its ground`);
+    }
+  }
+});
