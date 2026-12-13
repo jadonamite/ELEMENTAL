@@ -36,6 +36,7 @@ export function buildBloomery(b: WorldBuilder, t: Bloomery): void {
       b.cylinder('blackened_rusted_iron', 0, F + h, z, r, r, 0.12, 12);
     }
     b.cylinder('basalt_rock_face', 0, F + FURNACE.h + 0.05, z, FURNACE.r1 + 0.1, FURNACE.r1 + 0.1, 0.12, 12);
+    b.chimneys.push(b.world(0, F + FURNACE.h + 0.3, z));
     // The mouth at its foot, glowing, and the bloom's bed of slag before it.
     b.box('forge', 0, F + 0.45, z + FURNACE.r0 - 0.08, 0.62, 0.55, 0.06);
     b.box('basalt_rock_face', 0, F + 0.06, z + FURNACE.r0 + 0.55, 1.2, 0.12, 0.9);

@@ -4,6 +4,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { MeshStandardMaterial, Scene } from 'three';
 import { createCountryStream } from '../src/world/wilds-country.ts';
 import { drillYardsIn } from '../../shared/src/world/atlas/drill-yards.ts';
+import { clampsIn } from '../../shared/src/world/atlas/charcoal.ts';
 
 // The leaf atlas is painted on a canvas; outside a browser any canvas will do, as nothing here looks at it.
 const any = new Proxy(function () {}, {
@@ -12,7 +13,7 @@ const any = new Proxy(function () {}, {
 });
 globalThis.document ??= { createElement: () => any };
 
-test('the open country lights its buildings: flames in the braziers, the scanned props placed, the lights handed to the pool, and all of it gone when the walker leaves', async () => {
+test('the open country lights its buildings: flames in the braziers, smoke off the clamps, the scanned props placed, the lights handed to the pool, and all of it gone when the walker leaves', async () => {
   await RAPIER.init();
   const world = new RAPIER.World({ x: 0, y: -9.8, z: 0 });
   const scene = new Scene();
@@ -29,5 +30,12 @@ test('the open country lights its buildings: flames in the braziers, the scanned
   assert.ok(fires() >= 1, 'its flame drawn');
   for (let i = 0; i < 400; i++) stream.update(yard.x + 5000, yard.z);
   assert.equal(fires(), 0, 'the flames gone with the cells');
+  // A charcoal camp's clamp smokes.
+  const camp = clampsIn(-40000, -40000, 40000, 40000)[2];
+  const puffs = () => { let n = 0; scene.traverse((o) => { if (o.geometry?.attributes?.aPuff) n++; }); return n; };
+  for (let i = 0; i < 400; i++) stream.update(camp.x, camp.z);
+  assert.ok(puffs() >= 1, 'the clamp smokes');
+  for (let i = 0; i < 400; i++) stream.update(camp.x + 5000, camp.z);
   stream.dispose();
+  assert.equal(puffs() + fires(), 0, 'nothing left once the stream is gone');
 });

@@ -6,7 +6,7 @@ import {
 import { worldGround } from '../../../shared/src/world/atlas/ground.js';
 import { offRoad, type CountryPlantKind, type CountryRock, type CountryStand, type Hamlet, type Waystone } from '../../../shared/src/world/atlas/country.js';
 import { WorldBuilder, type Bucket, type Collider, type Emitter, type Part, type PlantKind, type Post, type Shell } from './builder.js';
-import { createFires } from './effects.js';
+import { createFires, createSmoke, STEAM } from './effects.js';
 import type { PlaceProps } from './zone.js';
 import { KITS, type Kit } from './nation-land-build.js';
 import { farCard, farSheet, needleMaterial, pineKit, snagKit } from './national-forest.js';
@@ -428,7 +428,7 @@ export interface CountryStream {
   dispose(): void;
 }
 
-interface NearCell { data: CountryNearResult | null; colliders: RAPIER.Collider[] | null; built: { group: Group; colliders: RAPIER.Collider[]; posts: Post[]; plants: Placed[]; kinds: PlantKind[]; props: Group; fires: Mesh | null; emitters: Emitter[] } | null }
+interface NearCell { data: CountryNearResult | null; colliders: RAPIER.Collider[] | null; built: { group: Group; colliders: RAPIER.Collider[]; posts: Post[]; plants: Placed[]; kinds: PlantKind[]; props: Group; fx: Mesh[]; emitters: Emitter[] } | null }
 
 const TREE_KINDS: CountryPlantKind[] = ['ginkgo', 'maple', 'pine', 'snag'];
 /** The far sheet's cells: ginkgo, maple, pine, burnt trunk; and each card's size in metres. */
@@ -541,17 +541,21 @@ export function createCountryStream(scene: Scene, world: RAPIER.World, material:
     for (const c of d.cairns) buildCairn(b, c);
     const g = b.build(material);
     group.add(g);
-    // Flames in the braziers and clamps; the scanned props (braziers, anvils, barrels) in a group of their own, as
-    // their geometry is shared and must outlive the cell.
-    const fires = b.fires.length ? createFires(b.fires) : null;
-    if (fires) g.add(fires);
+    // The scanned props (braziers, anvils, barrels) in a group of their own, as their geometry is shared and must
+    // outlive the cell.
+    // Flames, chimney and furnace smoke, steam: drawn with the cell and freed with it.
+    const fx: Mesh[] = [];
+    if (b.fires.length) fx.push(createFires(b.fires));
+    if (b.chimneys.length) fx.push(createSmoke(b.chimneys, low ? 3 : 5));
+    if (b.steam.length) fx.push(createSmoke(b.steam, low ? 3 : 5, STEAM));
+    for (const m of fx) g.add(m);
     const props = new Group();
     props.name = 'country-props';
     if (b.props.length && extra.placeProps) { g.add(props); void extra.placeProps(b.props, props); }
     cell.built = {
       group: g, colliders: [...b.colliders.map(solid), ...b.shells.map(shell)], posts: [...b.posts],
       plants: b.plants.map(p => ({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: p.scale })), kinds: b.plants.map(p => p.kind),
-      props, fires, emitters: [...b.emitters],
+      props, fx, emitters: [...b.emitters],
     };
     relight();
     dirty = true;
@@ -562,9 +566,9 @@ export function createCountryStream(scene: Scene, world: RAPIER.World, material:
     if (!cell.built) return;
     cell.built.group.removeFromParent();
     cell.built.props.removeFromParent();
-    cell.built.fires?.removeFromParent();
+    for (const m of cell.built.fx) m.removeFromParent();
     cell.built.group.traverse(o => { const m = o as Mesh; m.geometry?.dispose(); });
-    if (cell.built.fires) { cell.built.fires.geometry.dispose(); (cell.built.fires.material as Material).dispose(); }
+    for (const m of cell.built.fx) { m.geometry.dispose(); (m.material as Material).dispose(); }
     for (const c of cell.built.colliders) world.removeCollider(c, false);
     cell.built = null;
     relight();
