@@ -55,17 +55,22 @@ const VIEWS = [
   { town: 'sindr', name: 'sindr-shrine-kneel', view: '-4,-6,0' },
   { town: 'sindr', name: 'treasure-maps-window', view: '-4,-6,0', extra: { maps: 'sample', mapsOpen: '' } },
   { town: 'sindr', name: 'dig-square-back-hills', view: '437,-380,0' },
-  // The other nations' home towns (step 8): arrival, master's post, square, market, bank, the east arch and its coach.
-  ...['varda', 'halda', 'naust'].flatMap((town) => [
-    { town, name: `${town}-arrival`, view: '-50,0,1.5708' },
-    { town, name: `${town}-master-post`, view: '-46,0,1.5708' },
-    { town, name: `${town}-square`, view: '-14,0,1.5708' },
-    { town, name: `${town}-market`, view: '12,4,1.5708' },
-    { town, name: `${town}-counting-house`, view: '-12,-8,3.1416' },
-    { town, name: `${town}-south-quarter`, view: '-20,8,0' },
-    { town, name: `${town}-east-arch`, view: '34,0,1.5708' },
-    { town, name: `${town}-coach-stop`, view: '42,0,1.5708', arrive: 'coach' },
-    { town, name: `${town}-looking-back`, view: '50,0,-1.5708' },
+  // The other nations' home towns (step 8), each at its own anchors (hometowns.ts): arrival, master's post, square,
+  // market, counting house, a back street, the east arch and its coach, and the road looking back in.
+  ...Object.entries({
+    varda: { arrival: '-74,0,1.5708', master: '-58,-6,-1.5708', square: '-4,0,3.1416', market: '28,7,1.5708', counting: '-4,-30,3.1416', back: '-23,2,1.5708', arch: '56,0,1.5708', coach: '70,0,1.5708', back_in: '78,0,-1.5708' },
+    halda: { arrival: '0,44,3.1416', master: '10,44,2.356', square: '0,12,3.1416', market: '-28,4,-1.5708', counting: '0,-36,3.1416', back: '-15,18,0', arch: '44,0,1.5708', coach: '60,0,1.5708', back_in: '68,0,-1.5708' },
+    naust: { arrival: '0,42,3.1416', master: '-10,42,-2.356', square: '0,12,3.1416', market: '32,-16,3.1416', counting: '-34,-28,3.1416', back: '20,20,0', arch: '44,0,1.5708', coach: '58,0,1.5708', back_in: '66,0,-1.5708' },
+  }).flatMap(([town, v]) => [
+    { town, name: `${town}-arrival`, view: v.arrival },
+    { town, name: `${town}-master-post`, view: v.master },
+    { town, name: `${town}-square`, view: v.square },
+    { town, name: `${town}-market`, view: v.market },
+    { town, name: `${town}-counting-house`, view: v.counting },
+    { town, name: `${town}-back-street`, view: v.back },
+    { town, name: `${town}-east-arch`, view: v.arch },
+    { town, name: `${town}-coach-stop`, view: v.coach, arrive: 'coach' },
+    { town, name: `${town}-looking-back`, view: v.back_in },
   ]),
 ];
 const HOURS = [{ tag: 'day', night: 0 }, { tag: 'dusk', night: 0.5 }];
