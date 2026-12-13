@@ -1,8 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, type Material, type Scene } from 'three';
-import { CITY_Y } from '../../../shared/src/world/atlas/ground.js';
+import { CANAL_Y, CITY_Y } from '../../../shared/src/world/atlas/ground.js';
 import { housesIn, type CityHouse } from '../../../shared/src/world/atlas/city-plan.js';
-import { cityPropsIn, type CityProp } from '../../../shared/src/world/atlas/city-props.js';
+import { cityPropsIn, QUAY_TOP, QUAY_WATER, type CityProp } from '../../../shared/src/world/atlas/city-props.js';
 import { CHROMARA_CITY } from '../../../shared/src/world/atlas/world.js';
 import { WorldBuilder, type Bucket, type Collider, type Shell, type Post } from './builder.js';
 import { buildChromara } from './chromara-city.js';
@@ -66,11 +66,11 @@ const WALL_TINT: Record<CityHouse['rank'], number> = { common: 0xa8a4a0, merchan
  * that scene builds or never reaches.
  */
 /** One of the wards' props, built in full at its foot on the city's ground. */
-function cityProp(b: WorldBuilder, p: CityProp): void {
+export function cityProp(b: WorldBuilder, p: CityProp): void {
   const rand = rng(p.seed), y = CITY_Y;
   switch (p.kind) {
     case 'tree': b.plant(p.tree ?? 'maple', p.x, p.z, p.scale ?? 1, y, p.yaw); break;
-    case 'lamp': lampPost(b, p.x, p.z, y, p.yaw); break;
+    case 'lamp': lampPost(b, p.x, p.z, y + (p.lift ?? 0), p.yaw); break;
     case 'well': well(b, p.x, p.z, y); break;
     case 'bench': bench(b, p.x, y, p.z, p.yaw); break;
     case 'planter': planter(b, p.x, y, p.z, 0.55 + rand() * 0.25, rand); break;
@@ -86,6 +86,41 @@ function cityProp(b: WorldBuilder, p: CityProp): void {
       b.box('roof_tile_charcoal', 0, 2.35, 0, w + 0.6, 0.18, d + 0.7, { x: 0.12 });
       b.ao([-w / 2 - 0.4, 0.01, -d / 2 - 0.4], [w / 2 + 0.4, 0.01, -d / 2 - 0.4], [0, 0, d + 0.8], 0.4);
       b.solid(0, 1.1, 0, w, 2.2, d);
+      b.at(0, 0, 0);
+      break;
+    }
+    case 'quay': {
+      // Local +z looks out over the water; the bank line is z = 0. The paving covers the ground's fall to the water,
+      // the face drops below the water line, the parapet stands at the edge.
+      const w = p.w ?? 6, out = QUAY_WATER, top = QUAY_TOP, drop = CITY_Y - CANAL_Y + 1.5;
+      b.at(p.x, p.z, p.yaw, y);
+      b.box('worn_flagstones', 0, top / 2, (out - 1 - 4) / 2, w, top, out - 1 + 4);
+      b.box('ashlar_stone_blocks', 0, top - drop / 2, out - 0.5, w, drop, 1);
+      b.box('ashlar_stone_blocks', 0, top - drop / 2 - 0.2, out - 0.04, w, 0.4, 1.1);
+      b.box('pale_stone', 0, top + 0.45, out - 0.7, w, 0.7, 0.45);
+      b.box('pale_stone', 0, top + 0.84, out - 0.7, w, 0.08, 0.6);
+      b.solid(0, top - 3, (out - 4) / 2, w, 6, out + 4);
+      b.solid(0, top + 0.55, out - 0.7, w, 1.1, 0.5);
+      if (rand() < 0.18) b.cylinder('blackened_rusted_iron', 0, top + 0.3, out - 1.6, 0.16, 0.2, 0.6, 10);
+      b.at(0, 0, 0);
+      break;
+    }
+    case 'boat': {
+      // A canal boat tied up along the bank: a punt, or now and then a barge with its cargo under a cloth.
+      const L = p.w ?? 6, W = L > 8 ? 3 : 1.7, water = CANAL_Y;
+      b.at(p.x, p.z, p.yaw, water);
+      b.box('raw_timber', 0, -0.15, 0, W - 0.3, 0.2, L - 1);
+      for (const side of [-1, 1]) b.box('charred_timber_beams', side * (W / 2 - 0.08), 0.15, 0, 0.12, 0.7, L - 0.8);
+      for (const end of [-1, 1]) {
+        b.box('charred_timber_beams', 0, 0.2, end * (L / 2 - 0.3), W - 0.6, 0.6, 0.12, { y: 0 });
+        b.box('raw_timber', 0, 0.12, end * (L / 2 - 0.9), W - 0.4, 0.06, 1.2);
+      }
+      for (let k = -L / 2 + 1.5; k < L / 2 - 1; k += 1.6) b.box('raw_timber', 0, 0.3, k, W - 0.3, 0.06, 0.25);
+      if (L > 8) {
+        for (let k = -2; k <= 2; k++) b.box('raw_timber', (rand() - 0.5) * 0.6, 0.65, k * 1.5, 1.1, 0.8, 1.1);
+        b.box('indigo_cloth', 0, 1.15, 0, W - 0.5, 0.05, 7.6, { z: 0.02 });
+      } else if (rand() < 0.6) b.box('charred_timber_beams', 0.3, 0.45, 0, 0.06, 0.06, L + 1.2, { x: 0.08 });
+      b.ao([-W / 2 - 0.3, 0.02, -L / 2], [W / 2 + 0.3, 0.02, -L / 2], [0, 0, L], 0.3);
       b.at(0, 0, 0);
       break;
     }

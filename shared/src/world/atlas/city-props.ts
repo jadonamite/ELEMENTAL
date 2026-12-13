@@ -11,7 +11,8 @@ import {
  * washing lines and woodpiles).
  */
 
-export type CityPropKind = 'tree' | 'lamp' | 'well' | 'bench' | 'planter' | 'stall' | 'washing' | 'firewood' | 'cart' | 'shed' | 'plot';
+export type CityPropKind = 'tree' | 'lamp' | 'well' | 'bench' | 'planter' | 'stall' | 'washing' | 'firewood' | 'cart' | 'shed' | 'plot'
+  | 'quay' | 'boat';
 
 export interface CityProp {
   kind: CityPropKind;
@@ -21,8 +22,10 @@ export interface CityProp {
   /** A tree's kind and size. */
   tree?: 'ginkgo' | 'maple';
   scale?: number;
-  /** A plot's or shed's size: w across its front, d deep. */
+  /** A plot's or shed's size: w across its front, d deep; a quay stretch's length along the bank; a boat's length. */
   w?: number; d?: number;
+  /** Height of its foot above the streets (a lamp on a quay's paving). */
+  lift?: number;
   seed: number;
 }
 
@@ -215,6 +218,8 @@ export function blockProps(band: number, cell: number): CityProp[] {
 // --- The avenues and ring roads ------------------------------------------------------------------------------------
 
 const STREET_CELL = 512;
+/** A quay is built in stretches this long; its paving stands this high over the street and reaches this far out. */
+export const QUAY_STEP = 6, QUAY_TOP = 0.15, QUAY_WATER = 4;
 let streetGrid: Map<string, CityProp[]> | null = null;
 
 const nearRing = (r: number, gap: number): boolean => RING_ROADS.some(ring => Math.abs(r - ring) < RING_ROAD_HALF + gap);
@@ -263,6 +268,30 @@ function streetProps(): Map<string, CityProp[]> {
         const av = nearestAvenue(x, z);
         if (av.across < av.half + 8 || inQuarter(x, z, 12)) continue;
         add({ kind: 'lamp', x, z, yaw: Math.atan2(-Math.cos(a) * side, -Math.sin(a) * side), seed: Math.floor(hash2(k * 7 + side, Math.round(a * 1e4)) * 1e9) });
+      }
+    }
+  });
+  // The canals' quays: a stone bank paved to the water's edge with a parapet along it, lamps down it, and boats
+  // moored below. Where an avenue bridges the canal its abutments take the place of the quay.
+  CHROMARA_CITY.canals.forEach((c, k) => {
+    for (const [bank, toWater] of [[c.r0, 1], [c.r1, -1]] as const) {
+      const step = QUAY_STEP / bank;
+      for (let a = -Math.PI, i = 0; a < Math.PI - step / 2; a += step, i++) {
+        const x = Math.cos(a) * bank, z = Math.sin(a) * bank;
+        const av = nearestAvenue(x, z);
+        if (av.across < av.half + 7 || inQuarter(x, z, 12)) continue;
+        const yaw = Math.atan2(Math.cos(a) * toWater, Math.sin(a) * toWater);
+        const seed = Math.floor(hash2(k * 17 + (toWater > 0 ? 1 : 2), i) * 1e9);
+        add({ kind: 'quay', x, z, yaw, w: QUAY_STEP + 0.12, seed });
+        if (i % 7 === 0 && av.across > av.half + 14) {
+          const lr = bank - toWater * 2;
+          add({ kind: 'lamp', x: Math.cos(a) * lr, z: Math.sin(a) * lr, yaw, lift: QUAY_TOP, seed: seed + 1 });
+        }
+        // A boat tied up now and then, lying along the bank below.
+        if (i % 11 === 5 && hash2(seed, 7) < 0.55 && av.across > av.half + 40) {
+          const br = bank + toWater * (QUAY_WATER + 2.4);
+          add({ kind: 'boat', x: Math.cos(a) * br, z: Math.sin(a) * br, yaw: yaw + Math.PI / 2, w: hash2(seed, 9) < 0.3 ? 12 : 6, seed: seed + 2 });
+        }
       }
     }
   });

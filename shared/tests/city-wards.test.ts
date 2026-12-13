@@ -83,3 +83,25 @@ test('the wards\' trees, lamps and yard things stand clear of streets, lanes, ca
   assert.deepEqual(cityPropsIn(2000, -1000, 2300, -700), cityPropsIn(2000, -1000, 2300, -700));
   assert.ok(housesIn(2000, -1000, 3200, 200).some(h => h.inner));
 });
+
+test('the canals are quayed both banks, with lamps and boats, and the avenue bridges left clear', async () => {
+  const { CHROMARA_CITY } = await import('../src/world/atlas/world.js');
+  const { worldGround } = await import('../src/world/atlas/ground.js');
+  const { nearestAvenue } = await import('../src/world/atlas/city-plan.js');
+  const c = CHROMARA_CITY.canals[1];
+  // A stretch of the second canal well clear of the avenues: both banks quayed all along.
+  const a0 = 0.2, a1 = 0.3, r = (c.r0 + c.r1) / 2;
+  const pts = [a0, a1].flatMap(a => [c.r0, c.r1].map(rr => [Math.cos(a) * rr, Math.sin(a) * rr] as const));
+  const props = cityPropsIn(Math.min(...pts.map(p => p[0])) - 20, Math.min(...pts.map(p => p[1])) - 20, Math.max(...pts.map(p => p[0])) + 20, Math.max(...pts.map(p => p[1])) + 20);
+  const quays = props.filter(p => p.kind === 'quay');
+  for (const bank of [c.r0, c.r1]) {
+    const along = quays.filter(p => Math.abs(Math.hypot(p.x, p.z) - bank) < 1).map(p => Math.atan2(p.z, p.x)).filter(a => a > a0 && a < a1).sort();
+    assert.ok(along.length > ((a1 - a0) * bank) / 6 - 2, `the bank at ${bank} has gaps`);
+  }
+  for (const p of quays) { const av = nearestAvenue(p.x, p.z); assert.ok(av.across > av.half + 6, 'a quay stands on an avenue bridge'); }
+  const boats = cityPropsIn(-15000, -15000, 15000, 15000).filter(p => p.kind === 'boat');
+  assert.ok(boats.length > 20, `only ${boats.length} boats`);
+  for (const b of boats) assert.equal(worldGround(b.x, b.z).kind, 'canal', 'a boat is moored out of the water');
+  assert.ok(props.some(p => p.kind === 'lamp' && p.lift), 'no lamps on the quays');
+  void r;
+});
