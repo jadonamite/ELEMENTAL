@@ -37,6 +37,36 @@
       "tx": "0xdc1c5da7586e7a5d2a86445e23d4595216caa78cf7d64f32cd3c4f4223d0537e",
       "block": 12302579,
       "deployedAt": "2026-12-09T13:51:03.806Z"
+    },
+    "Market": {
+      "address": "0x3f2a90945DB4D25A0Fa835801508f2f8DCFdE10d",
+      "tx": "0xb119f0fecc1f4d9802bddfc074c3caffa706a1aa656678e5ef5b04b9d9957787",
+      "block": 12325554,
+      "deployedAt": "2026-12-13T00:09:26.168Z"
+    },
+    "Roads": {
+      "address": "0xD6D2c0f55177707c5979cf983E0217eD98e5b015",
+      "tx": "0x99d2192d8776313619972103fabee002e0ae21a0669437f9ee00c5f3e50517da",
+      "block": 12325563,
+      "deployedAt": "2026-12-13T00:11:13.989Z"
+    },
+    "Gate": {
+      "address": "0x0847a4f6B2870d7EeDF4A6b70f8AF2a0b53b90f9",
+      "tx": "0x28ae4f69f39d0154b2a5ed2a707c132680ec05a6eb58eb02dff5261c65163316",
+      "block": 12325569,
+      "deployedAt": "2026-12-13T00:12:25.029Z"
+    },
+    "Rumours": {
+      "address": "0x4890b57143a881bE8cfFa06b7DFb16171aA5D4de",
+      "tx": "0xcb2d04889d4eedb8d64dd339d45301ee08279e39170a81a7bc33db9739e32ba9",
+      "block": 12325576,
+      "deployedAt": "2026-12-13T00:13:49.072Z"
+    },
+    "Maps": {
+      "address": "0x45E1248b3CF2783fc8A2f3CB90f77Fa93585DAF6",
+      "tx": "0x03cd30a4bc212ad2a575740e554464ff388c9d0ba896e723b38e40028e448496",
+      "block": 12325582,
+      "deployedAt": "2026-12-13T00:15:01.681Z"
     }
   },
   "treasury": "0xF64915f951Ef8a8307783B7feF702F856aDc01eB",

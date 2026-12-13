@@ -87,7 +87,10 @@ async function main() {
     if (!(await up())) throw new Error(`The client did not start on ${base}`);
   }
   await mkdir(out, { recursive: true });
-  const browser = await playwright.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  // Full Chromium draws on the machine's GPU; a town frame in software (SHOTS_SOFTWARE=1, for machines without one) can take over 30 s.
+  const browser = await playwright.chromium.launch(process.env.SHOTS_SOFTWARE
+    ? { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }
+    : { channel: 'chromium', args: ['--ignore-gpu-blocklist'] });
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   page.on('pageerror', (e) => console.warn('  page error:', e.message));
   try {
@@ -98,7 +101,10 @@ async function main() {
       if (v.view) q.set('view', v.view);
       if (v.arrive) q.set('arrive', v.arrive);
       await page.goto(`${base}?${q.toString().replace(/=(?=&|$)/g, '')}`);
-      await page.waitForFunction(() => !document.getElementById('elements-loader'), null, { timeout: 180000 }).catch(() => {});
+      // The loader is built after the page's load event, so wait for it to appear before waiting for it to go.
+      await page.waitForSelector('#elements-loader', { state: 'attached', timeout: 30000 }).catch(() => {});
+      const loaded = await page.waitForSelector('#elements-loader', { state: 'detached', timeout: 300000 }).then(() => true, () => false);
+      if (!loaded) console.warn('  still loading after 5 minutes:', v.name);
       await page.waitForTimeout(6000);
       const file = join(out, `${v.name}-${h.tag}.png`);
       await page.screenshot({ path: file });
