@@ -71,9 +71,16 @@ function goat(b: WorldBuilder, grazing: boolean, rand: () => number): void {
   b.solid(0, 0.65, 0.05, 0.5, 1.3, 1.2);
 }
 
-function buffalo(b: WorldBuilder, grazing: boolean, rand: () => number): void {
+/** A draught ox's body for a cart, head up, without its legs (the cart swings those itself); its hide's surface. */
+export function oxBody(b: WorldBuilder, rand: () => number): Surface {
+  let hide: Surface = DARK;
+  b.restyled(OWN_COATS, () => { hide = buffalo(b, false, rand, false); });
+  return hide;
+}
+
+function buffalo(b: WorldBuilder, grazing: boolean, rand: () => number, withLegs = true): Surface {
   const hide: Surface = rand() < 0.7 ? DARK : 'blackened_rusted_iron';
-  legs(b, hide, 0.32, 0.68, 1.0, 0.18);
+  if (withLegs) legs(b, hide, 0.32, 0.68, 1.0, 0.18);
   b.box(hide, 0, 1.2, 0, 0.98, 0.9, 1.95);
   b.box(hide, 0, 1.05, 0.05, 0.86, 0.5, 1.7);
   b.box(hide, 0, 1.58, 0.55, 0.84, 0.28, 0.7);
@@ -88,5 +95,6 @@ function buffalo(b: WorldBuilder, grazing: boolean, rand: () => number): void {
     b.box('pale_stone', s * 0.6, pollY + 0.12, pollZ - 0.2, 0.08, 0.08, 0.36, { x: -0.6 });
     b.box(hide, s * 0.26, hy + 0.1, hz - 0.2, 0.2, 0.06, 0.1, { z: s * 0.4 });
   }
-  b.solid(0, 0.95, 0.15, 1.05, 1.9, 2.6);
+  if (withLegs) b.solid(0, 0.95, 0.15, 1.05, 1.9, 2.6);
+  return hide;
 }
