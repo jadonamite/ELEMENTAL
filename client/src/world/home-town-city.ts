@@ -697,6 +697,8 @@ function naust(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g:
   span(towers[0]!, towers[2]!, 13);
   span(towers[3]!, towers[4]!, 13);
   span(towers[1]!, towers[6]!, 13);
+  // The High Town: the north quarters climb toward the crags in walled stone terraces, houses on their upper steps.
+  highTerraces(b, town, s, g, rand);
   // The Kite Market: kites on long poles over the stalls, cloth tails streaming.
   const m = homeAnchor(town, 'market');
   for (let k = 0; k < 6; k++) {
@@ -731,6 +733,82 @@ function naust(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g:
   // Over the parapet at the south edge: nothing but sky; a rail runs inside it.
   for (let x = x0 + 4; x < x1 - 4; x += 2) b.box('pale_stone', x, 1.7, z1 + WALL_T / 2, 0.24, 1.2, 0.24);
   b.box('lime_plaster', (x0 + x1) / 2, 2.35, z1 + WALL_T / 2, x1 - x0 - 6, 0.14, 0.36);
+}
+
+/**
+ * Naust's High Town: in the north quarters (toward the peaks) the ground steps up in stone terraces. Each is a ledge
+ * three metres up, reached by a stair from the lane below and railed along its edge, with a second step behind it
+ * a further 2.6 m up, where a row of houses looks out over the roofs to the south. Laid on ground nothing else has
+ * taken, before the street fronts fill the rest.
+ */
+function highTerraces(b: WorldBuilder, town: HomeTown, s: Style, g: Ground, rand: () => number): void {
+  const { x0, x1, z0 } = town.bounds;
+  const W = 19, D = 14, STAIR = 5.2, LEDGE = 3.0, UPPER = 2.6, RISE = 0.25, TREAD = 0.42;
+  let built = 0;
+  const flight = (cx: number, top: number, from: number, rise: number, width: number, zEdge: number): void => {
+    // Steps down toward +z from an edge at zEdge: the first step just under the top.
+    const steps = Math.round(rise / RISE);
+    for (let i = 1; i < steps; i++) {
+      const top = from + rise - i * RISE, z = zEdge + (i - 0.5) * TREAD;
+      b.box('pale_stone', cx, (top + from) / 2, z, width, top - from, TREAD);
+      b.solid(cx, (top + from) / 2, z, width, top - from, TREAD);
+    }
+    // Cheek walls either side, stepping down with the flight.
+    for (const sx of [-1, 1]) for (let i = 1; i < steps; i += 2) {
+      const h = rise - (i - 1) * RISE;
+      b.box('ashlar_stone_blocks', cx + sx * (width / 2 + 0.2), from + h / 2, zEdge + i * TREAD, 0.4, h, TREAD * 2);
+    }
+    void top;
+  };
+  for (let z = z0 + 4; z + D + STAIR < -6 && built < 6; z += 2) {
+    for (let x = x0 + 3; x + W < x1 - 3 && built < 6; x += 2) {
+      const pad = { x0: x - 1.5, x1: x + W + 1.5, z0: z - 1, z1: z + D + STAIR + 2 };
+      if (!g.free(pad)) continue;
+      g.take(pad);
+      built++;
+      const cx = x + W / 2, cz = z + D / 2;
+      // The lower ledge, full size; the upper step on its back half.
+      const upD = D * 0.55, upZ = z + upD / 2;
+      b.box('ashlar_stone_blocks', cx, LEDGE / 2 - 0.3, cz, W, LEDGE + 0.6, D);
+      b.box(s.cap, cx, LEDGE + 0.04, cz, W + 0.3, 0.08, D + 0.3);
+      b.solid(cx, LEDGE / 2, cz, W, LEDGE, D);
+      b.box('ashlar_stone_blocks', cx, LEDGE + UPPER / 2 - 0.2, upZ, W, UPPER + 0.4, upD);
+      b.box(s.cap, cx, LEDGE + UPPER + 0.04, upZ, W + 0.3, 0.08, upD + 0.3);
+      b.solid(cx, LEDGE + UPPER / 2, upZ, W, UPPER, upD);
+      // Buttresses down the retaining wall's face.
+      for (let bx = x + 2; bx < x + W - 1; bx += 5.5) b.box('basalt_rock_face', bx, LEDGE / 2 - 0.3, z + D + 0.25, 0.9, LEDGE + 0.6, 0.5);
+      // The stair up from the lane, off-centre, and a short one from the ledge to the upper step at the other end.
+      const sx = x + W * (rand() < 0.5 ? 0.3 : 0.7);
+      flight(sx, LEDGE, 0, LEDGE, 2.6, z + D);
+      const ux = sx < cx ? x + W - 3 : x + 3;
+      flight(ux, LEDGE + UPPER, LEDGE, UPPER, 2.0, z + upD);
+      // A rail along the ledge's edge, open where the stair arrives.
+      for (let rx = x + 0.4; rx < x + W - 0.2; rx += 1.6) {
+        if (Math.abs(rx - sx) < 1.8) continue;
+        b.box(s.cap, rx, LEDGE + 0.55, z + D - 0.15, 0.18, 1.1, 0.18);
+        b.solid(rx, LEDGE + 0.55, z + D - 0.15, 0.3, 1.1, 0.3);
+      }
+      for (const [a, c] of [[x + 0.3, sx - 1.5], [sx + 1.5, x + W - 0.3]] as const) {
+        if (c - a > 0.5) b.box('raw_timber', (a + c) / 2, LEDGE + 1.05, z + D - 0.15, c - a, 0.1, 0.12);
+      }
+      // Planters and a bench along the ledge.
+      for (let px = x + 2.5; px < x + W - 2; px += 6.5) if (Math.abs(px - sx) > 3 && Math.abs(px - ux) > 2.5) planter(b, px, LEDGE, z + upD + 1.6, 0.5, rand);
+      // The houses on the upper step, looking south over the town.
+      let hx = x + 0.4;
+      while (hx < x + W - 6) {
+        const w = Math.min(6.4 + rand() * 1.8, x + W - 0.4 - hx);
+        if (w < 5.6) break;
+        if (Math.abs(hx + w / 2 - ux) < w / 2 + 1.4) { hx = ux + 1.6; continue; }
+        townHouse(b, {
+          x: hx + w / 2, z: upZ - 0.3, y: LEDGE + UPPER, yaw: 0, w, d: upD - 1.6,
+          floors: rand() < 0.6 ? 2 : 1, rank: s.ranks[built % s.ranks.length]!, balcony: rand() < 0.7, lantern: true, footing: 0.6,
+        }, rand);
+        b.at(0, 0, 0);
+        if (rand() < 0.5) b.post('household', hx + w / 2, upZ + upD / 2 - 0.4, 0, LEDGE + UPPER);
+        hx += w + 0.4;
+      }
+    }
+  }
 }
 
 /** Builds the whole home town into `b`, in its nation's own stone, paint and tiles (nation-style.ts). */

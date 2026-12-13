@@ -72,6 +72,9 @@ const VIEWS = [
     { town, name: `${town}-coach-stop`, view: v.coach, arrive: 'coach' },
     { town, name: `${town}-looking-back`, view: v.back_in },
   ]),
+  // Each town's own character: Varda's Grand Canal from its middle bridge, Naust's High Town terraces from the lane below.
+  { town: 'varda', name: 'varda-grand-canal', view: '0,21,1.5708' },
+  { town: 'naust', name: 'naust-high-town', view: '-63,-16,3.1416' },
 ];
 const HOURS = [{ tag: 'day', night: 0 }, { tag: 'dusk', night: 0.5 }];
 
