@@ -69,15 +69,15 @@ function seepAt(ix: number, iz: number): Seep | null {
   const key = `${ix},${iz}`;
   if (squares.has(key)) return squares.get(key)!;
   let out: Seep | null = null;
-  if (hash(ix, iz, 171) < CHANCE) {
+  if (hash(ix, iz, 501) < CHANCE) {
     for (let k = 0; k < 8 && !out; k++) {
-      const x = (ix + 0.15 + hash(ix, iz, 172 + k) * 0.7) * SQUARE, z = (iz + 0.15 + hash(ix, iz, 190 + k) * 0.7) * SQUARE;
+      const x = (ix + 0.15 + hash(ix, iz, 502 + k) * 0.7) * SQUARE, z = (iz + 0.15 + hash(ix, iz, 520 + k) * 0.7) * SQUARE;
       const g = worldGround(x, z);
       if (g.nation !== 'IGNIS') break;
       if (g.water !== null || g.kind !== 'land' || zoneOwned(x, z) || walkSceneAt(x, z) !== 'wilds' || g.y > 1100) continue;
       if (!fits(x, z, g.y) || !clear(x, z)) continue;
       out = { x: Math.round(x * 100) / 100, y: Math.round(g.y * 100) / 100, z: Math.round(z * 100) / 100, yaw: Math.round(downhill(x, z, g.y) * 1e4) / 1e4,
-        seed: Math.floor(hash(ix, iz, 211) * 1e9) };
+        seed: Math.floor(hash(ix, iz, 541) * 1e9) };
     }
   }
   squares.set(key, out);

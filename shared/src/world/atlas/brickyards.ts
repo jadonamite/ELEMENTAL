@@ -23,7 +23,7 @@ import { wildEncounters } from './wild-encounters.js';
  */
 export interface Brickyard { x: number; y: number; z: number; yaw: number; seed: number }
 
-const SQUARE = 800, CHANCE = 0.12;
+const SQUARE = 800, CHANCE = 0.16;
 /** How far round its middle a yard's kiln, pit, rows and stacks reach: the country grows nothing there. */
 export const BRICK_RADIUS = 14;
 
@@ -59,15 +59,15 @@ function yardAt(ix: number, iz: number): Brickyard | null {
   const key = `${ix},${iz}`;
   if (squares.has(key)) return squares.get(key)!;
   let out: Brickyard | null = null;
-  if (hash(ix, iz, 421) < CHANCE) {
+  if (hash(ix, iz, 621) < CHANCE) {
     for (let k = 0; k < 8 && !out; k++) {
-      const x = (ix + 0.15 + hash(ix, iz, 422 + k) * 0.7) * SQUARE, z = (iz + 0.15 + hash(ix, iz, 440 + k) * 0.7) * SQUARE;
+      const x = (ix + 0.15 + hash(ix, iz, 622 + k) * 0.7) * SQUARE, z = (iz + 0.15 + hash(ix, iz, 640 + k) * 0.7) * SQUARE;
       const g = worldGround(x, z);
       if (g.nation !== 'TERRA') continue;
       if (g.water !== null || g.kind !== 'land' || zoneOwned(x, z) || walkSceneAt(x, z) !== 'wilds' || g.y > 500) continue;
       if (!level(x, z, g.y) || !clear(x, z)) continue;
-      out = { x: Math.round(x * 100) / 100, y: Math.round(g.y * 100) / 100, z: Math.round(z * 100) / 100, yaw: Math.round(hash(ix, iz, 460) * Math.PI * 2e4) / 1e4,
-        seed: Math.floor(hash(ix, iz, 461) * 1e9) };
+      out = { x: Math.round(x * 100) / 100, y: Math.round(g.y * 100) / 100, z: Math.round(z * 100) / 100, yaw: Math.round(hash(ix, iz, 660) * Math.PI * 2e4) / 1e4,
+        seed: Math.floor(hash(ix, iz, 661) * 1e9) };
     }
   }
   squares.set(key, out);
