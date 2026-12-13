@@ -40,5 +40,5 @@ test('the open country raises cliff houses in the cell their middle is in, and t
   const b = new WorldBuilder({ low: false, plan: true });
   buildFarCliffHouses(b, CLIFF_HOUSE_PLAN);
   assert.equal(b.colliders.length, 0, 'the far view is for looking at');
-  assert.equal(b.pieces.length, CLIFF_HOUSE_PLAN.length * 2, 'two rows for each');
+  assert.equal(b.pieces.length, CLIFF_HOUSE_PLAN.reduce((n, t) => n + t.fronts * 2 - 1, 0), 'a block for each house');
 });

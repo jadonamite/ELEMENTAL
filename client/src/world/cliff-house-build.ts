@@ -42,18 +42,30 @@ function ladder(b: WorldBuilder, x: number, y0: number, z0: number, y1: number, 
   }
 }
 
+/**
+ * Each row's floors: a front house's is the yard's ground before its door, a back house's the higher of the roofs
+ * under it and the slope before it. Shared with the far view, so its blocks stay inside the houses.
+ */
+function rowFloors(t: CliffHouses): { floors1: number[]; floors2: number[] } {
+  const n = t.fronts, span = n * W, floors1: number[] = [], floors2: number[] = [];
+  for (let i = 0; i < n; i++) floors1.push(groundAt(t, -span / 2 + W * (i + 0.5), Z1 + D / 2 + 0.6) + 0.1);
+  for (let i = 0; i < n - 1; i++) {
+    const under = Math.max(floors1[i]!, floors1[i + 1]!) + ROOF;
+    floors2.push(Math.max(under, groundAt(t, -span / 2 + W * (i + 1), Z2 + D / 2) + 0.1));
+  }
+  return { floors1, floors2 };
+}
+
 function houses(b: WorldBuilder, t: CliffHouses): void {
   const rand = seeded(t.seed);
   const n = t.fronts, span = n * W;
-  const floors1: number[] = [];
+  const { floors1, floors2 } = rowFloors(t);
 
   // --- The front row, backed into the wall. Each house's floor is the yard's ground before its door. ---
   for (let i = 0; i < n; i++) {
     const x = -span / 2 + W * (i + 0.5);
-    const front = groundAt(t, x, Z1 + D / 2 + 0.6);
-    const low = Math.min(front, groundAt(t, x - W / 2, Z1 + D / 2), groundAt(t, x + W / 2, Z1 + D / 2));
-    const y = front + 0.1;
-    floors1.push(y);
+    const y = floors1[i]!;
+    const low = Math.min(y - 0.1, groundAt(t, x - W / 2, Z1 + D / 2), groundAt(t, x + W / 2, Z1 + D / 2));
     const [hx, hz] = place(t, x, Z1);
     townHouse(b, {
       x: hx, z: hz, y, yaw: t.yaw, w: W - 0.1, d: D, floors: 1, rank: i === Math.floor(n / 2) ? 'merchant' : 'common',
@@ -62,12 +74,9 @@ function houses(b: WorldBuilder, t: CliffHouses): void {
   }
 
   // --- The back row, a step up the slope over the front row's roofs, one fewer and set between them. ---
-  const floors2: number[] = [];
   for (let i = 0; i < n - 1; i++) {
     const x = -span / 2 + W * (i + 1);
-    const under = Math.max(floors1[i]!, floors1[i + 1]!) + ROOF;
-    const y = Math.max(under, groundAt(t, x, Z2 + D / 2) + 0.1);
-    floors2.push(y);
+    const y = floors2[i]!;
     const [hx, hz] = place(t, x, Z2);
     townHouse(b, {
       x: hx, z: hz, y, yaw: t.yaw, w: W - 0.1, d: D, floors: 1, rank: 'common', lantern: rand() < 0.4,
@@ -167,15 +176,15 @@ function houses(b: WorldBuilder, t: CliffHouses): void {
 }
 
 /**
- * Every cliff house as it reads from afar, for the open world's far view: each row as plain blocks of ochre stone, a
+ * Every cliff house as it reads from afar, for the open world's far view: each house as a plain block of ochre stone, a
  * hand's breadth inside the near build so the two never fight where both are drawn.
  */
 export function buildFarCliffHouses(b: WorldBuilder, all: readonly CliffHouses[]): void {
   for (const t of all) {
-    const span = t.fronts * W;
+    const span = t.fronts * W, { floors1, floors2 } = rowFloors(t);
     b.at(t.x, t.z, t.yaw, 0);
-    const y1 = t.y + 0.1;
-    b.box('basalt_rock_face', 0, y1 + (ROOF - 0.4) / 2 - 0.6, Z1 - 0.2, span - 0.4, ROOF + 0.4, D - 0.8);
-    b.box('basalt_rock_face', 0, y1 + ROOF + (ROOF - 0.4) / 2 - 0.3, Z2 - 0.2, span - W - 0.4, ROOF + 0.2, D - 0.8);
+    // One block per house, from below its floor to under its roof, inside its walls.
+    floors1.forEach((y, i) => b.box('basalt_rock_face', -span / 2 + W * (i + 0.5), y + 1.2, Z1 - 0.2, W - 0.6, 3.4, D - 0.8));
+    floors2.forEach((y, i) => b.box('basalt_rock_face', -span / 2 + W * (i + 1), y + 1.2, Z2 - 0.2, W - 0.6, 3.4, D - 0.8));
   }
 }

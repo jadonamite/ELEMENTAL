@@ -23,6 +23,13 @@ export function buildHerbGarden(b: WorldBuilder, t: HerbGarden): void {
   withHouseForm(nationHouseForm('AQUES'), () => { if (swap) b.restyled(swap, () => garden(b, t)); else garden(b, t); });
 }
 
+/** The healer's house's floor: its piles lift it clear of the highest ground across its middle. */
+function houseFloor(t: HerbGarden): number {
+  const c = Math.cos(t.yaw), s = Math.sin(t.yaw);
+  const ground = (x: number, z: number): number => worldGround(t.x + x * c + z * s, t.z - x * s + z * c).y;
+  return Math.max(ground(0, HOUSE.z), ground(-HOUSE.w / 2, HOUSE.z), ground(HOUSE.w / 2, HOUSE.z)) + HOUSE.lift;
+}
+
 function garden(b: WorldBuilder, t: HerbGarden): void {
   const rand = seeded(t.seed);
   const c = Math.cos(t.yaw), s = Math.sin(t.yaw);
@@ -30,7 +37,7 @@ function garden(b: WorldBuilder, t: HerbGarden): void {
   const ground = (x: number, z: number): number => { const [wx, wz] = world(x, z); return worldGround(wx, wz).y; };
 
   // --- The healer's house on its piles, a plank stair from its door down into the garden. ---
-  const floor = Math.max(ground(0, HOUSE.z), ground(-HOUSE.w / 2, HOUSE.z), ground(HOUSE.w / 2, HOUSE.z)) + HOUSE.lift;
+  const floor = houseFloor(t);
   {
     const [hx, hz] = world(0, HOUSE.z);
     townHouse(b, { x: hx, z: hz, y: floor, yaw: t.yaw, w: HOUSE.w, d: HOUSE.d, floors: 2, rank: 'merchant', lantern: true, footing: 0.25, balcony: rand() < 0.5 }, rand);
@@ -136,7 +143,6 @@ function garden(b: WorldBuilder, t: HerbGarden): void {
 export function buildFarHerbGardens(b: WorldBuilder, all: readonly HerbGarden[]): void {
   for (const t of all) {
     b.at(t.x, t.z, t.yaw, 0);
-    const y = worldGround(t.x + Math.sin(t.yaw) * HOUSE.z, t.z + Math.cos(t.yaw) * HOUSE.z).y + HOUSE.lift;
-    b.box('ashlar_stone_blocks', 0, y + 3, HOUSE.z, HOUSE.w - 0.4, 6, HOUSE.d - 0.4);
+    b.box('ashlar_stone_blocks', 0, houseFloor(t) + 2.8, HOUSE.z, HOUSE.w - 0.4, 5.6, HOUSE.d - 0.4);
   }
 }

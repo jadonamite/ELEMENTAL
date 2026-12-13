@@ -131,9 +131,13 @@ export function buildBloomery(b: WorldBuilder, t: Bloomery): void {
 /** Every bloomery as it reads from afar: the furnace's shaft and the clamps' domes as plain shapes, inside the near build. */
 export function buildFarBloomeries(b: WorldBuilder, all: readonly Bloomery[]): void {
   for (const t of all) {
+    const c = Math.cos(t.yaw), s = Math.sin(t.yaw);
+    const ground = (x: number, z: number): number => worldGround(t.x + x * c + z * s, t.z - x * s + z * c).y;
     b.at(t.x, t.z, t.yaw, 0);
-    const F = t.y + 0.5;
+    // The same floor the near furnace stands on, so the far shaft stays inside it.
+    const F = ground(0, FURNACE.z) + 0.5;
     b.cylinder('terracotta', 0, F + FURNACE.h / 2 - 0.3, FURNACE.z, FURNACE.r1 - 0.08, FURNACE.r0 - 0.08, FURNACE.h - 0.4, 8);
-    b.cylinder('ash_cinder_ground', 7.2, t.y + 0.6, -3.6, 1.0, 2.3, 1.2, 8);
+    const cy = ground(7.2, -3.6);
+    b.cylinder('ash_cinder_ground', 7.2, cy + 0.5, -3.6, 0.9, 2.2, 1.0, 8);
   }
 }
