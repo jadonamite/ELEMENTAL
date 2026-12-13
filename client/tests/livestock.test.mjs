@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { steadings } from '../../shared/src/world/atlas/country.ts';
+import { hamlets, steadings } from '../../shared/src/world/atlas/country.ts';
 import { FIELD_PLAN } from '../../shared/src/world/atlas/field-plan.ts';
 import { worldGround } from '../../shared/src/world/atlas/ground.ts';
 import { WorldBuilder, seeded } from '../src/world/builder.ts';
@@ -59,4 +59,24 @@ test("AURA's grazing has a flock in it, inside its walls", () => {
       assert.ok(Math.abs(u) < f.w / 2 && Math.abs(v) < f.d / 2, `${f.id}: sheep inside the walls`);
     }
   }
+});
+
+test("a hamlet's beasts graze behind its houses, clear of the houses and the road", async () => {
+  const { offRoad } = await import('../../shared/src/world/atlas/country.ts');
+  let total = 0;
+  for (const land of ['AQUES', 'TERRA', 'AURA', 'IGNIS']) {
+    for (const h of hamlets().filter((x) => x.land === land).slice(0, 4)) {
+      const b = new WorldBuilder({ low: false });
+      buildHamlet(b, h);
+      const kind = LAND_STOCK[land];
+      const stock = b.colliders.filter((c) => near(c.hx, SIZE[kind][0]) && near(c.hz, SIZE[kind][2]));
+      total += stock.length;
+      for (const c of stock) {
+        assert.ok(Math.hypot(c.x - h.x, c.z - h.z) < 34, `${h.name}: by the hamlet`);
+        assert.ok(offRoad(c.x, c.z, 2), `${h.name}: off the road`);
+        for (const o of h.houses) assert.ok(Math.hypot(o.x - c.x, o.z - c.z) > Math.max(o.w, o.d) / 2 + 1.5, `${h.name}: clear of its houses`);
+      }
+    }
+  }
+  assert.ok(total > 12, `hamlets keep beasts (${total})`);
 });

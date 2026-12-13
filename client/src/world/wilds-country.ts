@@ -4,7 +4,7 @@ import {
   Vector3, type BufferGeometry, type Material, type Scene,
 } from 'three';
 import { worldGround } from '../../../shared/src/world/atlas/ground.js';
-import type { CountryPlantKind, CountryRock, CountryStand, Hamlet, Waystone } from '../../../shared/src/world/atlas/country.js';
+import { offRoad, type CountryPlantKind, type CountryRock, type CountryStand, type Hamlet, type Waystone } from '../../../shared/src/world/atlas/country.js';
 import { WorldBuilder, type Bucket, type Collider, type Part, type PlantKind, type Post, type Shell } from './builder.js';
 import { KITS, type Kit } from './nation-land-build.js';
 import { farCard, farSheet, needleMaterial, pineKit, snagKit } from './national-forest.js';
@@ -227,6 +227,29 @@ function hamlet(b: WorldBuilder, h: Hamlet): void {
   for (let k = 0; k < 10; k++) {
     const a = rand() * Math.PI * 2, x = h.x + Math.sin(a) * (8.6 + rand()), z = h.z + Math.cos(a) * (8.6 + rand());
     b.plant(rand() < 0.7 ? 'weed' : 'fern', x, z, 0.8 + rand() * 0.5, wet ? h.y : worldGround(x, z).y);
+  }
+  hamletStock(b, h);
+}
+
+/** A few of the land's beasts loose behind a hamlet's houses, off the road and the houses, on ground they can stand on. */
+function hamletStock(b: WorldBuilder, h: Hamlet): void {
+  const rand = rng((h.houses[0]?.seed ?? 1) ^ 0x3b0c);
+  const kind = LAND_STOCK[h.land];
+  const want = kind === 'buffalo' ? 1 + Math.floor(rand() * 2) : 2 + Math.floor(rand() * 3);
+  const side = rand() < 0.5 ? -1 : 1;
+  const placed: Array<[number, number]> = [];
+  for (let k = 0; k < want * 8 && placed.length < want; k++) {
+    const a = h.facing + Math.PI + side * (0.5 + rand() * 0.9), d = 27 + rand() * 6;
+    const x = h.x + Math.sin(a) * d, z = h.z + Math.cos(a) * d;
+    const g = worldGround(x, z);
+    const wet = g.water !== null && g.water > g.y - 0.05;
+    if (g.kind === 'sea' || (wet && kind !== 'buffalo') || (wet && g.water! - g.y > 0.9)) continue;
+    if (h.houses.some(o => Math.hypot(o.x - x, o.z - z) < Math.max(o.w, o.d) / 2 + 3)) continue;
+    if (!offRoad(x, z, 4)) continue;
+    if (Math.abs(worldGround(x + 1, z).y - g.y) > 0.8 || Math.abs(worldGround(x, z + 1).y - g.y) > 0.8) continue;
+    if (placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < STOCK_SPACING[kind] + 0.5)) continue;
+    placed.push([x, z]);
+    beast(b, kind, x, z, rand() * Math.PI * 2, g.y, rand);
   }
 }
 
