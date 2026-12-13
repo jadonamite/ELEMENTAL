@@ -8,6 +8,7 @@ import { createWalledTown } from './walled-town.js';
 import { createBridges } from './wilds-bridges.js';
 import { createCityStream } from './wilds-city.js';
 import { createCountryStream } from './wilds-country.js';
+import { createSeaTraffic } from './sea-traffic.js';
 import { createHomeProxies } from './wilds-homes.js';
 import { WildsTerrain } from './wilds-terrain.js';
 import type { Zone } from './zone.js';
@@ -60,6 +61,9 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
       // The home towns and their lands, raised as the walker comes within sight of them.
       const homes = createHomeProxies(scene, material, low);
       homes.update(spawn.x, spawn.z);
+      // Ships under sail round the straits and the outer sea.
+      const ships = createSeaTraffic(scene, material, low);
+      ships.update(spawn.x, spawn.z);
       return {
         update(dt, focus) {
           terrain.update(focus.x, focus.z);
@@ -67,6 +71,7 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
           city.update(focus.x, focus.z);
           country.update(focus.x, focus.z);
           homes.update(focus.x, focus.z);
+          ships.update(focus.x, focus.z);
           sea.position.set(Math.round(focus.x / 64) * 64, 0, Math.round(focus.z / 64) * 64);
         },
         groundStep: (controller) => terrain.ready(controller.position.x, controller.position.z),
@@ -77,7 +82,7 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
           return 'dirt_verge';
         },
         posts: () => [...city.posts(), ...country.posts()],
-        dispose() { terrain.dispose(); bridges.dispose(); city.dispose(); country.dispose(); homes.dispose(); },
+        dispose() { terrain.dispose(); bridges.dispose(); city.dispose(); country.dispose(); homes.dispose(); ships.dispose(); },
       };
     },
   });
