@@ -111,7 +111,7 @@ import type { LootPile } from './economy/api.js';
 import type { NetEnemy } from './net/puppets.js';
 import { isTownMode } from './world-mode.js';
 import './controls/controls.css';
-import { Loader } from './ui/loader.js';
+import { Loader, startFailureMessage } from './ui/loader.js';
 
 /** Shortest signed turn from one yaw to another, radians in (-PI, PI]. */
 const angleDelta = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -278,6 +278,7 @@ async function main(): Promise<void> {
   let picker: FighterSelect | null = null;
   const loader = new Loader({
     destination: inTown ? 'town' : 'arena',
+    place: townName,
     onEnter: () => {
       picker?.close();
       if (!document.getElementById('opening-overlay')) canvas.focus({ preventScroll: true });
@@ -2482,5 +2483,7 @@ async function main(): Promise<void> {
 export function startGame(): void {
   main().catch((error: unknown) => {
     console.error('Failed to start the game:', error);
+    // Say so on the loading screen, which would otherwise sit on its last stage as if still loading.
+    (window as unknown as { elementsLoader?: Loader }).elementsLoader?.fail(startFailureMessage(error));
   });
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
-import { Loader, hintClass, hintDuration } from '../src/ui/loader.ts';
+import { Loader, hintClass, hintDuration, startFailureMessage } from '../src/ui/loader.ts';
 import { LOADER_PICTURES, nextLoaderPicture } from '../src/ui/loader-pictures.ts';
 import { ACTIONS } from '../src/controls/actions.ts';
 import { actionGlyph } from '../src/controls/glyphs.ts';
@@ -329,5 +329,42 @@ test('reduced motion swaps content and completes the handover without a fade', t
     loader.ready();
     t.mock.timers.tick(0);
     assert.equal(document.querySelector('#elements-loader'), null);
+  } finally { t.mock.timers.reset(); fx.restore(); }
+});
+
+test('the loading screen names the town being loaded, not always Sindr', () => {
+  const fx = domFixture();
+  try {
+    for (const [place, shown] of [['Rauk', 'Rauk'], ['Keld', 'Keld'], ['the Hollow', 'The Hollow'], [undefined, 'Sindr']]) {
+      const loader = new Loader({ destination: 'town', place, onEnter() {} });
+      const root = document.querySelector('#elements-loader');
+      assert.equal(root.getAttribute('aria-label'), `${shown} loading screen`);
+      assert.match(root.innerHTML, new RegExp(`<p class="loader-destination">${shown}</p>`));
+      loader.dispose();
+      root.remove();
+    }
+    const arena = new Loader({ destination: 'arena', place: 'Rauk', onEnter() {} });
+    assert.equal(document.querySelector('#elements-loader').getAttribute('aria-label'), 'The arena loading screen');
+    arena.dispose();
+  } finally { fx.restore(); }
+});
+
+test('a start that fails says so on the loading screen instead of sitting on its last stage', t => {
+  const fx = domFixture();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const loader = new Loader({ destination: 'town', place: 'Rauk', onEnter() {} });
+    loader.setProgress(0.1, "Raising Rauk's streets");
+    const message = startFailureMessage(new Error('Error creating WebGL context.'));
+    assert.match(message, /WebGL is off or unavailable/);
+    loader.fail(message);
+    const root = document.querySelector('#elements-loader');
+    assert.ok(root.classList.contains('loader-failed'));
+    assert.equal(root.querySelector('.loader-stage').textContent, message);
+    assert.ok(root.querySelector('.loader-retry'), 'offers a reload');
+    loader.fail(message);
+    assert.equal(root.querySelectorAll('.loader-retry').length, 1);
+    assert.equal(startFailureMessage(new TypeError('x is undefined')), 'The game stopped loading. Reload to try again.');
+    loader.dispose();
   } finally { t.mock.timers.reset(); fx.restore(); }
 });
