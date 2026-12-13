@@ -191,10 +191,11 @@ export function hangingSign(b: WorldBuilder, n: number): void {
 }
 
 /** A cloth awning on two poles, sloping down from a house front at local z0 out along +z, w wide. */
-export function awning(b: WorldBuilder, x: number, y: number, z0: number, w: number, depth: number, cloth: Surface = 'indigo_cloth'): void {
+export function awning(b: WorldBuilder, x: number, y: number, z0: number, w: number, depth: number, cloth: Surface = 'indigo_cloth',
+  edge: Surface = cloth): void {
   const drop = 0.55, slope = Math.atan2(drop, depth);
   b.box(cloth, x, y - drop / 2, z0 + depth / 2, w, 0.03, Math.hypot(depth, drop), { x: slope });
-  b.box(cloth, x, y - drop - 0.18, z0 + depth, w, 0.36, 0.02);
+  b.box(edge, x, y - drop - 0.18, z0 + depth, w, 0.36, 0.02);
   b.box('charred_timber_beams', x, y - drop - 0.02, z0 + depth, w + 0.1, 0.06, 0.06);
   for (const sx of [-1, 1]) {
     b.box('charred_timber_beams', x + sx * (w / 2 - 0.05), (y - drop) / 2, z0 + depth, 0.07, y - drop, 0.07);
@@ -384,19 +385,21 @@ export function hangingGoods(b: WorldBuilder, x0: number, x1: number, y: number,
 
 /** Canopied traders along both margins, leaving a five-metre centre and gaps to side streets. */
 export function streetMarket(b: WorldBuilder, x0: number, x1: number, y: number,
-  northGaps: Array<[number, number]> = [], southGaps: Array<[number, number]> = [], northBank?: { z: number; y: number }): void {
+  northGaps: Array<[number, number]> = [], southGaps: Array<[number, number]> = [], northBank?: { z: number; y: number },
+  cloths: readonly [Surface, Surface, Surface] = ['indigo_cloth', 'ash_plaster', 'red_lacquer'], edge?: Surface): Array<{ x: number; side: -1 | 1 }> {
+  const placed: Array<{ x: number; side: -1 | 1 }> = [];
   let seed = Math.abs(Math.round(x0 * 71 + 19)) % 2147483646 || 1;
   const rand = (): number => ((seed = seed * 16807 % 2147483647) / 2147483647);
-  for (const side of [-1, 1]) {
+  for (const side of [-1, 1] as const) {
     const gaps = side < 0 ? northGaps : southGaps;
     let i = 0;
     for (let x = x0 + 3; x < x1 - 2; x += 6.2, i++) {
       if (gaps.some(([a, c]) => x + 2.5 > a && x - 2.5 < c)) continue;
+      placed.push({ x, side });
       const z = side < 0 && northBank ? northBank.z : side * 3.8, yaw = side > 0 ? Math.PI : 0;
       b.at(x, z, yaw, side < 0 && northBank ? northBank.y : y);
       goodsTable(b, 2.4, rand);
-      awning(b, 0, 3.25 + (i % 3) * 0.12, -1.6, 4.2, 2.35,
-        i % 3 === 0 ? 'indigo_cloth' : i % 3 === 1 ? 'ash_plaster' : 'red_lacquer');
+      awning(b, 0, 3.25 + (i % 3) * 0.12, -1.6, 4.2, 2.35, cloths[i % 3]!, edge ?? cloths[i % 3]!);
       hangingGoods(b, -1.65, -0.6, 2.3, 0.5, rand);
       paperLantern(b, 1.7, 2.1, 0.6, 0.19);
       b.prop(i % 2 ? 'crate' : 'barrel', -1.75, -0.15, rand() * 0.3, 0.85);
@@ -406,4 +409,5 @@ export function streetMarket(b: WorldBuilder, x0: number, x1: number, y: number,
     }
   }
   b.at(0, 0, 0);
+  return placed;
 }
