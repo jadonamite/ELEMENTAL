@@ -793,12 +793,13 @@ async function main(): Promise<void> {
     changed: () => void townEconomy?.refresh(),
   }) : null;
   cleanup.push(() => landStation?.dispose());
-  // Things read in the world: the Allborn's records in Sindr and Chromara, and a shrine's terms for awakening.
+  // Things read in the world: the Allborn's records in Sindr, Chromara and the home towns, and a shrine's terms for
+  // awakening.
   const recordPanel = zone ? new RecordPanel() : null;
   cleanup.push(() => recordPanel?.dispose());
   const signedInServer = Boolean(getStoredAuthToken()) && hasGameServer();
-  const allbornTrail = recordPanel && (inSindr || inCity) ? new AllbornTrail({
-    town: inCity ? 'chromara' : 'sindr', panel: recordPanel, notice: (msg) => notice(msg),
+  const allbornTrail = recordPanel && (inSindr || inCity || homeTown) ? new AllbornTrail({
+    town: inCity ? 'chromara' : homeTown ? homeTown.zone : 'sindr', panel: recordPanel, notice: (msg) => notice(msg),
     server: signedInServer ? { load: fetchAllborn, read: readAllbornRecord } : null,
   }) : null;
   // Each nation keeps one Vakna shrine: IGNIS's round Sindr, and one out on each home town's land.

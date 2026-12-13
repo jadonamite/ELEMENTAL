@@ -5,6 +5,8 @@ import { AWAKENING, LEGACY_SINDR_ORIGIN, SHRINES, seasonOf, seasonShrine } from 
 import { WorldBuilder } from '../src/world/builder.ts';
 import { buildSindr, sindrGround } from '../src/world/sindr.ts';
 import { buildChromara } from '../src/world/chromara-city.ts';
+import { buildHomeTown } from '../src/world/home-town-city.ts';
+import { homeTownByZone } from '../../shared/src/world/home/hometowns.ts';
 import { AllbornTrail, READ_REACH, recordHere } from '../src/story/allborn-trail.ts';
 import { AwakeningShrine, chanceWords, shrineAt } from '../src/story/awakening-shrine.ts';
 import { studentLine } from '../src/story/master-post.ts';
@@ -20,6 +22,9 @@ function blocked(colliders, x, y, z) {
 
 const sindr = (() => { const b = new WorldBuilder({ low: false }); const areas = buildSindr(b); return { b, ground: sindrGround(areas, true) }; })();
 const chromara = (() => { const b = new WorldBuilder({ low: false }); buildChromara(b); return b; })();
+const homes = Object.fromEntries(['varda', 'halda', 'naust'].map((zone) => {
+  const b = new WorldBuilder({ low: false }); buildHomeTown(b, homeTownByZone(zone)); return [zone, b];
+}));
 
 /** A stand-in for the reading card, which needs a page. */
 function panel() {
@@ -28,7 +33,7 @@ function panel() {
 
 test('every record of the Allborn stands in its town, solid, on the ground, with a reader\'s spot open before it', () => {
   for (const r of ALLBORN_RECORDS) {
-    const b = r.town === 'sindr' ? sindr.b : chromara;
+    const b = r.town === 'sindr' ? sindr.b : r.town === 'chromara' ? chromara : homes[r.town];
     if (r.town === 'sindr') assert.ok(Math.abs(sindr.ground.floorAt(r.x, r.z) - r.y) < 0.05, `${r.id} sits on Sindr's ground`);
     assert.ok(blocked(b.colliders, r.x, r.y + 0.6, r.z), `${r.id} is solid`);
     const fx = r.x + Math.sin(r.facing) * 1.8, fz = r.z + Math.cos(r.facing) * 1.8;
@@ -37,7 +42,7 @@ test('every record of the Allborn stands in its town, solid, on the ground, with
     assert.equal(recordHere(r.town, { x: fx, z: fz })?.id, r.id);
   }
   assert.equal(recordHere('sindr', { x: 300, z: 300 }), null);
-  assert.equal(new Set(ALLBORN_RECORDS.map((r) => r.town)).size, 2, 'the trail runs through Sindr and Chromara');
+  assert.equal(new Set(ALLBORN_RECORDS.map((r) => r.town)).size, 5, 'the trail runs through Sindr, Chromara and the three home towns');
 });
 
 test('reading the trail keeps each record once, and the seal answers with the tally', () => {
@@ -48,7 +53,7 @@ test('reading the trail keeps each record once, and the seal answers with the ta
   assert.equal(offer.verb, 'Read the plaque');
   offer.act();
   assert.equal(p.shown.at(-1).title, arch.title);
-  assert.match(p.shown.at(-1).foot, /1 of 7/);
+  assert.match(p.shown.at(-1).foot, new RegExp(`1 of ${ALLBORN_RECORDS.length}`));
   assert.equal(notices.length, 1);
   p.close();
   trail.read(arch);
@@ -62,7 +67,7 @@ test('reading the trail keeps each record once, and the seal answers with the ta
   for (const r of ALLBORN_RECORDS) trail.read(r);
   p.close();
   trail.touchSeal();
-  assert.match(p.shown.at(-1).text, /The seal stays shut/);
+  assert.match(p.shown.at(-1).text, /Ten records, ten different people.*The seal stays shut/);
   // With the card open, nothing else is offered.
   assert.equal(trail.contextOffer({ x: ALLBORN_STATUE.x, z: ALLBORN_STATUE.z }), null);
 });

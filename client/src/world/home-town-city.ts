@@ -1,6 +1,7 @@
 import { seeded, type WorldBuilder } from './builder.js';
 import { COACH_STOPS } from '../../../shared/src/net/coach.js';
 import { homeAnchor, type HomeNation, type HomeTown } from '../../../shared/src/world/home/hometowns.js';
+import { allbornStones } from './allborn-stones.js';
 import { coachCarriage } from './coach-carriage.js';
 import type { Surface } from './materials.js';
 import { roof } from './roofs.js';
@@ -847,6 +848,8 @@ function buildTown(b: WorldBuilder, town: HomeTown): void {
   fronts(b, town, s, rand, g, forges);
   lamps(b, town, g);
   yards(b, town, rand, g);
+  // This nation's record of the Allborn, at the square's edge (placed last, on ground the plan above leaves open).
+  allbornStones(b, town.zone);
   b.at(0, 0, 0);
   floor(b, town, s, g.holes);
 }
