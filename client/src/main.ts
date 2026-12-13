@@ -155,6 +155,8 @@ function drawnInTime(opening: OpeningFlow): Promise<DrawingResult | null> {
 }
 
 let disposed = false;
+/** A fixed camera for screenshots (?cam=), or null for the game's own. */
+let shotCamera: number[] | null = null;
 const cleanup: Array<() => void> = [];
 const dispose = (): void => {
   disposed = true;
@@ -335,6 +337,9 @@ async function main(): Promise<void> {
   }
   // ?view=x,z,facing stands the hero there (town metres), for the screenshot script (scripts/shots.mjs).
   const view = params.get('view')?.split(',').map(Number);
+  // ?cam=x,y,z,tx,ty,tz holds the camera at a point looking at another, for screenshots that match from place to place.
+  const camParam = params.get('cam')?.split(',').map(Number);
+  shotCamera = camParam && camParam.length === 6 && camParam.every(Number.isFinite) ? camParam : null;
   if (zone && view && view.length >= 2 && view.every(Number.isFinite)) {
     // The open world's ground stands far above or below zero: set the hero on it (or on a bridge's deck), not in the air.
     // A town's raised ground (Sindr's Rise, a home town's terraces) stands above zero too: drop onto whatever is solid there.
@@ -2419,6 +2424,7 @@ async function main(): Promise<void> {
     fightHud.setPurse(zone ? (forcedCarry ?? townEconomy?.carried?.chroma ?? null) : null);
     shoulderCamera.update(drawn, delta, reducedMotion.matches);
     nationIntro?.applyCamera(camera, delta, reducedMotion.matches);
+    if (shotCamera) { camera.position.set(shotCamera[0]!, shotCamera[1]!, shotCamera[2]!); camera.lookAt(shotCamera[3]!, shotCamera[4]!, shotCamera[5]!); }
     threatArrows.update(controller.position, fight.enemies, camera);
     hero.model.visible = camera.position.distanceTo(shoulderCamera.target) > balance.camera.hideHeroDistance;
     lifeSystem?.update(delta);

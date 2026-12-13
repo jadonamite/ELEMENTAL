@@ -23,12 +23,17 @@ export type Surface =
   | 'lime_plaster' | 'red_lacquer' | 'pale_stone' | 'roof_tile_charcoal' | 'roof_tile_red' | 'gold_trim'
   | 'moss' | 'terracotta'
   | 'worn_flagstones' | 'ash_plaster' | 'dirt_verge' | 'indigo_cloth' | 'raw_timber' | 'river_cobbles'
-  | 'ochre_stone' | 'ochre_cloth' | 'sail_cloth';
+  | 'ochre_stone' | 'ochre_cloth' | 'sail_cloth' | 'ochre_rock' | 'pale_rock' | 'sand_plaster' | 'ochre_dirt';
 
 /** Maps surface aliases into a consolidated canonical material to minimize draw calls. */
 export function resolveSurface(surface: Surface, low = false): Surface {
   // TERRA's canyon sandstone is the ashlar scan graded ochre: the same material, coloured per vertex.
   if (surface === 'ochre_stone') return 'ashlar_stone_blocks';
+  // The canyon's and the heights' cliffs are the basalt rock scan graded to sandstone and limestone, coloured per vertex.
+  if (surface === 'ochre_rock' || surface === 'pale_rock') return 'basalt_rock_face';
+  // Rauk's sand-washed plaster and its dust underfoot are the plaster and the dirt road under their own grades.
+  if (surface === 'sand_plaster') surface = 'ash_plaster';
+  if (surface === 'ochre_dirt') surface = 'packed_dirt_road';
   // TERRA's ochre canvas and AURA's pale sailcloth are the indigo cloth's weave, coloured per vertex.
   if (surface === 'ochre_cloth' || surface === 'sail_cloth') surface = 'indigo_cloth';
   if (low) {
@@ -104,6 +109,12 @@ export const LOOKS: Record<Surface, SurfaceLook> = {
   // TERRA's canyon stone: ochre sandstone cut from the cliffs Rauk stands in.
   ochre_stone: { tile: 3.2, tint: 0xc28a58, scan: 0.036, albedo: 0.19, normalScale: 1.2, source: 'ashlar_stone_blocks' },
   ochre_cloth: { tile: 1.6, tint: 0xb4672e, scan: 0.246, albedo: 0.16, normalScale: 0.4, source: 'clean_plaster' },
+  // The canyon's sandstone cliffs and the heights' limestone crags: the rock-face scan in their own stone.
+  ochre_rock: { tile: 18, tint: 0xb47a4c, scan: 0.14, albedo: 0.2, normalScale: 1.5, source: 'basalt_rock_face' },
+  pale_rock: { tile: 18, tint: 0xc8c2b6, scan: 0.14, albedo: 0.27, normalScale: 1.5, source: 'basalt_rock_face' },
+  // Rauk's houses: lime plaster washed with the canyon's sand; its streets' dust, warm and fine.
+  sand_plaster: { tile: 3.5, tint: 0xdcb88e, scan: 0.246, albedo: 0.3, normalScale: 0.8, source: 'clean_plaster' },
+  ochre_dirt: { tile: 4, tint: 0xb48c66, scan: 0.046, albedo: 0.15, source: 'packed_dirt_road' },
   sail_cloth: { tile: 1.6, tint: 0xe4ddca, scan: 0.246, albedo: 0.42, normalScale: 0.4, source: 'clean_plaster' },
   gold_trim: { tile: 1.5, tint: 0xd8a84a, scan: 1, albedo: 0.55, roughness: 0.32, metal: 1 },
 };
