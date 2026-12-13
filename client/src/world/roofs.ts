@@ -62,7 +62,10 @@ export function roof(b: WorldBuilder, spec: RoofSpec, rand: () => number = () =>
       const wallBase = curBase + rise;
 
       const wallMat: Surface = spec.trim ? 'lime_plaster' : 'ashlar_stone_blocks';
-      b.box(wallMat, 0, wallBase + wallH / 2, 0, nextW, wallH, nextD);
+      // The upper storey's wall rises out of the lower roof from that roof's own base, so the upper tier stands on it
+      // (a double eave): started at the lower ridge, it left a gap over the lower slopes and the upper roof floated.
+      const wallTop = wallBase + wallH;
+      b.box(wallMat, 0, (curBase + wallTop) / 2, 0, nextW, wallTop - curBase, nextD);
 
       curW = nextW;
       curD = nextD;
