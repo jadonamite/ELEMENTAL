@@ -108,6 +108,15 @@ export function wildsWalkAround(x: number, z: number, standing?: number): { stre
   };
 }
 
+/**
+ * How many people walk round a walker in the open world: a street crowd in Chromara's wards, a few travellers and
+ * country folk anywhere else, where a crowd of townsfolk on a bridge or a bare isle would read as a press of people.
+ */
+export function wildsCrowdSize(at: { x: number; z: number }): number {
+  if (Math.hypot(at.x, at.z) < CHROMARA_CITY.moat) return 40;
+  return worldGround(at.x, at.z).kind === 'sea' || openRoadAt(at.x, at.z)?.bridge ? 6 : 14;
+}
+
 /** Whose looks the open world's people wear at a point: the nation whose land it is; none in the capital or the isles. */
 export function wildsNation(x: number, z: number): CrowdNation | undefined {
   const n = worldLand(x, z).nation;

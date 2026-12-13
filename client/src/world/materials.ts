@@ -22,10 +22,13 @@ export type Surface =
   | 'roof_slates' | 'sooted_plaster'
   | 'lime_plaster' | 'red_lacquer' | 'pale_stone' | 'roof_tile_charcoal' | 'roof_tile_red' | 'gold_trim'
   | 'moss' | 'terracotta'
-  | 'worn_flagstones' | 'ash_plaster' | 'dirt_verge' | 'indigo_cloth' | 'raw_timber' | 'river_cobbles';
+  | 'worn_flagstones' | 'ash_plaster' | 'dirt_verge' | 'indigo_cloth' | 'raw_timber' | 'river_cobbles'
+  | 'ochre_stone';
 
 /** Maps surface aliases into a consolidated canonical material to minimize draw calls. */
 export function resolveSurface(surface: Surface, low = false): Surface {
+  // TERRA's canyon sandstone is the ashlar scan graded ochre: the same material, coloured per vertex.
+  if (surface === 'ochre_stone') return 'ashlar_stone_blocks';
   if (low) {
     if (surface === 'worn_flagstones' || surface === 'river_cobbles') return 'basalt_cobblestone';
     if (surface === 'pale_stone') return 'ashlar_stone_blocks';
@@ -96,6 +99,8 @@ export const LOOKS: Record<Surface, SurfaceLook> = {
   ash_plaster: { tile: 3.5, tint: 0xd8d2c8, scan: 0.246, albedo: 0.3, normalScale: 0.8, source: 'clean_plaster' },
   indigo_cloth: { tile: 1.6, tint: 0x2c3e66, scan: 0.246, albedo: 0.06, normalScale: 0.4, source: 'clean_plaster' },
   raw_timber: { tile: 2.0, tint: 0x9a7656, scan: 0.202, albedo: 0.17, source: 'charred_timber_beams' },
+  // TERRA's canyon stone: ochre sandstone cut from the cliffs Halda stands in.
+  ochre_stone: { tile: 3.2, tint: 0xc28a58, scan: 0.036, albedo: 0.19, normalScale: 1.2, source: 'ashlar_stone_blocks' },
   gold_trim: { tile: 1.5, tint: 0xd8a84a, scan: 1, albedo: 0.55, roughness: 0.32, metal: 1 },
 };
 

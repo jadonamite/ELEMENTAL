@@ -213,6 +213,7 @@ export class SindrLifeSystem {
     this.people = people;
     this.warm = options.warm;
     const town = this.townManager;
+    town.keepClear(options.controller.position);
     const lookBodies = this.bodies = new LookBodies(children, options.loaders, options.warm);
     this.ready = (async () => {
       const [, bodies] = await Promise.all([

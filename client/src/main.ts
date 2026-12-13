@@ -19,8 +19,9 @@ import { loaders } from './assets/loaders.js';
 import { inTurn } from './world/warmup.js';
 import { createZone, SPAWN } from './world/zone.js';
 import { createChromara } from './world/chromara.js';
-import { createWilds, wildsNation, wildsSpawn, wildsWalkAround } from './world/wilds.js';
+import { createWilds, wildsCrowdSize, wildsNation, wildsSpawn, wildsWalkAround } from './world/wilds.js';
 import { WalkWatch, sceneToWorld, walkArrival, type WalkHost } from './travel/walk.js';
+import { whereabouts } from '../../shared/src/world/atlas/where.js';
 import { PlaceBanner } from './ui/place-banner.js';
 import { CHROMARA_CITY } from '../../shared/src/world/atlas/world.js';
 import { worldPointToZone, type WalkScene } from '../../shared/src/world/atlas/ground.js';
@@ -648,7 +649,7 @@ async function main(): Promise<void> {
     loader.setProgress(0.70, 'Waking the crowd');
     lifeSystem = new SindrLifeSystem({
       town: inWilds ? 'wilds' : coachTown,
-      ...(inWilds ? { wilds: { ...(wildsCrowd ? { nation: wildsCrowd } : {}), crowd: 40, around: wildsWalkAround } } : {}),
+      ...(inWilds ? { wilds: { ...(wildsCrowd ? { nation: wildsCrowd } : {}), crowd: wildsCrowdSize(wildsAt!), around: wildsWalkAround } } : {}),
       scene,
       camera,
       controller,
@@ -1172,7 +1173,13 @@ async function main(): Promise<void> {
     getDropTarget: () => activeDropTarget,
     getPlayerPosition: () => ({ x: controller.position.x, y: controller.position.y, z: controller.position.z }),
     getPlayerFacing: () => controller.facing,
-    getLandImage: zone?.land ? () => zone.land!.latest() : undefined,
+    // The world map's own picture is painted to one look; IGNIS's finer bake laid over it read as a pasted tile.
+    getPlaceName: () => {
+      if (inHollow) return 'The Hollow / Beneath Chromara';
+      if (!walkScene) return inTown ? 'Sindr / IGNIS Nation' : 'Combat Arena';
+      const at = sceneToWorld(walkScene, controller.position.x, controller.position.y, controller.position.z), here = whereabouts(at.x, at.z);
+      return `${here.name} / ${here.region}`;
+    },
     travel: (to) => {
       // The shrines are in IGNIS's own lands; from the capital the way back is the coach.
       if (inHollow) {
