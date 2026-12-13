@@ -19,6 +19,7 @@ import { HAMLET_PLACES } from './hamlet-places.js';
 import { ISLE_PLACES } from './isle-places.js';
 import { LANDING_PLAN } from './landing-plan.js';
 import { RUIN_PLAN } from './ruin-plan.js';
+import { WIND_TOWER_PLAN } from './wind-tower-plan.js';
 import { WAYSIDE_PLAN } from './wayside-plan.js';
 
 /**
@@ -187,6 +188,11 @@ function ruinPlaces(): WorldPlace[] {
   return RUIN_PLAN.map(r => ({ id: r.id, name: r.name, kind: 'landmark' as const, nation: r.land, x: Math.round(r.x), z: Math.round(r.z), radius: 26, tier: 3 as const }));
 }
 
+/** AURA's high wind towers on the crests of the heights (atlas/wind-towers.ts). */
+function windTowerPlaces(): WorldPlace[] {
+  return WIND_TOWER_PLAN.map(t => ({ id: t.id, name: t.name, kind: 'landmark' as const, nation: 'AURA' as const, x: Math.round(t.x), z: Math.round(t.z), radius: 20, tier: 3 as const }));
+}
+
 /** The fishing landings on the shore below the hamlets near the sea (atlas/landings.ts), named for their hamlet. */
 function landingPlaces(): WorldPlace[] {
   return LANDING_PLAN.flatMap(l => {
@@ -203,7 +209,7 @@ function watchPlaces(): WorldPlace[] {
 
 export const WORLD_PLACES: readonly WorldPlace[] = [
   ...chromaraPlaces(), ...ignisPlaces(), ...HOME_ZONE_LIST.flatMap(homePlaces), ...digPlaces(), ...islePlaces(), ...hamletPlaces(), ...landingPlaces(), ...ruinPlaces(),
-  ...watchPlaces(),
+  ...watchPlaces(), ...windTowerPlaces(),
 ];
 
 export const worldPlace = (id: string): WorldPlace | undefined => WORLD_PLACES.find(p => p.id === id);

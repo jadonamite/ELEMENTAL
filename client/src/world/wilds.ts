@@ -10,6 +10,9 @@ import { createCityStream } from './wilds-city.js';
 import { createCountryStream } from './wilds-country.js';
 import { createSeaTraffic } from './sea-traffic.js';
 import { createRoadTraffic } from './road-traffic.js';
+import { WorldBuilder } from './builder.js';
+import { buildFarWindTowers } from './wind-tower-build.js';
+import { windTowers } from '../../../shared/src/world/atlas/wind-towers.js';
 import { createHomeProxies } from './wilds-homes.js';
 import { WildsTerrain } from './wilds-terrain.js';
 import type { Zone } from './zone.js';
@@ -68,6 +71,12 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
       // Ox-carts hauling goods along the open roads.
       const carts = createRoadTraffic(scene, material, low);
       carts.update(spawn.x, spawn.z);
+      // AURA's gale towers on the crests, seen from afar before their near build is raised round the walker.
+      const farTowerBuilder = new WorldBuilder({ low });
+      buildFarWindTowers(farTowerBuilder, windTowers());
+      const farTowers = farTowerBuilder.build(material);
+      farTowers.name = 'far-gale-towers';
+      scene.add(farTowers);
       return {
         update(dt, focus) {
           terrain.update(focus.x, focus.z);
@@ -87,7 +96,10 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
           return 'dirt_verge';
         },
         posts: () => [...city.posts(), ...country.posts()],
-        dispose() { terrain.dispose(); bridges.dispose(); city.dispose(); country.dispose(); homes.dispose(); ships.dispose(); carts.dispose(); },
+        dispose() { terrain.dispose(); bridges.dispose(); city.dispose(); country.dispose(); homes.dispose(); ships.dispose(); carts.dispose();
+          farTowers.removeFromParent();
+          farTowers.traverse(o => { if ('geometry' in o) (o as { geometry: { dispose(): void } }).geometry.dispose(); });
+        },
       };
     },
   });

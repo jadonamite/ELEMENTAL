@@ -39,7 +39,7 @@ const CAPTIONS: Record<string, string> = {
   'master-ignis': 'Master of IGNIS', 'master-aques': 'Master of AQUES', 'master-terra': 'Master of TERRA', 'master-aura': 'Master of AURA',
   robber: 'The robber', deserter: 'The deserter', lord: 'The empty seat', merchant: 'The merchant',
   'sindr-streets': 'Streets of Sindr', 'sindr-canal': 'The canal',
-  'nation-ignis': 'The forge city', 'nation-aques': 'The river delta', 'nation-terra': 'The canyon fortress', 'nation-aura': 'The wind towers',
+  'nation-ignis': 'The forge city', 'nation-aques': 'The river delta', 'nation-terra': 'The canyon fortress', 'nation-aura': 'The gale towers',
   'bending-fire': 'Bending fire', 'bending-water': 'Bending water', 'bending-earth': 'Bending earth', 'bending-air': 'Bending air',
   'allborn-statue': 'The sealed statue', 'world-boss': 'The nameless one', 'chromara-sentries': 'The Lord’s Sentries', 'border-fort': 'The border fort',
 };
