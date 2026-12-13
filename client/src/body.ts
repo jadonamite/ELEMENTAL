@@ -45,7 +45,7 @@ const BODY_PATH: Record<Sex, string> = {
   female: '/assets/characters/creator/female.glb',
 };
 
-export type OutfitId = 'rags' | 'shaper_ignis' | 'shaper_aques' | 'shaper_aura' | 'hush_ignis' | 'hush_aques' | 'hush_aura' | 'hush_terra' | 'robber' | 'deserter' | 'warlord_ignis' | 'soldier' | 'master_ignis';
+export type OutfitId = 'rags' | 'shaper_ignis' | 'shaper_aques' | 'shaper_aura' | 'hush_ignis' | 'hush_aques' | 'hush_aura' | 'hush_terra' | 'robber' | 'deserter' | 'warlord_ignis' | 'soldier' | 'master_ignis' | 'master_aques' | 'master_terra' | 'master_aura';
 
 interface Outfit {
   /** The outfit file per sex; a sex without one wears rags. */
@@ -92,6 +92,9 @@ const OUTFITS: Record<OutfitId, Outfit> = {
   warlord_ignis: { path: { female: '/assets/characters/people/warlord_ignis_female.glb' }, ...person() },
   soldier: { path: { male: '/assets/characters/people/soldier_male.glb' }, ...person() },
   master_ignis: { path: { male: '/assets/characters/people/master_ignis_male.glb' }, ...person() },
+  master_aques: { path: { male: '/assets/characters/people/master_aques_male.glb' }, ...person() },
+  master_terra: { path: { male: '/assets/characters/people/master_terra_male.glb' }, ...person() },
+  master_aura: { path: { male: '/assets/characters/people/master_aura_male.glb' }, ...person() },
 };
 const OUTFIT_FILES = new Set(Object.values(OUTFITS).flatMap(o => Object.values(o.path)));
 
