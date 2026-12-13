@@ -19,6 +19,8 @@ import { buildFarBloomeries } from './bloomery-build.js';
 import { bloomeries } from '../../../shared/src/world/atlas/bloomeries.js';
 import { buildFarHerbGardens } from './herb-garden-build.js';
 import { herbGardens } from '../../../shared/src/world/atlas/herb-gardens.js';
+import { buildFarQuarries } from './quarry-build.js';
+import { quarries } from '../../../shared/src/world/atlas/quarries.js';
 import { createHomeProxies } from './wilds-homes.js';
 import { WildsTerrain } from './wilds-terrain.js';
 import type { Zone } from './zone.js';
@@ -84,6 +86,7 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
       buildFarCliffHouses(farTowerBuilder, cliffHouses());
       buildFarBloomeries(farTowerBuilder, bloomeries());
       buildFarHerbGardens(farTowerBuilder, herbGardens());
+      buildFarQuarries(farTowerBuilder, quarries());
       const farTowers = farTowerBuilder.build(material);
       farTowers.name = 'far-gale-towers';
       scene.add(farTowers);

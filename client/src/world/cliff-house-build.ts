@@ -32,7 +32,7 @@ function place(t: CliffHouses, x: number, z: number): [number, number] {
 const groundAt = (t: CliffHouses, x: number, z: number): number => { const [wx, wz] = place(t, x, z); return worldGround(wx, wz).y; };
 
 /** A ladder in the frame, its foot at (x, y0, z0), leaning back to its top at (y1, z1): two rails and rungs. */
-function ladder(b: WorldBuilder, x: number, y0: number, z0: number, y1: number, z1: number): void {
+export function ladder(b: WorldBuilder, x: number, y0: number, z0: number, y1: number, z1: number): void {
   const rise = y1 - y0, run = z1 - z0, len = Math.hypot(rise, run), tilt = Math.atan2(run, rise);
   const my = (y0 + y1) / 2, mz = (z0 + z1) / 2;
   for (const sx of [-0.24, 0.24]) b.box('raw_timber', x + sx, my, mz, 0.07, len + 0.5, 0.07, { x: tilt });

@@ -37,7 +37,7 @@ function open(x: number, z: number): number | null {
  * The way out from a cliff at (x, z), if one rises behind it: steep for a good height a few metres back, the floor in
  * front and to either side level enough for the yard. With the yard's floor height.
  */
-function cliffAt(x: number, z: number): { yaw: number; y: number } | null {
+export function cliffAt(x: number, z: number): { yaw: number; y: number } | null {
   const y = open(x, z);
   if (y === null) return null;
   let best: { yaw: number; y: number; rise: number } | null = null;

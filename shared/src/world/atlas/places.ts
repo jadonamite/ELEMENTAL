@@ -23,6 +23,7 @@ import { WIND_TOWER_PLAN } from './wind-tower-plan.js';
 import { CLIFF_HOUSE_PLAN } from './cliff-house-plan.js';
 import { BLOOMERY_PLAN } from './bloomery-plan.js';
 import { HERB_GARDEN_PLAN } from './herb-garden-plan.js';
+import { QUARRY_PLAN } from './quarry-plan.js';
 import { WAYSIDE_PLAN } from './wayside-plan.js';
 
 /**
@@ -211,6 +212,11 @@ function herbGardenPlaces(): WorldPlace[] {
   return HERB_GARDEN_PLAN.map(t => ({ id: t.id, name: t.name, kind: 'landmark' as const, nation: 'AQUES' as const, x: Math.round(t.x), z: Math.round(t.z), radius: 22, tier: 3 as const }));
 }
 
+/** TERRA's quarries cut into the canyon walls out in the country (atlas/quarries.ts). */
+function quarryPlaces(): WorldPlace[] {
+  return QUARRY_PLAN.map(t => ({ id: t.id, name: t.name, kind: 'landmark' as const, nation: 'TERRA' as const, x: Math.round(t.x), z: Math.round(t.z), radius: 22, tier: 3 as const }));
+}
+
 /** The fishing landings on the shore below the hamlets near the sea (atlas/landings.ts), named for their hamlet. */
 function landingPlaces(): WorldPlace[] {
   return LANDING_PLAN.flatMap(l => {
@@ -227,7 +233,7 @@ function watchPlaces(): WorldPlace[] {
 
 export const WORLD_PLACES: readonly WorldPlace[] = [
   ...chromaraPlaces(), ...ignisPlaces(), ...HOME_ZONE_LIST.flatMap(homePlaces), ...digPlaces(), ...islePlaces(), ...hamletPlaces(), ...landingPlaces(), ...ruinPlaces(),
-  ...watchPlaces(), ...windTowerPlaces(), ...cliffHousePlaces(), ...bloomeryPlaces(), ...herbGardenPlaces(),
+  ...watchPlaces(), ...windTowerPlaces(), ...cliffHousePlaces(), ...bloomeryPlaces(), ...herbGardenPlaces(), ...quarryPlaces(),
 ];
 
 export const worldPlace = (id: string): WorldPlace | undefined => WORLD_PLACES.find(p => p.id === id);
