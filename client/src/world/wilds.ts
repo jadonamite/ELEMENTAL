@@ -55,7 +55,7 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
       dayGround: new Color(0x8d826c), nightGround: new Color(0x22201a),
       dayFog: new Color(0xc4d0d8), duskFog: new Color(0xe3bf98), nightFog: new Color(0x161a24),
     },
-    extras: ({ scene, world, surface, material, low }) => {
+    extras: ({ scene, world, surface, material, low, placeProps, lights }) => {
       const terrain = new WildsTerrain(scene, world, surface('dirt_verge') as MeshStandardMaterial,
         surface('basalt_rock_face') as MeshStandardMaterial, material('fresh_water'), low);
       terrain.prime(spawn.x, spawn.z);
@@ -71,7 +71,7 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
       const city = createCityStream(scene, world, material, low);
       city.update(spawn.x, spawn.z);
       // The country between: woods, brush and boulders of each land, waystones and hamlets along the roads.
-      const country = createCountryStream(scene, world, material, low);
+      const country = createCountryStream(scene, world, material, low, { placeProps, lights });
       country.update(spawn.x, spawn.z);
       // The home towns and their lands, raised as the walker comes within sight of them.
       const homes = createHomeProxies(scene, material, low);
