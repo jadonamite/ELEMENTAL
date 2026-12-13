@@ -96,16 +96,27 @@ Chain id 11155111. Addresses are also in `deployments/sepolia.json`.
 | Carried | `0x47A2BCD18a81d10dB7220f98F15f57D3D0B99bb6` |
 | Drawing | `0x95Fc929c373ea4ba96Deb6E2EDb2fab1456A511B` |
 | Loot | `0xC7245fD0E08df6840D70cB98c1D12A623331fb8A` |
-| Market | **[FILL AFTER DEPLOY]** |
-| Roads | **[FILL AFTER DEPLOY]** |
-| Gate | **[FILL AFTER DEPLOY]** |
-| Rumours | **[FILL AFTER DEPLOY]** |
-| Maps | **[FILL AFTER DEPLOY]** |
+| Market | `0x3f2a90945DB4D25A0Fa835801508f2f8DCFdE10d` |
+| Roads | `0xD6D2c0f55177707c5979cf983E0217eD98e5b015` |
+| Gate | `0x0847a4f6B2870d7EeDF4A6b70f8AF2a0b53b90f9` |
+| Rumours | `0x4890b57143a881bE8cfFa06b7DFb16171aA5D4de` |
+| Maps | `0x45E1248b3CF2783fc8A2f3CB90f77Fa93585DAF6` |
 | Treasury | `0xF64915f951Ef8a8307783B7feF702F856aDc01eB` |
 
 Supporting data: `deployments/items.json` (18 items), `deployments/loot-tables.json` (drop tables, including the treasure cache table), `deployments/rumour-tables.json` (the world event table).
 
-**[FILL AFTER DEPLOY: a link to one full round's transactions on a Sepolia explorer, if you want judges to follow one]**
+One full round on Sepolia (13 Dec 2026), a fresh wallet from sign-in to the counting house. Its purse ended at 720 and its bank at 100, read back by the player's own decryption:
+
+| Step | Transaction |
+|---|---|
+| The Drawing rolled for the wallet | [0x186c86c8...](https://sepolia.etherscan.io/tx/0x186c86c8f99a77cfe087405ad684d6d458f211adb9a89c3c025535e703f1faf8) |
+| The player reveals it | [0x85471f9c...](https://sepolia.etherscan.io/tx/0x85471f9c69dddbadd12214f33bd13d745c83176d57a561e92305d6a7325ea93b) |
+| The opening proven on chain | [0xb3326d47...](https://sepolia.etherscan.io/tx/0xb3326d477a5e01c04df869a135f3b5c1e142d74978afa0510fa7ec69644975a5) |
+| Arrival pouch from the treasury (1,000) | [0x7756c547...](https://sepolia.etherscan.io/tx/0x7756c54728f1aef2832fae5ba1c48b3732fbd22da8ef3995874817ed024bc0bd) |
+| Coin from a won fight (20) | [0x5752c192...](https://sepolia.etherscan.io/tx/0x5752c192875b5c4c1d32f6436d528987f2af66635ba520202bb19e0a54f15e2d) |
+| A sealed offer to a keeper | [0xbdab77b2...](https://sepolia.etherscan.io/tx/0xbdab77b2def3abb4c96a711cc01dfb9e4a84954b5eb6a1b43b76388e44a6a819) |
+| The keeper's answer opened (a deal) | [0x784f0e51...](https://sepolia.etherscan.io/tx/0x784f0e5193849ad1de30620d6ec5e8624e77195447b8db42c31a6ec2087c5014) |
+| Coin into the counting house (100) | [0x387cee9e...](https://sepolia.etherscan.io/tx/0x387cee9ef48497968cd060d04adc9f6add1288dc88ff0db845bda101b23047d3) |
 
 ## Architecture
 

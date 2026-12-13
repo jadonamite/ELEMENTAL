@@ -6,7 +6,10 @@ node_modules/
 .env
 .env.*
 *.sqlite
-contracts/
+# Only the chain client in contracts/holdings is built into the browser bundle.
+contracts/*
+!contracts/holdings
 /*.glb
 test-results/
 art/
+screens/
