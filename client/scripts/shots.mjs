@@ -58,9 +58,9 @@ const VIEWS = [
   // The other nations' home towns (step 8), each at its own anchors (hometowns.ts): arrival, master's post, square,
   // market, counting house, a back street, the east arch and its coach, and the road looking back in.
   ...Object.entries({
-    varda: { arrival: '-74,0,1.5708', master: '-58,-6,-1.5708', square: '-4,0,3.1416', market: '28,7,1.5708', counting: '-4,-30,3.1416', back: '-23,2,1.5708', arch: '56,0,1.5708', coach: '70,0,1.5708', back_in: '78,0,-1.5708' },
-    halda: { arrival: '0,44,3.1416', master: '10,44,2.356', square: '0,12,3.1416', market: '-28,4,-1.5708', counting: '0,-36,3.1416', back: '-15,18,0', arch: '44,0,1.5708', coach: '60,0,1.5708', back_in: '68,0,-1.5708' },
-    naust: { arrival: '0,42,3.1416', master: '-10,42,-2.356', square: '0,12,3.1416', market: '32,-16,3.1416', counting: '-34,-28,3.1416', back: '20,20,0', arch: '44,0,1.5708', coach: '58,0,1.5708', back_in: '66,0,-1.5708' },
+    keld: { arrival: '-74,0,1.5708', master: '-58,-6,-1.5708', square: '-4,0,3.1416', market: '28,7,1.5708', counting: '-4,-30,3.1416', back: '-23,2,1.5708', arch: '56,0,1.5708', coach: '70,0,1.5708', back_in: '78,0,-1.5708' },
+    rauk: { arrival: '0,44,3.1416', master: '10,44,2.356', square: '0,12,3.1416', market: '-28,4,-1.5708', counting: '0,-36,3.1416', back: '-15,18,0', arch: '44,0,1.5708', coach: '60,0,1.5708', back_in: '68,0,-1.5708' },
+    hjall: { arrival: '0,42,3.1416', master: '-10,42,-2.356', square: '0,12,3.1416', market: '32,-16,3.1416', counting: '-34,-28,3.1416', back: '20,20,0', arch: '44,0,1.5708', coach: '58,0,1.5708', back_in: '66,0,-1.5708' },
   }).flatMap(([town, v]) => [
     { town, name: `${town}-arrival`, view: v.arrival },
     { town, name: `${town}-master-post`, view: v.master },
@@ -72,9 +72,9 @@ const VIEWS = [
     { town, name: `${town}-coach-stop`, view: v.coach, arrive: 'coach' },
     { town, name: `${town}-looking-back`, view: v.back_in },
   ]),
-  // Each town's own character: Varda's Grand Canal from its middle bridge, Naust's High Town terraces from the lane below.
-  { town: 'varda', name: 'varda-grand-canal', view: '0,21,1.5708' },
-  { town: 'naust', name: 'naust-high-town', view: '-63,-16,3.1416' },
+  // Each town's own character: Keld's Grand Canal from its middle bridge, Hjall's High Town terraces from the lane below.
+  { town: 'keld', name: 'keld-grand-canal', view: '0,21,1.5708' },
+  { town: 'hjall', name: 'hjall-high-town', view: '-63,-16,3.1416' },
 ];
 const HOURS = [{ tag: 'day', night: 0 }, { tag: 'dusk', night: 0.5 }];
 

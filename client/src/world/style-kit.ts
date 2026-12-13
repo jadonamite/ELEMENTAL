@@ -60,8 +60,8 @@ const rich = (rank: Rank): boolean => rank === 'guild' || rank === 'noble';
 
 /**
  * How a town's houses are roofed, by the land they stand in. Sindr's (and Chromara's) are curved tile roofs; a
- * nation's home town builds its own way: Varda's delta houses under low, wide boat-eaved roofs, Halda's canyon houses
- * flat-roofed behind parapets with beam ends out of the walls, Naust's cliff houses under steep, narrow-ridged roofs
+ * nation's home town builds its own way: Keld's delta houses under low, wide boat-eaved roofs, Rauk's canyon houses
+ * flat-roofed behind parapets with beam ends out of the walls, Hjall's cliff houses under steep, narrow-ridged roofs
  * that shed the wind.
  */
 export type HouseForm = 'tile' | 'delta' | 'canyon' | 'cliff';

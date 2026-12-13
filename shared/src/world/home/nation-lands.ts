@@ -151,7 +151,7 @@ const ROAD_BLEND = 16;
 const PAD_BLEND = 40;
 /** How far a cut must fall below a road for the road to cross it on a bridge. */
 export const BRIDGE_DROP = 1.2;
-/** Where the heights' brink runs, south of Naust's parapet (the town's wall stands at z 56 to 59). */
+/** Where the heights' brink runs, south of Hjall's parapet (the town's wall stands at z 56 to 59). */
 const BRINK_Z = 66;
 /** Steepest grade a road climbs. */
 export const ROAD_GRADE = 0.12;

@@ -2,7 +2,7 @@ import type { NationLand } from './nation-lands.js';
 
 /**
  * The Ochre Reaches, TERRA (docs/LORE.md: an ochre canyon fortress cut into cliffs, the richest nation after
- * Chromara). Halda stands on a canyon floor among layered mesas; the roads run the floors between them.
+ * Chromara). Rauk stands on a canyon floor among layered mesas; the roads run the floors between them.
  *
  * - Dunmar, the ochre mine in the north-west, up the Mine Road off the Saltroad.
  * - The Saltroad Serai, the caravan halt at the western end of the Saltroad.
@@ -15,7 +15,7 @@ import type { NationLand } from './nation-lands.js';
 const EAST = Math.PI / 2;
 
 export const TERRA_LAND: NationLand = {
-  zone: 'halda', nation: 'TERRA', name: 'The Ochre Reaches', relief: 'canyon', seed: 2203,
+  zone: 'rauk', nation: 'TERRA', name: 'The Ochre Reaches', relief: 'canyon', seed: 2203,
   bounds: { x0: -1500, x1: 1500, z0: -1100, z1: 1100 },
   view: 420,
   water: null,

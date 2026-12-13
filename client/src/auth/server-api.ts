@@ -234,8 +234,8 @@ export async function postRising(token?: string, guestTicket?: string | null): P
  * Where a player can be besides Sindr and the nation: the capital, the three home towns, or out in the open world
  * between the places, on foot.
  */
-export type TravelTown = 'chromara' | 'varda' | 'halda' | 'naust' | 'wilds';
-const TRAVEL_TOWNS: readonly string[] = ['chromara', 'varda', 'halda', 'naust', 'wilds'];
+export type TravelTown = 'chromara' | 'keld' | 'rauk' | 'hjall' | 'wilds';
+const TRAVEL_TOWNS: readonly string[] = ['chromara', 'keld', 'rauk', 'hjall', 'wilds'];
 
 /** Where this player is, and for the open world the world point and facing they left it at. */
 export interface Travel { zone: TravelTown; at?: { x: number; y: number; z: number; facing: number } }

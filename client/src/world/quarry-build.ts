@@ -7,7 +7,7 @@ import { ladder } from './cliff-house-build.js';
 /**
  * One of TERRA's quarries (shared/src/world/atlas/quarries.ts): a canyon wall of ochre sandstone cut back in three
  * steps, a row of blocks half cut out of the lowest ledge, a timber derrick swinging a block down from it, the dressed
- * blocks stacked in the yard for the carts to Halda, one roped to a sledge, a heap of spoil, the cutters' awning with
+ * blocks stacked in the yard for the carts to Rauk, one roped to a sledge, a heap of spoil, the cutters' awning with
  * their tools, water and sacks, a ladder up to the ledge, the quarry master and the cutters at work. The cut faces out
  * along the quarry's yaw; the wall is behind it.
  */

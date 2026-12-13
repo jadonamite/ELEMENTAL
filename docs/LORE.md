@@ -107,6 +107,19 @@ Agreed 29 Oct. The plot here will be refined later.
 | TERRA | Ochre | A canyon fortress cut into ochre cliffs |
 | AURA | Pale white | High cliffs: wind towers and rope bridges |
 
+### Home towns and masters (13 Dec)
+
+Each nation's home town is where its newly risen start, and its master trains them there. The names are Old Norse words, chosen for what each place is.
+
+| Nation | Land | Home town | Town name means | Master | Master's name means |
+| --- | --- | --- | --- | --- | --- |
+| IGNIS | The volcanic forge land | Sindr | Cinder, slag (Old Norse *sindr*) | Brandr | Brand, burning stick (Old Norse *brandr*) |
+| AQUES | The Azure Delta | Keld | Spring, well (Old Norse *kelda*) | Eir | The healing figure of Norse myth |
+| TERRA | The Ochre Reaches | Rauk | A sculpted limestone rock stack | Hroth | Renown, glory (Old Norse *hróðr*) |
+| AURA | The Pale Heights | Hjall | A raised platform (Old Norse *hjallr*) | Svali | Cool (Old Norse *svalr*) |
+
+Chromara, the Lord's city at the centre, keeps its name. Keld, Rauk and Hjall were named Varda, Halda and Naust before 13 Dec, and their masters Lynne, Orik and Zephyr; the game still reads saves made under the old town names.
+
 ### Character of each nation (30 Oct)
 - **IGNIS:** at war with everyone. Arrogant, ambitious, the most influential nation.
 - **TERRA:** the richest nation after Chromara.

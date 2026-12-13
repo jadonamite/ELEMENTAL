@@ -41,8 +41,8 @@ export interface WalkHost {
 }
 
 const NAMES: Record<WalkScene, string> = {
-  sindr: 'IGNIS', chromara: 'the Edict Quarter', varda: 'Varda and the delta', halda: 'Halda and the canyons',
-  naust: 'Naust and the heights', wilds: 'the open road',
+  sindr: 'IGNIS', chromara: 'the Edict Quarter', keld: 'Keld and the delta', rauk: 'Rauk and the canyons',
+  hjall: 'Hjall and the heights', wilds: 'the open road',
 };
 
 /**

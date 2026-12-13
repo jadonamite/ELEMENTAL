@@ -1,5 +1,5 @@
 import { MissionEncounter, townPosition } from '../story/missionEncounter.js';
-import { advanceMission, coachBoarding, coachRoutes, edictRuling, homeTownOf, isHomeZone, roadBand, TREASURY_ACCOUNT_ID, type CoachTown, type RoadBand } from '@elements/shared';
+import { advanceMission, coachBoarding, coachRoutes, currentZone, edictRuling, homeTownOf, isHomeZone, roadBand, TREASURY_ACCOUNT_ID, type CoachTown, type RoadBand } from '@elements/shared';
 import { leftByCoach, payFare } from '../economy/coachService.js';
 import { adjustChainCredit, chainCredit, recordTransaction } from '../economy/ledgerService.js';
 import { hasActiveBounty } from '../economy/crimeService.js';
@@ -230,7 +230,8 @@ export class ZoneEconomy {
   boardCoach(id: string, asked?: unknown): { events: EconEvent[]; ride?: { from: CoachTown; to: CoachTown; fare: number } } {
     const p = this.world.players.get(id);
     const town = this.coachTown();
-    const to = town && coachRoutes(town).includes(asked as CoachTown) ? asked as CoachTown : undefined;
+    const wanted = typeof asked === 'string' ? currentZone(asked) : asked;
+    const to = town && coachRoutes(town).includes(wanted as CoachTown) ? wanted as CoachTown : undefined;
     const refuse = (error: string): { events: EconEvent[] } => ({ events: [{ to: id, type: 'coach', body: { ok: false, error } }] });
     if (!p || !town) return refuse('There is no coach here');
     if (asked !== undefined && !to) return refuse('No coach runs there from here');

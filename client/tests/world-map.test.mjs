@@ -5,10 +5,10 @@ import { fileURLToPath } from 'node:url';
 
 test('the world map draws every nation, the capital and the roads, with no stale "not in this build" texts', async () => {
   const { globalMapMarkup } = await import('../src/ui/global-map.ts');
-  for (const html of [globalMapMarkup(true, 'sindr'), globalMapMarkup(true, 'varda'), globalMapMarkup(false)]) {
+  for (const html of [globalMapMarkup(true, 'sindr'), globalMapMarkup(true, 'keld'), globalMapMarkup(false)]) {
     assert.ok(html.includes('class="world-map"'));
     assert.ok(html.includes('world-ground'));
-    for (const name of ['IGNIS', 'AQUES', 'TERRA', 'AURA', 'CHROMARA', 'Sindr', 'Varda', 'Halda', 'Naust', "The Lord's Spire"])
+    for (const name of ['IGNIS', 'AQUES', 'TERRA', 'AURA', 'CHROMARA', 'Sindr', 'Keld', 'Rauk', 'Hjall', "The Lord's Spire"])
       assert.ok(html.includes(name), `${name} is on the map`);
     assert.ok(!/not in this build|not available yet|not playable/i.test(html), 'no stale texts');
     assert.ok((html.match(/class="world-road /g) ?? []).length > 40, 'the roads are drawn');
@@ -18,7 +18,7 @@ test('the world map draws every nation, the capital and the roads, with no stale
 
 test('the map opens on the region the player stands in', async () => {
   const { globalMapMarkup } = await import('../src/ui/global-map.ts');
-  assert.match(globalMapMarkup(true, 'halda'), /atlas-region is-current" data-region="TERRA"/);
+  assert.match(globalMapMarkup(true, 'rauk'), /atlas-region is-current" data-region="TERRA"/);
   assert.match(globalMapMarkup(true, 'chromara'), /atlas-region is-current" data-region="CHROMARA"/);
   assert.match(globalMapMarkup(true, 'sindr'), /atlas-region is-current" data-region="IGNIS"/);
 });
@@ -26,9 +26,9 @@ test('the map opens on the region the player stands in', async () => {
 test('a position in any zone lands at its place on the world map', async () => {
   const { zonePointToWorld, worldPercent } = await import('../src/ui/world-map.ts');
   const { worldPlace } = await import('../../shared/src/world/atlas/places.ts');
-  const varda = worldPlace('varda');
-  const p = zonePointToWorld('varda', 0, 0);
-  assert.ok(Math.hypot(p.x - varda.x, p.z - varda.z) < 200);
+  const keld = worldPlace('keld');
+  const p = zonePointToWorld('keld', 0, 0);
+  assert.ok(Math.hypot(p.x - keld.x, p.z - keld.z) < 200);
   assert.equal(zonePointToWorld('arena', 0, 0), null);
   const c = worldPercent(0, 0);
   assert.equal(c.left, 50); assert.equal(c.top, 50);

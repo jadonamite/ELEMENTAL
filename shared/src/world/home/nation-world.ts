@@ -10,7 +10,7 @@ import { landGround, landHeight, standHeight, type NationLand, type WildZone } f
  * town's own metres, keyed by its zone.
  */
 
-export const NATION_LANDS: Readonly<Record<HomeZone, NationLand>> = { varda: AQUES_LAND, halda: TERRA_LAND, naust: AURA_LAND };
+export const NATION_LANDS: Readonly<Record<HomeZone, NationLand>> = { keld: AQUES_LAND, rauk: TERRA_LAND, hjall: AURA_LAND };
 
 export function nationLandOf(zone: string | null | undefined): NationLand | null {
   return zone && Object.hasOwn(NATION_LANDS, zone) ? NATION_LANDS[zone as HomeZone] : null;
@@ -143,15 +143,15 @@ export function nationShrineAt(zone: string, x: number, z: number, reach: number
 
 /** Open, dry ground in each land where a cache may be buried: 128 metres a side, corners in town metres. */
 export const NATION_DIG_SQUARES = [
-  { id: 'varda_reed_meadows', zone: 'varda', name: 'The reed meadows south of Varda', near: 'Varda', cornerX: -420, cornerZ: 260, size: 128 },
-  { id: 'varda_weir_fields', zone: 'varda', name: 'The fields below Weir Station', near: 'Weir Station', cornerX: 120, cornerZ: -470, size: 128 },
-  { id: 'varda_infirmary_lawns', zone: 'varda', name: 'The lawns of Mereside Infirmary', near: 'Mereside Infirmary', cornerX: 1000, cornerZ: -80, size: 128 },
-  { id: 'halda_serai_flats', zone: 'halda', name: 'The flats by the Saltroad Serai', near: 'Saltroad Serai', cornerX: -1100, cornerZ: 220, size: 128 },
-  { id: 'halda_bastion_floor', zone: 'halda', name: "The canyon floor below the Lord's Bastion", near: "The Lord's Bastion", cornerX: 960, cornerZ: -300, size: 128 },
-  { id: 'halda_granary_steps', zone: 'halda', name: 'The steps under the High Granary', near: 'High Granary', cornerX: 330, cornerZ: 570, size: 128 },
-  { id: 'naust_gull_downs', zone: 'naust', name: 'The downs behind Gullwatch', near: 'Gullwatch', cornerX: -1020, cornerZ: -360, size: 128 },
-  { id: 'naust_loom_leas', zone: 'naust', name: 'The leas below the Loom of Gales', near: 'Loom of Gales', cornerX: 300, cornerZ: -390, size: 128 },
-  { id: 'naust_skyrest_pasture', zone: 'naust', name: 'The high pasture at Skyrest', near: 'Skyrest', cornerX: -370, cornerZ: -1060, size: 128 },
+  { id: 'keld_reed_meadows', zone: 'keld', name: 'The reed meadows south of Keld', near: 'Keld', cornerX: -420, cornerZ: 260, size: 128 },
+  { id: 'keld_weir_fields', zone: 'keld', name: 'The fields below Weir Station', near: 'Weir Station', cornerX: 120, cornerZ: -470, size: 128 },
+  { id: 'keld_infirmary_lawns', zone: 'keld', name: 'The lawns of Mereside Infirmary', near: 'Mereside Infirmary', cornerX: 1000, cornerZ: -80, size: 128 },
+  { id: 'rauk_serai_flats', zone: 'rauk', name: 'The flats by the Saltroad Serai', near: 'Saltroad Serai', cornerX: -1100, cornerZ: 220, size: 128 },
+  { id: 'rauk_bastion_floor', zone: 'rauk', name: "The canyon floor below the Lord's Bastion", near: "The Lord's Bastion", cornerX: 960, cornerZ: -300, size: 128 },
+  { id: 'rauk_granary_steps', zone: 'rauk', name: 'The steps under the High Granary', near: 'High Granary', cornerX: 330, cornerZ: 570, size: 128 },
+  { id: 'hjall_gull_downs', zone: 'hjall', name: 'The downs behind Gullwatch', near: 'Gullwatch', cornerX: -1020, cornerZ: -360, size: 128 },
+  { id: 'hjall_loom_leas', zone: 'hjall', name: 'The leas below the Loom of Gales', near: 'Loom of Gales', cornerX: 300, cornerZ: -390, size: 128 },
+  { id: 'hjall_skyrest_pasture', zone: 'hjall', name: 'The high pasture at Skyrest', near: 'Skyrest', cornerX: -370, cornerZ: -1060, size: 128 },
 ] as const;
 
 /** Work out every land's ground now (a few hundred milliseconds each), rather than at the first dig or step. */

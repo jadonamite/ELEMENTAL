@@ -2,7 +2,7 @@ import { MILL_PLAN } from './mill-plan.js';
 
 /**
  * AURA's tower mills on its open leas (LORE.md: AURA is the nation of the gales, "high cliffs: wind towers"; the Loom
- * of Gales grinds Naust's corn): a lone mill on a low rise where the gale is steady, its sails turned into it, the
+ * of Gales grinds Hjall's corn): a lone mill on a low rise where the gale is steady, its sails turned into it, the
  * miller's house beside it, a fold of sheep, the grain carted in and the meal carted off. Each stands at (x, z), the
  * mill tower's foot, its floor at `y`, its sails looking along `yaw`. Worked out in atlas/mill-sites.ts and written
  * down in atlas/mill-plan.ts.

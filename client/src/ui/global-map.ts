@@ -15,7 +15,7 @@ export type MapRegion = 'IGNIS' | 'AQUES' | 'TERRA' | 'AURA' | 'CHROMARA';
 
 export interface GlobalMapOptions {
   inTown: boolean;
-  /** The zone the player stands in ('sindr', 'chromara', 'varda' ...), to place them on the world map. */
+  /** The zone the player stands in ('sindr', 'chromara', 'keld' ...), to place them on the world map. */
   zone?: string | undefined;
   navigateToSindr: () => void;
   shrineState?: ShrineState | undefined;
@@ -36,9 +36,9 @@ const MAX_ZOOM = 14;
 const REGIONS: ReadonlyArray<{ id: MapRegion; name: string; subtitle: string; detail: string }> = [
   { id: 'CHROMARA', name: 'CHROMARA', subtitle: 'The Lord’s capital', detail: 'The capital at the heart of the world. The Edict Quarter, the market, the treasury and the Arena stand inside three rings of canals and wards, and the Hollow lies under the south gate. Four bridges carry the march roads over the straits to the nations.' },
   { id: 'IGNIS', name: 'IGNIS', subtitle: 'The forge nation', detail: 'Ash, pine and lava under the Forge Mountain, from the East Border Fort on the strait to Salt Quay on the open sea. Light a shrine to wake there after a fall, and travel between the ones you have lit.' },
-  { id: 'AQUES', name: 'AQUES', subtitle: 'The river nation', detail: 'The Azure and the Tilt wind through water meadows and meres to Varda and the sea at Saltmere. The Delta Road crosses the south strait from the capital to Weir Station.' },
-  { id: 'TERRA', name: 'TERRA', subtitle: 'The ochre nation', detail: 'Mesas and canyons cut by the Ochre Rift, with Halda under the Lord’s Bastion. The West March Road crosses the strait from the capital to the Bastion.' },
-  { id: 'AURA', name: 'AURA', subtitle: 'The high nation', detail: 'A plateau over the North March cliffs, climbing north to the snows. Naust stands on the cliff edge facing the capital, with the Lord’s Spire above it.' },
+  { id: 'AQUES', name: 'AQUES', subtitle: 'The river nation', detail: 'The Azure and the Tilt wind through water meadows and meres to Keld and the sea at Saltmere. The Delta Road crosses the south strait from the capital to Weir Station.' },
+  { id: 'TERRA', name: 'TERRA', subtitle: 'The ochre nation', detail: 'Mesas and canyons cut by the Ochre Rift, with Rauk under the Lord’s Bastion. The West March Road crosses the strait from the capital to the Bastion.' },
+  { id: 'AURA', name: 'AURA', subtitle: 'The high nation', detail: 'A plateau over the North March cliffs, climbing north to the snows. Hjall stands on the cliff edge facing the capital, with the Lord’s Spire above it.' },
 ];
 
 /** The region a zone lies in, or none outside the world (the arena, the menus). */

@@ -334,33 +334,33 @@ function worldRoads(): WorldRoad[] {
   const m = CHROMARA_CITY.moat;
   return [
     { id: 'world:east_march', name: 'The East March Road', kind: 'march', nation: 'IGNIS', points: [[m, 0], [14300, 60], [15400, -40], ignisEnd('fort', 'first')] },
-    { id: 'world:west_march', name: 'The West March Road', kind: 'march', nation: 'TERRA', points: [[-m, 0], [-13900, -60], [-15200, 40], endOf('halda', 'bastion_way')] },
-    { id: 'world:cliff_road', name: 'The Cliff Road', kind: 'march', nation: 'AURA', points: [[0, -m], [380, -13650], [700, -14600], [900, -15400], endOf('naust', 'spire_road')] },
+    { id: 'world:west_march', name: 'The West March Road', kind: 'march', nation: 'TERRA', points: [[-m, 0], [-13900, -60], [-15200, 40], endOf('rauk', 'bastion_way')] },
+    { id: 'world:cliff_road', name: 'The Cliff Road', kind: 'march', nation: 'AURA', points: [[0, -m], [380, -13650], [700, -14600], [900, -15400], endOf('hjall', 'spire_road')] },
     {
       id: 'world:delta_road', name: 'The Delta Road', kind: 'march', nation: 'AQUES',
-      points: [[0, m], [-200, 15400], [-60, 18200], [220, 21000], [320, 23200], [360, 24600], endOf('varda', 'mill_road')],
+      points: [[0, m], [-200, 15400], [-60, 18200], [220, 21000], [320, 23200], [360, 24600], endOf('keld', 'mill_road')],
     },
     {
       id: 'world:ashen_way', name: 'The Ashen Way', kind: 'way', nation: 'WILD',
       // Down off IGNIS's heights in switchbacks across the face of the escarpment to the plateau, then to the shore.
       points: [ignisEnd('north', 'last'), [22300, -8900], [20600, -8950], [21900, -9450], [20600, -9750], [20800, -10500], [21000, -11300], [21000, -12900], [18600, -15400], [16400, -15700], [14600, -15600], [13600, -17200],
-        [13000, -18800], [11200, -18600], [7600, -18200], [3600, -17600], endOf('naust', 'stair_track')],
+        [13000, -18800], [11200, -18600], [7600, -18200], [3600, -17600], endOf('hjall', 'stair_track')],
     },
     {
       id: 'world:tide_way', name: 'The Tide Way', kind: 'way', nation: 'WILD',
       // Round the east of the coast ridge, along the low shore, and out over the strait.
       points: [ignisEnd('ash', 'last'), [24500, 9300], [24300, 10400], [22600, 10800], [20400, 12600], [19400, 13200], [17200, 14400], [15200, 15600], [12400, 18400], [10600, 19800],
-        [6800, 21000], [4200, 23600], [2400, 25600], endOf('varda', 'march_road')],
+        [6800, 21000], [4200, 23600], [2400, 25600], endOf('keld', 'march_road')],
     },
     {
       id: 'world:silt_way', name: 'The Silt Way', kind: 'way', nation: 'WILD',
-      points: [endOf('varda', 'fen_track'), [-3600, 24800], [-7000, 22400], [-9800, 20200], [-11400, 19400], [-13000, 17400], [-14400, 15600],
-        [-16000, 11000], [-15700, 8400], [-15600, 4000], endOf('halda', 'granary_road')],
+      points: [endOf('keld', 'fen_track'), [-3600, 24800], [-7000, 22400], [-9800, 20200], [-11400, 19400], [-13000, 17400], [-14400, 15600],
+        [-16000, 11000], [-15700, 8400], [-15600, 4000], endOf('rauk', 'granary_road')],
     },
     {
       id: 'world:gale_way', name: 'The Gale Way', kind: 'way', nation: 'WILD',
-      points: [endOf('halda', 'mine_road'), [-16800, -3500], [-16600, -8000], [-15800, -11000], [-14600, -15400], [-13200, -17400], [-11600, -19400],
-        [-10400, -17600], [-8000, -16800], [-4800, -15600], endOf('naust', 'gull_road')],
+      points: [endOf('rauk', 'mine_road'), [-16800, -3500], [-16600, -8000], [-15800, -11000], [-14600, -15400], [-13200, -17400], [-11600, -19400],
+        [-10400, -17600], [-8000, -16800], [-4800, -15600], endOf('hjall', 'gull_road')],
     },
   ];
 }

@@ -90,7 +90,7 @@ test('with Rumours.sol the director keeps no roll of its own: the board shows a 
     await rumourChainSettled();
     const opened = boardRumours(null, rumourOpensBy(t0) + 1, db).opened[0]!;
     assert.equal(opened.onChain, true);
-    assert.match(opened.words, /caravan.*Varda/);
+    assert.match(opened.words, /caravan.*Keld/);
     assert.ok(db.prepare("SELECT 1 FROM world_director_events WHERE id = 'rumour_1' AND event_type = 'caravan' AND nation = 'AQUES'").get());
   } finally {
     useRumourChain(null);

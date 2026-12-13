@@ -22,7 +22,7 @@ test('A Sentry fines each red flag once, only at a post in Sindr, and the flag s
   addRedFlag(player, 'Brawling in the street', db);
   // Out of a Sentry's sight, or in another zone, nobody fines.
   assert.equal(fineOnSight(player, 'sindr', post.x + CRIME_CONFIG.sentrySightMetres + 5, post.z, db).action, 'ignore');
-  assert.equal(fineOnSight(player, 'varda', post.x, post.z, db).action, 'ignore');
+  assert.equal(fineOnSight(player, 'keld', post.x, post.z, db).action, 'ignore');
 
   const fine = fineOnSight(player, 'sindr', post.x + 2, post.z, db);
   assert.deepEqual(fine, { action: 'fine', amount: CRIME_CONFIG.sentryFinePerFlag, flags: 1 });

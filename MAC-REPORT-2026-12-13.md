@@ -51,7 +51,7 @@ On this Mac, not in git: `~/Projects/jadonamite/ELEMENTAL/screens/` (towns) and 
 Broken, bare or unfinished next to Sindr:
 
 - **The open world** (roads, bridges, isles) is the furthest behind: flat untextured hills, march roads that are dark walled channels, a white void past the moat bridge walls instead of water, isles of sand with a few trees. The walker lands mid-fall in most shots because the script sets them down at height 0. The open world's 40 townsfolk all start at one point, the walker's own spot (`wildsWalkAround` in `client/src/world/wilds.ts` gives the crowd a single seed), so a bridge or a bare isle opens with a packed crowd around the player.
-- **Varda, Halda, Naust** are dense and full of people but built from Sindr's kit: the same houses, red trim and lanterns. Varda has no water and Naust has no height. Halda's arrival and master's post have blue awning planes tilted up into the sky. Varda's south quarter is a flat grey slab in front of a row of houses.
+- **Keld, Rauk, Hjall** are dense and full of people but built from Sindr's kit: the same houses, red trim and lanterns. Keld has no water and Hjall has no height. Rauk's arrival and master's post have blue awning planes tilted up into the sky. Keld's south quarter is a flat grey slab in front of a row of houses.
 - **Sindr:** the Great Forge view is an empty dirt field, the Allborn master's-hall view sits inside a wooden wall facing a flat water plane, and the east-gate coach stop shows no coach.
 - **Chromara** holds up best. The treasury view has a floating slab overhead; the Allborn statue reads as a blue box on a cone.
 - **The Hollow:** a blocky boss on a bare floor.
@@ -70,4 +70,4 @@ Broken, bare or unfinished next to Sindr:
 
 - main is the deploy branch. A push to main builds the client on Vercel project `elemental` (which now holds elements.namite.xyz) and the server on Railway `elemental-server`.
 - The old Vercel project `elements` (from the ELEMENTS repo) keeps elements-olive-six.vercel.app and is otherwise untouched; moving the domain back reverses this.
-- Still behind Sindr after the world merge: Varda's grand canal is a dry dark slab, Halda is flat orange blocks, Naust is a bare square under blank towers; the wilds hills are untextured, the moat bridge view looks into a rock face over a void, and townsfolk still bunch round the walker.
+- Still behind Sindr after the world merge: Keld's grand canal is a dry dark slab, Rauk is flat orange blocks, Hjall is a bare square under blank towers; the wilds hills are untextured, the moat bridge view looks into a rock face over a void, and townsfolk still bunch round the walker.

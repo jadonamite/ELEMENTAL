@@ -62,7 +62,7 @@ test('every wild isle has dry ground at its middle', () => {
 });
 
 test('zone points go to the world and back unchanged', () => {
-  for (const zone of ['sindr', 'chromara', 'varda', 'halda', 'naust'] as const) {
+  for (const zone of ['sindr', 'chromara', 'keld', 'rauk', 'hjall'] as const) {
     const w = zonePointToWorld(zone, 120, 4, -80), back = worldPointToZone(zone, w.x, w.y, w.z);
     assert.ok(Math.abs(back.x - 120) < 1e-6 && Math.abs(back.y - 4) < 1e-6 && Math.abs(back.z + 80) < 1e-6, zone);
   }
@@ -76,7 +76,7 @@ test('the scene a walker is in holds on the line, and hands over past it', () =>
   assert.equal(walkSceneAt(q.x1 + 10, 0, 'wilds'), 'wilds');
   assert.equal(walkSceneAt(q.x1 + 60, 0, 'chromara'), 'wilds');
   // A home land.
-  for (const zone of ['varda', 'halda', 'naust'] as const) {
+  for (const zone of ['keld', 'rauk', 'hjall'] as const) {
     const o = ZONE_ORIGINS[zone], b = NATION_LANDS[zone].bounds;
     assert.equal(walkSceneAt(o.x, o.z + (b.z0 + b.z1) / 2), zone);
     assert.equal(walkSceneAt(o.x + b.x1 + HOME_EXIT / 2, o.z, zone), zone);

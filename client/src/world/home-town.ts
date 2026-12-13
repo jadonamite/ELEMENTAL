@@ -9,8 +9,8 @@ import { createWalledTown, type TownLook } from './walled-town.js';
 import type { Zone } from './zone.js';
 
 /**
- * Each home town's light through the day. Varda lies low on the delta under a damp blue haze; Halda's canyon is warm
- * ochre and dusty; Naust stands high in thin, pale, cold air.
+ * Each home town's light through the day. Keld lies low on the delta under a damp blue haze; Rauk's canyon is warm
+ * ochre and dusty; Hjall stands high in thin, pale, cold air.
  */
 const LOOKS: Record<HomeNation, TownLook> = {
   AQUES: {

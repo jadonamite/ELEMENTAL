@@ -18,11 +18,11 @@ import type { HomeZone } from '../home/hometowns.js';
  * - IGNIS (16 by 18 km, the nation around Sindr) lies east of the city. Its land border with the highlands is its
  *   west side, where the East Border Fort stands over the road to Chromara's East Bridge (the capital's east
  *   march: the fort keeps the capital's eastern border); its east and south-east coasts are the open sea.
- * - TERRA's walkable land, the Ochre Reaches round Halda, lies west of the city with the Lord's Bastion at the
+ * - TERRA's walkable land, the Ochre Reaches round Rauk, lies west of the city with the Lord's Bastion at the
  *   march facing the West Bridge; the rest of TERRA's canyons run on west to the Salt Coast.
- * - AURA's Pale Heights lie north: Naust on the southern cliff edge of the plateau, looking down over the North
+ * - AURA's Pale Heights lie north: Hjall on the southern cliff edge of the plateau, looking down over the North
  *   March to the city, the Lord's Spire guarding the Cliff Road up from the North Bridge.
- * - AQUES's Azure Delta lies south: the Azure and the Tilt run from the northern meres down past Varda to the sea at
+ * - AQUES's Azure Delta lies south: the Azure and the Tilt run from the northern meres down past Keld to the sea at
  *   Saltmere; the Delta Road runs up the Tilt from Mereside Infirmary to the South Bridge.
  */
 
@@ -88,9 +88,9 @@ export const ZONE_ORIGINS: Readonly<Record<WorldZone, { x: number; z: number }>>
   ashfield: { x: 7500 + IGNIS_OFFSET.x, z: 8820 + IGNIS_OFFSET.z },
   chromara: { x: 0, z: 0 },
   hollow: { x: 0, z: 220 },
-  halda: { x: -18000, z: 150 },
-  naust: { x: 0, z: -16700 },
-  varda: { x: 0, z: 26000 },
+  rauk: { x: -18000, z: 150 },
+  hjall: { x: 0, z: -16700 },
+  keld: { x: 0, z: 26000 },
 };
 
 export const isWorldZone = (zone: string): zone is WorldZone => Object.hasOwn(ZONE_ORIGINS, zone);
@@ -108,7 +108,7 @@ export const worldToIgnis = (x: number, z: number): { x: number; z: number } => 
 
 /** Which nation each zone belongs to. */
 export const ZONE_NATION: Readonly<Record<WorldZone, WorldNation>> = {
-  sindr: 'IGNIS', ashfield: 'IGNIS', chromara: 'CHROMARA', hollow: 'CHROMARA', varda: 'AQUES', halda: 'TERRA', naust: 'AURA',
+  sindr: 'IGNIS', ashfield: 'IGNIS', chromara: 'CHROMARA', hollow: 'CHROMARA', keld: 'AQUES', rauk: 'TERRA', hjall: 'AURA',
 };
 
 // --- Land ---------------------------------------------------------------------------------------------------------

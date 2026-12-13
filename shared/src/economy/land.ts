@@ -82,8 +82,8 @@ function fieldAt(f: { zone: string; name: string; nation: Element; prefix: strin
 /**
  * The fields by nation. IGNIS has the Ashfield outside Sindr's East Gate, a zone of its own reached by the field
  * road; Sindr's road post stands inside the East Gate on the north side of Cinder Row, clear of the coach. The other
- * nations' fields lie in their home town's land, out of a town gate: the Reedmere north of Varda, the Ochre Shelf
- * south of Halda, the High Leas north of Naust.
+ * nations' fields lie in their home town's land, out of a town gate: the Reedmere north of Keld, the Ochre Shelf
+ * south of Rauk, the High Leas north of Hjall.
  */
 export const LAND_FIELDS: Partial<Record<Element, LandField>> = {
   IGNIS: {
@@ -95,9 +95,9 @@ export const LAND_FIELDS: Partial<Record<Element, LandField>> = {
     bounds: { x0: -34, x1: 34, z0: -72, z1: 70 },
     plots: sitesFor('ignis'),
   },
-  AQUES: fieldAt({ zone: 'varda', name: 'The Reedmere', nation: 'AQUES', prefix: 'aques', gateX: 22, gateZ: -104, dir: -1 }),
-  TERRA: fieldAt({ zone: 'halda', name: 'The Ochre Shelf', nation: 'TERRA', prefix: 'terra', gateX: 14, gateZ: 92, dir: 1 }),
-  AURA: fieldAt({ zone: 'naust', name: 'The High Leas', nation: 'AURA', prefix: 'aura', gateX: 0, gateZ: -100, dir: -1 }),
+  AQUES: fieldAt({ zone: 'keld', name: 'The Reedmere', nation: 'AQUES', prefix: 'aques', gateX: 22, gateZ: -104, dir: -1 }),
+  TERRA: fieldAt({ zone: 'rauk', name: 'The Ochre Shelf', nation: 'TERRA', prefix: 'terra', gateX: 14, gateZ: 92, dir: 1 }),
+  AURA: fieldAt({ zone: 'hjall', name: 'The High Leas', nation: 'AURA', prefix: 'aura', gateX: 0, gateZ: -100, dir: -1 }),
 };
 
 /** Whether a field stands in its town's own zone (a home town's), not in a zone of its own. */

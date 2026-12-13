@@ -5,11 +5,11 @@ import type { HouseForm } from './style-kit.js';
  * Each nation's own materials over the shared house kit (docs/LORE.md), so a street of the same house plans reads as
  * that nation and not as Sindr: the kit's ash plaster, charred timber, red lacquer and dark tiles are IGNIS's.
  *
- * - AQUES (Varda, the river delta, the healers): white lime-washed walls, pale weathered timber, indigo trim and doors,
+ * - AQUES (Keld, the river delta, the healers): white lime-washed walls, pale weathered timber, indigo trim and doors,
  *   grey river slate on the roofs.
- * - TERRA (Halda, the canyon, the richest): walls of the cliffs' own ochre sandstone, red clay tiles, ochre-red trim,
+ * - TERRA (Rauk, the canyon, the richest): walls of the cliffs' own ochre sandstone, red clay tiles, ochre-red trim,
  *   dark timber kept, ochre canvas over the stalls; its nobles in pale cut stone.
- * - AURA (Naust, the heights and winds): pale stone and white plaster against the sky, pale timber, blue-grey slate
+ * - AURA (Hjall, the heights and winds): pale stone and white plaster against the sky, pale timber, blue-grey slate
  *   roofs, indigo cloth for trim and pale sailcloth over the stalls.
  */
 export type StyledNation = 'AQUES' | 'TERRA' | 'AURA';

@@ -20,12 +20,12 @@ import { NATION_SWAP, nationHouseForm } from './nation-style.js';
  * coach; then houses fill every street front, two and three deep, with yards between. What makes each its nation's
  * (docs/LORE.md) is built over that:
  *
- * - Varda, AQUES (a river delta of stilt houses and canals, the healers): the tidal basin and pier at the arrival, the
+ * - Keld, AQUES (a river delta of stilt houses and canals, the healers): the tidal basin and pier at the arrival, the
  *   Grand Canal along the south of Quay Street with three bridges, the stilt quarter over the water beyond it, and the
  *   House of Mending by the Mending Gate.
- * - Halda, TERRA (a canyon fortress cut into ochre cliffs, the richest nation): the north cliff the Depository is cut
+ * - Rauk, TERRA (a canyon fortress cut into ochre cliffs, the richest nation): the north cliff the Depository is cut
  *   into, rock rising over every wall, Anvil Row's open forges from the Basalt Altar to the Forum, the terrace quarter.
- * - Naust, AURA (high cliffs, wind towers and rope bridges): the great tower over the Gull Court, wind towers round the
+ * - Hjall, AURA (high cliffs, wind towers and rope bridges): the great tower over the Gull Court, wind towers round the
  *   town with rope bridges strung between them, the Kite Market's kites, and a low parapet where the town meets the drop.
  */
 
@@ -173,7 +173,7 @@ function tower(b: WorldBuilder, s: Style, x: number, z: number, rand: () => numb
   b.at(0, 0, 0);
 }
 
-/** The walls, cut at each gate; a gatehouse over every gate; towers at the corners. Naust's drop side is a parapet. */
+/** The walls, cut at each gate; a gatehouse over every gate; towers at the corners. Hjall's drop side is a parapet. */
 function walls(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number): void {
   const { x0, x1, z0, z1 } = town.bounds;
   const sides = { n: { a: x0 - WALL_T, b: x1 + WALL_T }, s: { a: x0 - WALL_T, b: x1 + WALL_T }, w: { a: z0, b: z1 }, e: { a: z0, b: z1 } } as const;
@@ -482,8 +482,8 @@ function yards(b: WorldBuilder, town: HomeTown, rand: () => number, g: Ground): 
 
 // --- What makes each town its nation's ----------------------------------------------------------------------------
 
-/** Varda: the Grand Canal with its bridges, the stilt quarter over the water beyond it, the House of Mending. */
-function varda(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g: Ground): void {
+/** Keld: the Grand Canal with its bridges, the stilt quarter over the water beyond it, the House of Mending. */
+function keld(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g: Ground): void {
   const { x0, x1 } = town.bounds;
   const cz = 21, half = 3.6, cx0 = x0, cx1 = x1;
   const len = cx1 - cx0, mid = (cx0 + cx1) / 2;
@@ -625,8 +625,8 @@ function canalRun(b: WorldBuilder, s: Style, g: Ground, rand: () => number, town
   b.at(0, 0, 0);
 }
 
-/** Halda: rock over every wall, the north cliff the Depository is cut into, Anvil Row's forges, the terrace quarter. */
-function halda(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g: Ground): void {
+/** Rauk: rock over every wall, the north cliff the Depository is cut into, Anvil Row's forges, the terrace quarter. */
+function rauk(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g: Ground): void {
   const { x0, x1, z0, z1 } = town.bounds;
   // The north cliff, sheer behind the Depository, banded ochre.
   for (let x = x0 - 18; x < x1 + 18; x += 9) {
@@ -670,8 +670,8 @@ function halda(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g:
   b.post('guard', 0, -36.5, 0, 0, 'always');
 }
 
-/** Naust: the great tower over the Gull Court, wind towers round the town with rope bridges, the Kite Market's kites. */
-function naust(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g: Ground): void {
+/** Hjall: the great tower over the Gull Court, wind towers round the town with rope bridges, the Kite Market's kites. */
+function hjall(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g: Ground): void {
   const { x0, x1, z0, z1 } = town.bounds;
   const windTower = (tx: number, tz: number, h: number, r: number): void => {
     g.take(rect(tx, tz, r * 2 + 3, r * 2 + 3));
@@ -749,7 +749,7 @@ function naust(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g:
 }
 
 /**
- * Naust's High Town: in the north quarters (toward the peaks) the ground steps up in stone terraces. Each is a ledge
+ * Hjall's High Town: in the north quarters (toward the peaks) the ground steps up in stone terraces. Each is a ledge
  * three metres up, reached by a stair from the lane below and railed along its edge, with a second step behind it
  * a further 2.6 m up, where a row of houses looks out over the roofs to the south. Laid on ground nothing else has
  * taken, before the street fronts fill the rest.
@@ -855,9 +855,9 @@ function buildTown(b: WorldBuilder, town: HomeTown): void {
   registrar(b, town, g);
   coach(b, town, rand, g);
   const forges: Rect[] = [];
-  if (town.nation === 'AQUES') varda(b, town, s, rand, g);
-  else if (town.nation === 'TERRA') { halda(b, town, s, rand, g); forges.push({ x0: -12, x1: 12, z0: 12, z1: 44 }); }
-  else naust(b, town, s, rand, g);
+  if (town.nation === 'AQUES') keld(b, town, s, rand, g);
+  else if (town.nation === 'TERRA') { rauk(b, town, s, rand, g); forges.push({ x0: -12, x1: 12, z0: 12, z1: 44 }); }
+  else hjall(b, town, s, rand, g);
   fronts(b, town, s, rand, g, forges);
   lamps(b, town, g);
   yards(b, town, rand, g);

@@ -101,7 +101,7 @@ export const LOOKS: Record<Surface, SurfaceLook> = {
   ash_plaster: { tile: 3.5, tint: 0xd8d2c8, scan: 0.246, albedo: 0.3, normalScale: 0.8, source: 'clean_plaster' },
   indigo_cloth: { tile: 1.6, tint: 0x2c3e66, scan: 0.246, albedo: 0.06, normalScale: 0.4, source: 'clean_plaster' },
   raw_timber: { tile: 2.0, tint: 0x9a7656, scan: 0.202, albedo: 0.17, source: 'charred_timber_beams' },
-  // TERRA's canyon stone: ochre sandstone cut from the cliffs Halda stands in.
+  // TERRA's canyon stone: ochre sandstone cut from the cliffs Rauk stands in.
   ochre_stone: { tile: 3.2, tint: 0xc28a58, scan: 0.036, albedo: 0.19, normalScale: 1.2, source: 'ashlar_stone_blocks' },
   ochre_cloth: { tile: 1.6, tint: 0xb4672e, scan: 0.246, albedo: 0.16, normalScale: 0.4, source: 'clean_plaster' },
   sail_cloth: { tile: 1.6, tint: 0xe4ddca, scan: 0.246, albedo: 0.42, normalScale: 0.4, source: 'clean_plaster' },

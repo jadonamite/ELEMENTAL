@@ -11,7 +11,7 @@ import { RoadEncounterDecider } from '../src/world/ignis/encounters.js';
 const lands = Object.values(NATION_LANDS);
 
 test('each home town stands in a land of its own, several kilometres across, with its settlements on level ground', () => {
-  assert.deepEqual(Object.keys(NATION_LANDS).sort(), ['halda', 'naust', 'varda']);
+  assert.deepEqual(Object.keys(NATION_LANDS).sort(), ['hjall', 'keld', 'rauk']);
   for (const land of lands) {
     const town = Object.values(HOME_TOWNS).find((t) => t.zone === land.zone)!;
     assert.equal(town.nation, land.nation);
@@ -83,7 +83,7 @@ test("each land's Vakna shrine joins the season's round, and a Hush kneels at it
   for (const s of NATION_SHRINES) {
     assert.ok(AWAKENING_SHRINES.some((a) => a.id === s.id && a.zone === s.zone));
     assert.equal(nationShrineAt(s.zone, s.x + 2, s.z - 2, 6)?.id, s.id);
-    assert.equal(nationShrineAt('varda' === s.zone ? 'halda' : 'varda', s.x, s.z, 6)?.id ?? null, null, 'a shrine is only in its own land');
+    assert.equal(nationShrineAt('keld' === s.zone ? 'rauk' : 'keld', s.x, s.z, 6)?.id ?? null, null, 'a shrine is only in its own land');
   }
   const picks = new Set<string>();
   for (let season = 0; season < 2000; season++) picks.add(seasonShrine(season));

@@ -37,7 +37,7 @@ const CROWD_LOOKS = 30;
  * keepers, its Sentries and a crowd (Mission 2's Sentry and registrar are drawn by the city's mission); and the
  * nations' home towns, with their keepers and a crowd.
  */
-export type LifeTown = 'sindr' | 'chromara' | 'varda' | 'halda' | 'naust' | 'wilds';
+export type LifeTown = 'sindr' | 'chromara' | 'keld' | 'rauk' | 'hjall' | 'wilds';
 type TownLife = { cast: readonly Townsperson[]; crowd: number; streets: readonly StreetArea[];
   walk: { seeds: readonly Vector3[]; bounds: WalkBounds; water?: WaterQuery }; nation?: CrowdNation };
 /** A home town's street life from its own plan: its streets, its walk, its people in their nation's looks. */
@@ -54,9 +54,9 @@ const TOWNS: Record<Exclude<LifeTown, 'wilds'>, TownLife> = {
   chromara: { cast: [], crowd: 90, streets: CHROMARA_STREETS, walk: CHROMARA_WALK },
   // The home towns, each on its own plan, beside the keepers, porters, guards and households of their posts and the
   // people of the settlements and roads round them.
-  varda: homeLife('AQUES'),
-  halda: homeLife('TERRA'),
-  naust: homeLife('AURA'),
+  keld: homeLife('AQUES'),
+  rauk: homeLife('TERRA'),
+  hjall: homeLife('AURA'),
 };
 /** Body files whose wearers are in the street before play; the rest of the crowd follows after. */
 const FIRST_FILES = 2;

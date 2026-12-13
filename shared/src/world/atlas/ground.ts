@@ -39,12 +39,12 @@ export const MOAT_BED = -6;
 export const SEA_FLOOR = -30;
 
 /** Where a home land's town ground (its height 0) stands in the world. */
-export const HOME_BASE: Readonly<Record<HomeZone, number>> = { varda: 0, halda: 220, naust: 110 };
+export const HOME_BASE: Readonly<Record<HomeZone, number>> = { keld: 0, rauk: 220, hjall: 110 };
 
 /** The world height of each zone's own y = 0. */
 export const ZONE_Y: Readonly<Record<WorldZone, number>> = {
   sindr: LEGACY_SINDR_ORIGIN.y, ashfield: LEGACY_SINDR_ORIGIN.y, chromara: CITY_Y, hollow: CITY_Y,
-  varda: HOME_BASE.varda, halda: HOME_BASE.halda, naust: HOME_BASE.naust,
+  keld: HOME_BASE.keld, rauk: HOME_BASE.rauk, hjall: HOME_BASE.hjall,
 };
 
 /** A point in a zone's own metres, in world metres, height and all. */
@@ -123,7 +123,7 @@ export function countryGround(nation: 'AQUES' | 'TERRA' | 'AURA', x: number, z: 
     // The heights: a plateau over the North March cliffs, climbing north to the snow.
     const north = smooth(-15500, -27500, z);
     h = 115 + 40 * worldFbm(x, z, 900, 301) + north * (300 + 1300 * smooth(0.4, 0.85, worldFbm(x, z, 5200, 303)));
-    // The North March cliffs, in line with Naust's own cliff edge.
+    // The North March cliffs, in line with Hjall's own cliff edge.
     const edge = -14310 + 500 * (worldFbm(x, 0, 3000, 305) - 0.5) * smooth(1500, 3500, Math.abs(x));
     h = h * (1 - smooth(edge - 60, edge + 120, z)) + 30 * smooth(edge - 60, edge + 120, z);
     for (const g of WORLD_GORGES) {

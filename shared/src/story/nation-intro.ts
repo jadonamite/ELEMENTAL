@@ -158,12 +158,12 @@ export const NATION_INTROS: Record<Element, NationIntroConfig> = {
 
   AQUES: {
     nation: 'AQUES',
-    zoneName: 'Varda Basin',
+    zoneName: 'Keld Basin',
     arrivalLandmark: 'Tidal Pier',
     master: {
       id: 'master_aques',
       sex: 'male',
-      name: 'Master Lynne',
+      name: 'Master Eir',
       title: 'Master of AQUES',
       greetingBark: 'Breathe. The current has settled.',
       look: 'master-aques',
@@ -171,18 +171,18 @@ export const NATION_INTROS: Record<Element, NationIntroConfig> = {
     starterWeapon: 'sword',
     dialogue: introLines('master_aques'),
     stepHeard: heardLines('master_aques'),
-    firstMission: SINDR_GATE_MISSION('first_mission_aques_sindr', 'Varda'),
-    homeMission: homeWalk('AQUES', 'first_mission_aques_arch', 'First Steps in Varda', "Follow the canal path to the Harbor Arch of Varda. The Lord's registrar keeps a desk before it, and the post coach to Sindr waits beyond."),
+    firstMission: SINDR_GATE_MISSION('first_mission_aques_sindr', 'Keld'),
+    homeMission: homeWalk('AQUES', 'first_mission_aques_arch', 'First Steps in Keld', "Follow the canal path to the Harbor Arch of Keld. The Lord's registrar keeps a desk before it, and the post coach to Sindr waits beyond."),
   },
 
   TERRA: {
     nation: 'TERRA',
-    zoneName: 'Halda Crag',
+    zoneName: 'Rauk Crag',
     arrivalLandmark: 'Basalt Altar',
     master: {
       id: 'master_terra',
       sex: 'male',
-      name: 'Master Orik',
+      name: 'Master Hroth',
       title: 'Master of TERRA',
       greetingBark: 'Firm ground under you now.',
       look: 'master-terra',
@@ -190,18 +190,18 @@ export const NATION_INTROS: Record<Element, NationIntroConfig> = {
     starterWeapon: 'sword',
     dialogue: introLines('master_terra'),
     stepHeard: heardLines('master_terra'),
-    firstMission: SINDR_GATE_MISSION('first_mission_terra_sindr', 'Halda'),
+    firstMission: SINDR_GATE_MISSION('first_mission_terra_sindr', 'Rauk'),
     homeMission: homeWalk('TERRA', 'first_mission_terra_bastion', 'Ascent to the Bastion', "Climb the approach to the High Bastion Gate. The Lord's registrar keeps a desk before it, and the post coach to Sindr waits beyond."),
   },
 
   AURA: {
     nation: 'AURA',
-    zoneName: 'Naust Spires',
+    zoneName: 'Hjall Spires',
     arrivalLandmark: 'Wind Terrace',
     master: {
       id: 'master_aura',
       sex: 'male',
-      name: 'Master Zephyr',
+      name: 'Master Svali',
       title: 'Master of AURA',
       greetingBark: 'Stand tall. The gale has passed.',
       look: 'master-aura',
@@ -209,7 +209,7 @@ export const NATION_INTROS: Record<Element, NationIntroConfig> = {
     starterWeapon: 'staff',
     dialogue: introLines('master_aura'),
     stepHeard: heardLines('master_aura'),
-    firstMission: SINDR_GATE_MISSION('first_mission_aura_sindr', 'Naust'),
+    firstMission: SINDR_GATE_MISSION('first_mission_aura_sindr', 'Hjall'),
     homeMission: homeWalk('AURA', 'first_mission_aura_arch', 'Span of the Spires', "Cross the high terrace path to the Sky Arch. The Lord's registrar keeps a desk before it, and the post coach to Sindr waits beyond."),
   },
 };

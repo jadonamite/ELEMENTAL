@@ -198,8 +198,8 @@ async function main(): Promise<void> {
   // The Ashfield outside Sindr's East Gate, the field of plots players buy and build on: reached by the field road
   // from Sindr (?zone=ashfield), so not by one who lives in the capital.
   const fieldOfSindr = LAND_FIELDS.IGNIS!;
-  // A nation's home town (Varda, Halda, Naust): where its newcomers wake and train, before the post coach to Sindr.
-  // Online the server says who lives there; offline ?zone=varda walks it, and a Drawing of that nation opens there
+  // A nation's home town (Keld, Rauk, Hjall): where its newcomers wake and train, before the post coach to Sindr.
+  // Online the server says who lives there; offline ?zone=keld walks it, and a Drawing of that nation opens there
   // until its rider has taken the coach to Sindr (see `homeOfDrawing` below).
   // ?drawn=1 is a home town's page once the Draw is done: the registrar's sign-in reopens it online, and an old
   // page that could not tell the nation in time sends a fresh Drawing there.
@@ -240,7 +240,7 @@ async function main(): Promise<void> {
   /** In the open world, the place whose law and talk hold where the walker came in: the capital's wards or a nation. */
   const wildsPlace = !wildsAt ? 'sindr' as const
     : Math.hypot(wildsAt.x, wildsAt.z) < CHROMARA_CITY.moat ? 'chromara' as const
-      : wildsCrowd === 'AQUES' ? 'varda' as const : wildsCrowd === 'TERRA' ? 'halda' as const : wildsCrowd === 'AURA' ? 'naust' as const : 'sindr' as const;
+      : wildsCrowd === 'AQUES' ? 'keld' as const : wildsCrowd === 'TERRA' ? 'rauk' as const : wildsCrowd === 'AURA' ? 'hjall' as const : 'sindr' as const;
   /** The coach town the page is in, for the coach and the street life. */
   const coachTown: CoachTown = homeTown?.zone ?? (inCity ? 'chromara' : 'sindr');
   const townName = inHollow ? 'the Hollow' : inField ? fieldOfSindr.name : homeTown ? homeTown.name : inCity ? 'Chromara' : inWilds ? 'the open road' : 'Sindr';

@@ -2,7 +2,7 @@ import type { NationLand } from './nation-lands.js';
 
 /**
  * The Pale Heights, AURA (docs/LORE.md: pale white, high cliffs, wind towers and rope bridges; a peaceable people).
- * Naust stands on the southern cliff edge of a high plateau that climbs north to the peaks; two gorges, the Cleft
+ * Hjall stands on the southern cliff edge of a high plateau that climbs north to the peaks; two gorges, the Cleft
  * and Vakna's Gash, cut it, and the roads cross them on rope bridges.
  *
  * - Gullwatch, the eyrie on the cliffs to the west, along the Gull Road.
@@ -15,7 +15,7 @@ import type { NationLand } from './nation-lands.js';
 const EAST = Math.PI / 2;
 
 export const AURA_LAND: NationLand = {
-  zone: 'naust', nation: 'AURA', name: 'The Pale Heights', relief: 'heights', seed: 3307,
+  zone: 'hjall', nation: 'AURA', name: 'The Pale Heights', relief: 'heights', seed: 3307,
   bounds: { x0: -1500, x1: 1500, z0: -2000, z1: 90 },
   view: 420,
   water: null,

@@ -66,7 +66,7 @@ test('each home field is laid out where its plots are, with the surveyor at his 
   }
 });
 
-test('the home town and its field do not overlap the canal, and Varda keeps its canal open', () => {
+test('the home town and its field do not overlap the canal, and Keld keeps its canal open', () => {
   const town = HOME_TOWNS.AQUES;
   const b = new WorldBuilder({ low: false, plan: true });
   buildHomeTown(b, town);
@@ -94,15 +94,15 @@ test("a treasure map of another nation's land is inked from that land's ground",
 });
 
 test('the delta has river serpents in its deep water; the canyon and the heights have none', () => {
-  const delta = homeEncounters(NATION_LANDS.varda);
+  const delta = homeEncounters(NATION_LANDS.keld);
   assert.ok(delta.water, 'the delta has water to swim in');
-  assert.equal(homeEncounters(NATION_LANDS.halda).water, null);
-  assert.equal(homeEncounters(NATION_LANDS.naust).water, null);
+  assert.equal(homeEncounters(NATION_LANDS.rauk).water, null);
+  assert.equal(homeEncounters(NATION_LANDS.hjall).water, null);
 });
 
 test("the heights cross their gorges on rope bridges: solid underfoot, hand ropes either side, nothing down into the gorge", async () => {
   const { Mesh, MeshBasicMaterial } = await import('three');
-  const land = NATION_LANDS.naust;
+  const land = NATION_LANDS.hjall;
   const b = landBuilt(land);
   const group = b.build(() => new MeshBasicMaterial());
   const tris = [];

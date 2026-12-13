@@ -49,20 +49,20 @@ test('the chat log names this player as You and anyone else as a traveller', () 
 
 test('the post coach runs between Sindr and each home town, and remembers a rider who left home', async () => {
   const { noteRide, ABROAD_KEY } = await import('../src/travel/coach.ts');
-  const toVarda = new URL(coachUrl('varda', 'http://x.test/?town', true, 'sindr'));
-  assert.equal(toVarda.searchParams.get('zone'), 'varda');
-  assert.equal(toVarda.searchParams.has('skipIntro'), true);
-  const fromHome = new URL(coachUrl('sindr', 'http://x.test/?town&zone=halda&drawn=1', true, 'halda'));
+  const toKeld = new URL(coachUrl('keld', 'http://x.test/?town', true, 'sindr'));
+  assert.equal(toKeld.searchParams.get('zone'), 'keld');
+  assert.equal(toKeld.searchParams.has('skipIntro'), true);
+  const fromHome = new URL(coachUrl('sindr', 'http://x.test/?town&zone=rauk&drawn=1', true, 'rauk'));
   assert.equal(fromHome.searchParams.has('zone'), false);
   assert.equal(fromHome.searchParams.get('drawn'), '1', 'the Draw is skipped');
   assert.equal(fromHome.searchParams.has('skipIntro'), false, 'the walk to the registrar is not');
   const store = new Map();
   const storage = { setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
-  noteRide('naust', 'sindr', storage);
+  noteRide('hjall', 'sindr', storage);
   assert.equal(store.get(ABROAD_KEY), '1');
   noteRide('sindr', 'chromara', storage);
   assert.equal(store.get(ABROAD_KEY), '1', 'still abroad in the capital');
-  noteRide('sindr', 'naust', storage);
+  noteRide('sindr', 'hjall', storage);
   assert.equal(store.has(ABROAD_KEY), false, 'home again');
 });
 
