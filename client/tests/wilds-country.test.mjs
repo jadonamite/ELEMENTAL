@@ -105,3 +105,25 @@ test('a fishing landing builds its jetty out over the sea, boats afloat beside i
   const r = countryResult({ kind: 'country', ix: Math.floor(l.x / COUNTRY_CELL), iz: Math.floor(l.z / COUNTRY_CELL) });
   assert.ok(r.landings.some((x) => x.id === l.id), 'the worker hands the landing to its cell');
 });
+
+test('a wayside stop builds by its road: a shelter roofed and solid with a trough, a camp with its fire and travellers', async () => {
+  const { WAYSIDE_PLAN } = await import('../../shared/src/world/atlas/wayside-plan.ts');
+  const { buildWayside } = await import('../src/world/wayside-build.ts');
+  for (const kind of ['shelter', 'camp']) assert.ok(WAYSIDE_PLAN.some((w) => w.kind === kind), `some stops are ${kind}s`);
+  for (const w of WAYSIDE_PLAN) {
+    const b = new WorldBuilder({ low: false });
+    buildWayside(b, w);
+    assert.ok(b.colliders.length >= 4, `${w.id}: solid`);
+    for (const k of b.colliders) assert.ok(Math.hypot(k.x - w.x, k.z - w.z) < 14, `${w.id}: everything stands on the stop's ground`);
+    if (w.kind === 'camp') assert.equal(b.fires.length, 1, `${w.id}: a fire burns`);
+    else assert.ok(b.colliders.some((k) => k.y > w.y + 1), `${w.id}: posts hold up the roof`);
+    for (const p of b.posts) {
+      const g = worldGround(p.x, p.z);
+      assert.ok(p.y >= g.y - 0.3 && p.y < g.y + 1.8, `${w.id}: a ${p.kind} stands on the ground or the floor`);
+    }
+    assert.ok(b.build(() => null).children.length > 0);
+  }
+  const w = WAYSIDE_PLAN[0];
+  const r = countryResult({ kind: 'country', ix: Math.floor(w.x / COUNTRY_CELL), iz: Math.floor(w.z / COUNTRY_CELL) });
+  assert.ok(r.wayside.some((x) => x.id === w.id), 'the worker hands the stop to its cell');
+});

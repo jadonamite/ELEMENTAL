@@ -4,6 +4,7 @@ import { wildEncounters } from './wild-encounters.js';
 import { isleSitesNear } from './isle-sites.js';
 import { fieldAt } from './fields.js';
 import { onLanding } from './landings.js';
+import { onWayside } from './wayside.js';
 
 /**
  * What stands on the open world's country between the built places, worked out the same way wherever it is asked
@@ -82,7 +83,7 @@ export function countryCell(ix: number, iz: number): CountryCell {
     const r = rng(Math.floor(hash(ix * n + a, iz * n + b, 77) * 4294967296));
     const x = x0 + (a + r()) * step, z = z0 + (b + r()) * step;
     // IGNIS's own ground and the home lands are dressed by their own scenes; the hamlets' fields are kept clear.
-    if (zoneOwned(x, z) || fieldAt(x, z, 3) || onLanding(x, z)) continue;
+    if (zoneOwned(x, z) || fieldAt(x, z, 3) || onLanding(x, z) || onWayside(x, z, 2)) continue;
     const g = worldGround(x, z);
     const land = countryLand(g.nation);
     if (!land || g.kind === 'city' || g.kind === 'wall' || g.kind === 'moat' || g.kind === 'canal') continue;
@@ -292,7 +293,7 @@ export function countryStands(mx: number, mz: number): CountryStand[] {
   for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
     const r = rng(Math.floor(hash(mx * n + a, mz * n + b, 131) * 4294967296));
     const x = x0 + (a + 0.2 + r() * 0.6) * FAR_STEP, z = z0 + (b + 0.2 + r() * 0.6) * FAR_STEP;
-    if (Math.hypot(x, z) < CHROMARA_CITY.moat + 40 || zoneOwned(x, z) || fieldAt(x, z, 6)) continue;
+    if (Math.hypot(x, z) < CHROMARA_CITY.moat + 40 || zoneOwned(x, z) || fieldAt(x, z, 6) || onWayside(x, z, 8)) continue;
     const land = countryLand(worldLand(x, z).nation);
     if (!land) continue;
     const grove = worldFbm(x, z, 220, GROVE_SEED[land]);

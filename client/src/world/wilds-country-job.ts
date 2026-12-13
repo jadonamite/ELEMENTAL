@@ -4,13 +4,14 @@ import { worldGround, zoneOwned } from '../../../shared/src/world/atlas/ground.j
 import { isleSites, type IsleSite } from '../../../shared/src/world/atlas/isle-sites.js';
 import { fieldsIn, type HamletField } from '../../../shared/src/world/atlas/fields.js';
 import { landingsIn, type ShoreLanding } from '../../../shared/src/world/atlas/landings.js';
+import { waysideIn, type WaysideStop } from '../../../shared/src/world/atlas/wayside.js';
 import { IGNIS_OFFSET } from '../../../shared/src/world/atlas/world.js';
 import { IGNIS } from '../../../shared/src/world/ignis/coordinates.js';
 import { nationalForestCell, type ForestSpot } from './national-forest.js';
 
-/** A near cell of the open country: its growth and boulders, the waystones in it, and the hamlets, isle sites, fields and landings whose middle is in it. */
+/** A near cell of the open country: its growth and boulders, the waystones in it, and the hamlets, isle sites, fields, landings and wayside stops whose middle is in it. */
 export interface CountryNearJob { kind: 'country'; ix: number; iz: number }
-export interface CountryNearResult extends CountryCell { kind: 'country'; ix: number; iz: number; waystones: Waystone[]; hamlets: Hamlet[]; isleSites: IsleSite[]; fields: HamletField[]; landings: ShoreLanding[] }
+export interface CountryNearResult extends CountryCell { kind: 'country'; ix: number; iz: number; waystones: Waystone[]; hamlets: Hamlet[]; isleSites: IsleSite[]; fields: HamletField[]; landings: ShoreLanding[]; wayside: WaysideStop[] }
 /** A far cell: its woods as stands. */
 export interface CountryFarJob { kind: 'country-far'; mx: number; mz: number }
 export interface CountryFarResult { kind: 'country-far'; mx: number; mz: number; stands: CountryStand[] }
@@ -36,6 +37,7 @@ export function countryResult(job: CountryJob): CountryResult {
     isleSites: isleSites().filter(h => h.x >= x0 && h.x < x1 && h.z >= z0 && h.z < z1),
     fields: fieldsIn(x0, z0, x1, z1),
     landings: landingsIn(x0, z0, x1, z1),
+    wayside: waysideIn(x0, z0, x1, z1),
   };
 }
 
