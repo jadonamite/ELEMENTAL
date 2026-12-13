@@ -8,7 +8,7 @@ import type { CountryPlantKind, CountryRock, CountryStand, Hamlet, Waystone } fr
 import { WorldBuilder, type Bucket, type Collider, type Part, type PlantKind, type Post, type Shell } from './builder.js';
 import { KITS, type Kit } from './nation-land-build.js';
 import { farCard, farSheet, needleMaterial, pineKit, snagKit } from './national-forest.js';
-import { lampPost, paperLantern, parkedCart, sack } from './street.js';
+import { lampPost, paperLantern, parkedCart, sack, timberStack } from './street.js';
 import { noticeBoard, townHouse, well, withHouseForm } from './style-kit.js';
 import { leafMaterial, plantShape } from './trees.js';
 import { buildIsleSite } from './isle-build.js';
@@ -159,6 +159,9 @@ function hamlet(b: WorldBuilder, h: Hamlet): void {
       const a = (k / 8) * Math.PI * 2, deep = h.y - centre.y + 0.8;
       b.cylinder(kit.timber, Math.sin(a) * 8, -deep / 2, Math.cos(a) * 8, 0.16, 0.2, deep, 8);
     }
+  } else if (h.lone) {
+    // A steading's yard is beaten earth, not a paved green.
+    b.cylinder('packed_dirt_road', 0, 0.02, 0, 7, 7.4, 0.08, 24);
   } else {
     b.cylinder(kit.stone, 0, 0.02, 0, 8, 8.4, 0.1, 28);
   }
@@ -171,11 +174,15 @@ function hamlet(b: WorldBuilder, h: Hamlet): void {
     b.solid(0, 4.5, 0, 4, 9, 4);
     for (let v = 0; v < 4; v++) b.box('lime_plaster', 0, 8, 2.6, 1, 9, 0.08, { z: (v * Math.PI) / 2 + rand() * 0.3 });
     b.at(0, 0, 0);
-  } else {
+  } else if (!h.lone) {
     well(b, h.x, h.z, h.y);
   }
-  // At the road side of the green: the notice board and a lamp.
   const fx = Math.sin(h.facing), fz = Math.cos(h.facing);
+  if (h.lone) {
+    steadingYard(b, h, kit, rand, wet);
+    return;
+  }
+  // At the road side of the green: the notice board and a lamp.
   noticeBoard(b, h.x + fx * 7 - fz * 3, h.z + fz * 7 + fx * 3, h.y, h.facing + Math.PI, rand);
   lampPost(b, h.x + fx * 8 + fz * 3, h.z + fz * 8 - fx * 3, h.y, h.facing);
   b.at(0, 0, 0);
@@ -220,6 +227,93 @@ function hamlet(b: WorldBuilder, h: Hamlet): void {
     const a = rand() * Math.PI * 2, x = h.x + Math.sin(a) * (8.6 + rand()), z = h.z + Math.cos(a) * (8.6 + rand());
     b.plant(rand() < 0.7 ? 'weed' : 'fern', x, z, 0.8 + rand() * 0.5, wet ? h.y : worldGround(x, z).y);
   }
+}
+
+/**
+ * A lone steading: its houses (as a hamlet's, the first without a shop), then the farm round the yard: a kitchen
+ * garden behind a low fence, a woodpile, a haystack or two, a cart, a trough, and the people at home.
+ */
+function steadingYard(b: WorldBuilder, h: Hamlet, kit: Kit, rand: () => number, wet: boolean): void {
+  const fx = Math.sin(h.facing), fz = Math.cos(h.facing);
+  // Across the yard from the houses (the houses stand behind the yard, against `facing`).
+  const at = (along: number, out: number): [number, number] => [h.x + fz * along + fx * out, h.z - fx * along + fz * out];
+  const groundY = (x: number, z: number): number => (wet ? h.y : worldGround(x, z).y);
+  h.houses.forEach((house) => {
+    const r = rng(house.seed);
+    townHouse(b, {
+      x: house.x, z: house.z, y: house.y, yaw: house.yaw, w: house.w, d: house.d, floors: house.floors,
+      rank: kit.ranks[0]!, shop: false, awning: false, lantern: r() < 0.5,
+      footing: house.stilts ? 0.25 : 3.8, balcony: false, weeds: true, wares: false,
+    }, r);
+    b.at(0, 0, 0);
+    if (house.stilts) {
+      const c = Math.cos(house.yaw), s = Math.sin(house.yaw);
+      for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+        const px = house.x + (u * house.w / 2) * c + (v * house.d / 2) * s, pz = house.z - (u * house.w / 2) * s + (v * house.d / 2) * c;
+        const g = worldGround(px, pz).y, tall = house.y - g + 0.6;
+        b.cylinder(kit.timber, px, g - 0.6 + tall / 2, pz, 0.17, 0.22, tall, 8);
+      }
+    }
+    const c = Math.cos(house.yaw), s = Math.sin(house.yaw);
+    const px = house.x + s * (house.d / 2 + 1.6), pz = house.z + c * (house.d / 2 + 1.6);
+    b.post('household', px, pz, house.yaw, worldGround(px, pz).y);
+  });
+  if (wet) return;
+  // The kitchen garden: rows of dug earth behind a low post-and-rail fence, on the yard's open side.
+  const [gx, gz] = at(-9, 9);
+  const gy = groundY(gx, gz);
+  const corners = [[-5, -4], [5, -4], [-5, 4], [5, 4]].map(([u, v]) => { const [x, z] = at(-9 + u!, 9 + v!); return groundY(x, z); });
+  const flatGarden = Math.max(...corners) - Math.min(...corners) < 0.7;
+  if (flatGarden) gardenPlot(b, h, kit, rand, gx, gz, gy);
+  yardThings(b, h, kit, rand, at, groundY);
+}
+
+function gardenPlot(b: WorldBuilder, h: Hamlet, kit: Kit, rand: () => number, gx: number, gz: number, gy: number): void {
+  b.at(gx, gz, h.facing, gy);
+  b.box('packed_dirt_road', 0, 0.03, 0, 9, 0.06, 7);
+  for (let k = 0; k < 5; k++) b.box('dirt_verge', -3.6 + k * 1.8, 0.1, 0, 0.9, 0.16, 6.2);
+  for (const [u, v, len, along] of [[0, -3.7, 9.4, true], [0, 3.7, 9.4, true], [-4.7, 0, 7.4, false], [4.7, 0, 7.4, false]] as const) {
+    b.box(kit.timber, u, 0.75, v, along ? len : 0.08, 0.07, along ? 0.08 : len);
+    b.box(kit.timber, u, 0.4, v, along ? len : 0.08, 0.07, along ? 0.08 : len);
+    const posts = Math.round(len / 1.9);
+    for (let q = 0; q <= posts; q++) {
+      const t = -len / 2 + (q / posts) * len;
+      b.box(kit.timber, along ? u + t : u, 0.5, along ? v : v + t, 0.12, 1, 0.12);
+    }
+  }
+  b.solid(0, 0.5, 0, 9.4, 1, 7.4);
+  b.at(0, 0, 0);
+  for (let k = 0; k < 8; k++) {
+    const x = gx + (rand() - 0.5) * 8, z = gz + (rand() - 0.5) * 6;
+    b.plant('weed', x, z, 0.6 + rand() * 0.3, gy + 0.08);
+  }
+}
+
+function yardThings(b: WorldBuilder, h: Hamlet, kit: Kit, rand: () => number,
+  at: (along: number, out: number) => [number, number], groundY: (x: number, z: number) => number): void {
+  const fx = Math.sin(h.facing), fz = Math.cos(h.facing);
+  // A woodpile and a cart at the yard's edge, a haystack or two past the garden, and a trough.
+  const [wx, wz] = at(8, 3);
+  b.at(0, 0, 0, groundY(wx, wz));
+  timberStack(b, wx, wz, h.facing + Math.PI / 2, rand);
+  b.at(0, 0, 0);
+  const [cx, cz] = at(5, 8);
+  parkedCart(b, cx, cz, groundY(cx, cz), h.facing + 0.6, rand);
+  for (let k = 0; k < 1 + Math.floor(rand() * 2); k++) {
+    const [sx, sz] = at(-17 - k * 4.5, 12 + rand() * 3);
+    const sy = groundY(sx, sz);
+    b.cylinder('ochre_cloth', sx, sy + 1.1, sz, 1.6, 1.7, 2.2, 12);
+    b.cylinder('ochre_cloth', sx, sy + 2.8, sz, 0.15, 1.65, 1.3, 12);
+    b.solid(sx, sy + 1.6, sz, 3, 3.2, 3);
+  }
+  const [tx, tz] = at(3, -2);
+  const ty = groundY(tx, tz);
+  b.at(tx, tz, h.facing + Math.PI / 2, ty);
+  b.box(kit.stone, 0, 0.35, 0, 2.2, 0.7, 0.8);
+  b.box('fresh_water', 0, 0.62, 0, 1.9, 0.04, 0.55);
+  b.solid(0, 0.35, 0, 2.2, 0.7, 0.8);
+  b.at(0, 0, 0);
+  b.post('household', h.x - fz * 2, h.z + fx * 2, h.facing, h.y);
 }
 
 // --- The stream ------------------------------------------------------------------------------------------------------

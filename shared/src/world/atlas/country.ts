@@ -175,6 +175,8 @@ export interface Hamlet {
   houses: HamletHouse[];
   /** AURA's hamlets keep a wind tower; the others a well. */
   tower: boolean;
+  /** A lone steading off the roads: a farm's few houses round a yard, no notice board or road lamp. */
+  lone?: boolean;
 }
 
 /** Hamlet names in each land's own manner (none speaks the banished names): the land's things, then the kind of place. */
@@ -267,9 +269,80 @@ export function hamlets(): readonly Hamlet[] {
   return hamletList = out;
 }
 
-/** The hamlets within `reach` of a point. */
+/** The hamlets within `reach` of a point, the lone steadings too. */
 export function hamletsNear(x: number, z: number, reach: number): Hamlet[] {
-  return hamlets().filter(h => Math.hypot(h.x - x, h.z - z) < reach + h.radius + 20);
+  return [...hamlets(), ...steadings()].filter(h => Math.hypot(h.x - x, h.z - z) < reach + h.radius + 20);
+}
+
+/** Steading names: the land's things, then the kind of farm. */
+const STEADING_KINDS: Record<Exclude<CountryLand, 'WILD'>, readonly string[]> = {
+  AQUES: ['Farm', 'Croft', 'Holding', 'Garth'],
+  TERRA: ['Farm', 'Steading', 'Croft', 'Yard'],
+  AURA: ['Farm', 'Shieling', 'Fold', 'Croft'],
+  IGNIS: ['Farm', 'Croft', 'Steading'],
+};
+const STEADING_CELL = 1300;
+let steadingList: Hamlet[] | null = null;
+
+/**
+ * Lone steadings in the country between the roads, so the open land away from them is farmed and lived in, not empty:
+ * one at most in each square of STEADING_CELL metres, well off the roads and clear of the hamlets, fields, landings,
+ * wayside stops, ruins and the road's foes, on ground flat enough to farm. Worked out once.
+ */
+export function steadings(): readonly Hamlet[] {
+  if (steadingList) return steadingList;
+  const out: Hamlet[] = [];
+  const towns = hamlets(), foes = wildEncounters();
+  const named: Record<string, number> = {};
+  const N = Math.ceil(36000 / STEADING_CELL);
+  for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) {
+    const r = rng(Math.floor(hash(i, j, 517) * 4294967296));
+    // Not every square is farmed; the rest stay wood and hill.
+    if (r() < 0.25) continue;
+    const hx = (i + 0.2 + r() * 0.6) * STEADING_CELL, hz = (j + 0.2 + r() * 0.6) * STEADING_CELL;
+    if (Math.hypot(hx, hz) < CHROMARA_CITY.moat + 900 || zoneOwned(hx, hz) || walkSceneAt(hx, hz) !== 'wilds') continue;
+    const land = countryLand(worldLand(hx, hz).nation);
+    if (!land || land === 'WILD') continue;
+    if (!offRoad(hx, hz, 70)) continue;
+    if (towns.some(t => Math.hypot(t.x - hx, t.z - hz) < 400) || out.some(t => Math.hypot(t.x - hx, t.z - hz) < 700)) continue;
+    if (foes.some(f => Math.hypot(f.x - hx, f.z - hz) < 240)) continue;
+    if (fieldAt(hx, hz, 60) || onWayside(hx, hz, 80) || onRuin(hx, hz, 90) || onLanding(hx, hz, 90)) continue;
+    const centre = worldGround(hx, hz);
+    if (centre.kind === 'sea' || centre.nation === null) continue;
+    const wetCentre = centre.water !== null && centre.water > centre.y - 0.1;
+    if (wetCentre && land !== 'AQUES') continue;
+    if (land === 'AURA' && centre.y > AURA_TREELINE) continue;
+    let steep = false;
+    for (const [u, v] of [[24, 0], [-24, 0], [0, 24], [0, -24]] as const) if (Math.abs(worldGround(hx + u, hz + v).y - centre.y) > 4) steep = true;
+    if (steep) continue;
+    // The houses face into the yard from one side of it; the other side is open to the farm's own track.
+    const facing = r() * Math.PI * 2;
+    const houses: HamletHouse[] = [];
+    const count = 1 + Math.floor(r() * 3);
+    for (let k = 0; k < count * 4 && houses.length < count; k++) {
+      const ang = facing + Math.PI + (r() - 0.5) * 2.2;
+      const dist = 12 + r() * 6;
+      const x = hx + Math.sin(ang) * dist, z = hz + Math.cos(ang) * dist;
+      const w = 6 + Math.round(r() * 2), d = 5 + Math.round(r() * 2);
+      const hyaw = Math.atan2(hx - x, hz - z);
+      // Wide enough apart for the delta's deep eaves.
+      if (houses.some(h => Math.hypot(h.x - x, h.z - z) < Math.max(h.w, h.d, w, d) + 6.5)) continue;
+      const foot = footing(x, z, hyaw, w + 1, d + 1);
+      if (!foot || foot.high - foot.low > 3) continue;
+      if (foot.wet && land !== 'AQUES') continue;
+      const stilts = land === 'AQUES' && foot.wet;
+      const y = stilts ? Math.max(foot.high, foot.water) + 1.6 : foot.high;
+      houses.push({ x, z, y, yaw: hyaw, w, d, floors: r() < 0.15 ? 2 : 1, stilts, seed: Math.floor(r() * 1e9) });
+    }
+    if (!houses.length) continue;
+    const n = named[land] = (named[land] ?? -1) + 1;
+    const kinds = STEADING_KINDS[land];
+    out.push({
+      id: `steading:${i}:${j}`, name: `${hamletName(land, n + 40)} ${kinds[n % kinds.length]}`,
+      land, x: hx, z: hz, y: wetCentre ? centre.water! + 0.5 : centre.y, yaw: facing, facing, radius: 24, houses, tower: false, lone: true,
+    });
+  }
+  return steadingList = out;
 }
 
 /** The waystones in a square. */

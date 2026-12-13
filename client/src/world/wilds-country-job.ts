@@ -1,4 +1,4 @@
-import { COUNTRY_CELL, COUNTRY_FAR_CELL, countryCell, countryStands, hamlets, waystonesIn,
+import { COUNTRY_CELL, COUNTRY_FAR_CELL, countryCell, countryStands, hamlets, steadings, waystonesIn,
   type CountryCell, type CountryPlant, type CountryStand, type Hamlet, type Waystone } from '../../../shared/src/world/atlas/country.js';
 import { worldGround, zoneOwned } from '../../../shared/src/world/atlas/ground.js';
 import { isleSites, type IsleSite } from '../../../shared/src/world/atlas/isle-sites.js';
@@ -34,7 +34,7 @@ export function countryResult(job: CountryJob): CountryResult {
   return {
     kind: 'country', ix: job.ix, iz: job.iz, ...cell,
     waystones: waystonesIn(x0, z0, x1, z1),
-    hamlets: hamlets().filter(h => h.x >= x0 && h.x < x1 && h.z >= z0 && h.z < z1),
+    hamlets: [...hamlets(), ...steadings()].filter(h => h.x >= x0 && h.x < x1 && h.z >= z0 && h.z < z1),
     isleSites: isleSites().filter(h => h.x >= x0 && h.x < x1 && h.z >= z0 && h.z < z1),
     fields: fieldsIn(x0, z0, x1, z1),
     landings: landingsIn(x0, z0, x1, z1),
