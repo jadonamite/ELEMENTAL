@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COUNTRY_CELL, countryCell, countryStands, hamlets, offRoad, waystones } from '../src/world/atlas/country.js';
+import { COUNTRY_CELL, countryCell, countryStands, hamlets, offRoad, steadings, waystones } from '../src/world/atlas/country.js';
 import { openRoadAt, walkSceneAt, worldGround, zoneOwned } from '../src/world/atlas/ground.js';
 import { wildEncounters } from '../src/world/atlas/wild-encounters.js';
 import { CHROMARA_CITY } from '../src/world/atlas/world.js';
 import { HAMLET_PLACES } from '../src/world/atlas/hamlet-places.js';
+import { STEADING_PLACES } from '../src/world/atlas/steading-places.js';
 import { worldPlace } from '../src/world/atlas/places.js';
 import { speaksBanished } from '../src/story/banished.js';
 
@@ -87,4 +88,18 @@ test('every hamlet has its own name, none of them banished, and the map list mat
     assert.ok(!speaksBanished(h.name), `${h.name} speaks no banished name`);
     assert.equal(worldPlace(h.id)?.name, h.name, `${h.name} is a place on the map`);
   }
+});
+
+test('every lone farm has its own name, none banished, and the place list matches the country (re-run scripts/hamlet-places.ts if not)', () => {
+  const list = steadings();
+  assert.deepEqual(STEADING_PLACES.map(h => ({ ...h })), list.map(h => ({ id: h.id, name: h.name, land: h.land, x: Math.round(h.x), z: Math.round(h.z) })));
+  const names = [...hamlets(), ...list].map(h => h.name);
+  assert.equal(new Set(names).size, names.length, 'no farm shares a name with another farm or a hamlet');
+  for (const h of list) {
+    assert.ok(!speaksBanished(h.name), `${h.name} speaks no banished name`);
+    assert.ok(h.lone && h.houses.length >= 1 && h.houses.length <= 3, `${h.name}: one to three houses`);
+    assert.ok(offRoad(h.x, h.z, 60) && !zoneOwned(h.x, h.z) && walkSceneAt(h.x, h.z) === 'wilds', `${h.name} stands in the open country, off the road`);
+    assert.ok(wildEncounters().every(f => Math.hypot(f.x - h.x, f.z - h.z) >= 200), `${h.name} is clear of the beasts and outlaws`);
+  }
+  for (const land of ['AQUES', 'TERRA', 'AURA'] as const) assert.ok(list.filter(h => h.land === land).length >= 30, `${land} has lone farms`);
 });

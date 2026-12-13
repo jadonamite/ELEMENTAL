@@ -1,0 +1,33 @@
+/** TERRA's cliff houses, written by scripts/cliff-houses.ts from atlas/cliff-house-sites.ts; do not edit by hand. */
+import type { CliffHouses } from './cliff-houses.js';
+
+export const CLIFF_HOUSE_PLAN: readonly CliffHouses[] = [
+  { id: 'cliff-houses:terra:0', name: 'Ochrescar Cliff Houses', x: -21806.99, y: 313.02, z: 5210.22, yaw: 4.7124, fronts: 5, seed: 676546632 },
+  { id: 'cliff-houses:terra:1', name: 'Flintcleft Cliff Houses', x: -18188.72, y: 236.36, z: -8376.01, yaw: 3.1416, fronts: 3, seed: 39965934 },
+  { id: 'cliff-houses:terra:2', name: 'Dustcut Cliff Houses', x: -26124.11, y: 213.67, z: 1990.66, yaw: 4.4506, fronts: 4, seed: 657821720 },
+  { id: 'cliff-houses:terra:3', name: 'Rustgully Cliff Houses', x: -25767.24, y: 235.49, z: -1922.24, yaw: 3.1416, fronts: 3, seed: 39986880 },
+  { id: 'cliff-houses:terra:4', name: 'Claywall Cliff Houses', x: -24755.18, y: 299.38, z: 9341.21, yaw: 1.8326, fronts: 5, seed: 803845638 },
+  { id: 'cliff-houses:terra:5', name: 'Shalestead Cliff Houses', x: -26178.41, y: 240.86, z: 314.44, yaw: 3.4034, fronts: 3, seed: 169383808 },
+  { id: 'cliff-houses:terra:6', name: 'Burrbutte Cliff Houses', x: -16704.87, y: 247.35, z: -5787.77, yaw: 1.5708, fronts: 5, seed: 885436274 },
+  { id: 'cliff-houses:terra:7', name: 'Thornscar Cliff Houses', x: -25352.85, y: 180.32, z: 3683.71, yaw: 3.1416, fronts: 5, seed: 752425810 },
+  { id: 'cliff-houses:terra:8', name: 'Gravelcleft Cliff Houses', x: -27643.83, y: 217.89, z: -2327.01, yaw: 5.7596, fronts: 5, seed: 905850943 },
+  { id: 'cliff-houses:terra:9', name: 'Redcut Cliff Houses', x: -28541.35, y: 281.52, z: 3489.25, yaw: 1.0472, fronts: 5, seed: 784683298 },
+  { id: 'cliff-houses:terra:10', name: 'Ochrecleft Cliff Houses', x: -24143.28, y: 346.43, z: 6099.53, yaw: 3.1416, fronts: 4, seed: 528337284 },
+  { id: 'cliff-houses:terra:11', name: 'Flintcut Cliff Houses', x: -18395.06, y: 213.35, z: 5610.33, yaw: 5.4978, fronts: 4, seed: 523570896 },
+  { id: 'cliff-houses:terra:12', name: 'Dustgully Cliff Houses', x: -22677.07, y: 349.52, z: -6572.52, yaw: 4.4506, fronts: 5, seed: 994242888 },
+  { id: 'cliff-houses:terra:13', name: 'Rustwall Cliff Houses', x: -19419.96, y: 226.38, z: -6620.45, yaw: 1.0472, fronts: 4, seed: 658438684 },
+  { id: 'cliff-houses:terra:14', name: 'Claystead Cliff Houses', x: -20743.45, y: 252.85, z: -1414.39, yaw: 2.0944, fronts: 5, seed: 843956441 },
+  { id: 'cliff-houses:terra:15', name: 'Shalebutte Cliff Houses', x: -19992.37, y: 355.14, z: -3463.8, yaw: 3.4034, fronts: 5, seed: 832369049 },
+  { id: 'cliff-houses:terra:16', name: 'Burrscar Cliff Houses', x: -20007.34, y: 282.86, z: -10037.24, yaw: 4.7124, fronts: 4, seed: 586342474 },
+  { id: 'cliff-houses:terra:17', name: 'Thorncleft Cliff Houses', x: -20560.86, y: 316.26, z: 1421, yaw: 5.4978, fronts: 3, seed: 212404388 },
+  { id: 'cliff-houses:terra:18', name: 'Gravelcut Cliff Houses', x: -17265.08, y: 267.99, z: -3236.42, yaw: 2.618, fronts: 3, seed: 76510706 },
+  { id: 'cliff-houses:terra:19', name: 'Redgully Cliff Houses', x: -21074.12, y: 261.66, z: -5631.44, yaw: 0.5236, fronts: 5, seed: 987163707 },
+  { id: 'cliff-houses:terra:20', name: 'Thorncut Cliff Houses', x: -19262.42, y: 248.24, z: 10508.85, yaw: 1.8326, fronts: 4, seed: 639888953 },
+  { id: 'cliff-houses:terra:21', name: 'Gravelgully Cliff Houses', x: -23294.18, y: 362.69, z: -8150.33, yaw: 2.0944, fronts: 5, seed: 868948875 },
+  { id: 'cliff-houses:terra:22', name: 'Redwall Cliff Houses', x: -16846.98, y: 219.01, z: 6517.37, yaw: 3.4034, fronts: 3, seed: 112232164 },
+  { id: 'cliff-houses:terra:23', name: 'Ochregully Cliff Houses', x: -20679.63, y: 283.29, z: 9019.26, yaw: 5.236, fronts: 3, seed: 66208433 },
+  { id: 'cliff-houses:terra:24', name: 'Flintwall Cliff Houses', x: -27864.84, y: 245.83, z: 1148.64, yaw: 0.2618, fronts: 5, seed: 790850868 },
+  { id: 'cliff-houses:terra:25', name: 'Duststead Cliff Houses', x: -18358.54, y: 225.49, z: 7335.79, yaw: 1.309, fronts: 5, seed: 901360760 },
+  { id: 'cliff-houses:terra:26', name: 'Rustbutte Cliff Houses', x: -23380.01, y: 207.96, z: -2745.96, yaw: 3.6652, fronts: 3, seed: 27863895 },
+  { id: 'cliff-houses:terra:27', name: 'Clayscar Cliff Houses', x: -22901.96, y: 287.9, z: 1027.7, yaw: 4.1888, fronts: 5, seed: 938720414 },
+];

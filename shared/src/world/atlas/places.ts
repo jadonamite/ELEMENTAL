@@ -18,6 +18,15 @@ import {
 import { HAMLET_PLACES } from './hamlet-places.js';
 import { ISLE_PLACES } from './isle-places.js';
 import { LANDING_PLAN } from './landing-plan.js';
+import { RUIN_PLAN } from './ruin-plan.js';
+import { WIND_TOWER_PLAN } from './wind-tower-plan.js';
+import { CLIFF_HOUSE_PLAN } from './cliff-house-plan.js';
+import { BLOOMERY_PLAN } from './bloomery-plan.js';
+import { HERB_GARDEN_PLAN } from './herb-garden-plan.js';
+import { QUARRY_PLAN } from './quarry-plan.js';
+import { MILL_PLAN } from './mill-plan.js';
+import { LEAP_PLAN } from './leap-plan.js';
+import { WAYSIDE_PLAN } from './wayside-plan.js';
 
 /**
  * Every place in the world at its world position (world.ts), and every road between them: the roads each zone
@@ -180,6 +189,46 @@ function hamletPlaces(): WorldPlace[] {
   return HAMLET_PLACES.map(h => ({ id: h.id, name: h.name, kind: 'settlement' as const, nation: h.land, x: h.x, z: h.z, radius: 34, tier: 3 as const }));
 }
 
+/** The ruins from before the Edict out in the country and on the isles (atlas/ruins.ts). */
+function ruinPlaces(): WorldPlace[] {
+  return RUIN_PLAN.map(r => ({ id: r.id, name: r.name, kind: 'landmark' as const, nation: r.land, x: Math.round(r.x), z: Math.round(r.z), radius: 26, tier: 3 as const }));
+}
+
+/** AURA's high wind towers on the crests of the heights (atlas/wind-towers.ts). */
+function windTowerPlaces(): WorldPlace[] {
+  return WIND_TOWER_PLAN.map(t => ({ id: t.id, name: t.name, kind: 'landmark' as const, nation: 'AURA' as const, x: Math.round(t.x), z: Math.round(t.z), radius: 20, tier: 3 as const }));
+}
+
+/** TERRA's cliff houses cut into the canyon walls out in the country (atlas/cliff-houses.ts). */
+function cliffHousePlaces(): WorldPlace[] {
+  return CLIFF_HOUSE_PLAN.map(t => ({ id: t.id, name: t.name, kind: 'landmark' as const, nation: 'TERRA' as const, x: Math.round(t.x), z: Math.round(t.z), radius: 26, tier: 3 as const }));
+}
+
+/** IGNIS's bloomeries, its iron burners out in the open country (atlas/bloomeries.ts). */
+function bloomeryPlaces(): WorldPlace[] {
+  return BLOOMERY_PLAN.map(t => ({ id: t.id, name: t.name, kind: 'landmark' as const, nation: 'IGNIS' as const, x: Math.round(t.x), z: Math.round(t.z), radius: 20, tier: 3 as const }));
+}
+
+/** AQUES's herb gardens, where its healers grow their herbs out in the delta (atlas/herb-gardens.ts). */
+function herbGardenPlaces(): WorldPlace[] {
+  return HERB_GARDEN_PLAN.map(t => ({ id: t.id, name: t.name, kind: 'landmark' as const, nation: 'AQUES' as const, x: Math.round(t.x), z: Math.round(t.z), radius: 22, tier: 3 as const }));
+}
+
+/** TERRA's quarries cut into the canyon walls out in the country (atlas/quarries.ts). */
+function quarryPlaces(): WorldPlace[] {
+  return QUARRY_PLAN.map(t => ({ id: t.id, name: t.name, kind: 'landmark' as const, nation: 'TERRA' as const, x: Math.round(t.x), z: Math.round(t.z), radius: 22, tier: 3 as const }));
+}
+
+/** AURA's lone mills on the low rises of its open leas (atlas/mills.ts). */
+function millPlaces(): WorldPlace[] {
+  return MILL_PLAN.map(t => ({ id: t.id, name: t.name, kind: 'landmark' as const, nation: 'AURA' as const, x: Math.round(t.x), z: Math.round(t.z), radius: 22, tier: 3 as const }));
+}
+
+/** AURA's glider leaps on the brinks of its heights (atlas/leaps.ts). */
+function leapPlaces(): WorldPlace[] {
+  return LEAP_PLAN.map(t => ({ id: t.id, name: t.name, kind: 'landmark' as const, nation: 'AURA' as const, x: Math.round(t.x), z: Math.round(t.z), radius: 20, tier: 3 as const }));
+}
+
 /** The fishing landings on the shore below the hamlets near the sea (atlas/landings.ts), named for their hamlet. */
 function landingPlaces(): WorldPlace[] {
   return LANDING_PLAN.flatMap(l => {
@@ -188,8 +237,15 @@ function landingPlaces(): WorldPlace[] {
   });
 }
 
+/** The nations' border watches where the open roads come ashore (atlas/wayside.ts), from the baked wayside plan. */
+function watchPlaces(): WorldPlace[] {
+  return WAYSIDE_PLAN.flatMap(w => w.kind === 'watch' && w.name && w.land !== 'WILD'
+    ? [{ id: w.id, name: w.name, kind: 'fort' as const, nation: w.land, x: Math.round(w.x), z: Math.round(w.z), radius: 24, tier: 3 as const }] : []);
+}
+
 export const WORLD_PLACES: readonly WorldPlace[] = [
-  ...chromaraPlaces(), ...ignisPlaces(), ...HOME_ZONE_LIST.flatMap(homePlaces), ...digPlaces(), ...islePlaces(), ...hamletPlaces(), ...landingPlaces(),
+  ...chromaraPlaces(), ...ignisPlaces(), ...HOME_ZONE_LIST.flatMap(homePlaces), ...digPlaces(), ...islePlaces(), ...hamletPlaces(), ...landingPlaces(), ...ruinPlaces(),
+  ...watchPlaces(), ...windTowerPlaces(), ...cliffHousePlaces(), ...bloomeryPlaces(), ...herbGardenPlaces(), ...quarryPlaces(), ...millPlaces(), ...leapPlaces(),
 ];
 
 export const worldPlace = (id: string): WorldPlace | undefined => WORLD_PLACES.find(p => p.id === id);
@@ -286,12 +342,14 @@ function worldRoads(): WorldRoad[] {
     },
     {
       id: 'world:ashen_way', name: 'The Ashen Way', kind: 'way', nation: 'WILD',
-      points: [ignisEnd('north', 'last'), [22800, -10500], [21000, -12900], [18600, -15400], [16400, -15700], [14600, -15600], [13600, -17200],
+      // Down off IGNIS's heights in switchbacks across the face of the escarpment to the plateau, then to the shore.
+      points: [ignisEnd('north', 'last'), [22300, -8900], [20600, -8950], [21900, -9450], [20600, -9750], [20800, -10500], [21000, -11300], [21000, -12900], [18600, -15400], [16400, -15700], [14600, -15600], [13600, -17200],
         [13000, -18800], [11200, -18600], [7600, -18200], [3600, -17600], endOf('naust', 'stair_track')],
     },
     {
       id: 'world:tide_way', name: 'The Tide Way', kind: 'way', nation: 'WILD',
-      points: [ignisEnd('ash', 'last'), [22600, 10800], [20400, 12600], [19400, 13200], [17200, 14400], [15200, 15600], [12400, 18400], [10600, 19800],
+      // Round the east of the coast ridge, along the low shore, and out over the strait.
+      points: [ignisEnd('ash', 'last'), [24500, 9300], [24300, 10400], [22600, 10800], [20400, 12600], [19400, 13200], [17200, 14400], [15200, 15600], [12400, 18400], [10600, 19800],
         [6800, 21000], [4200, 23600], [2400, 25600], endOf('varda', 'march_road')],
     },
     {

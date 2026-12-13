@@ -8,6 +8,22 @@ import { createWalledTown } from './walled-town.js';
 import { createBridges } from './wilds-bridges.js';
 import { createCityStream } from './wilds-city.js';
 import { createCountryStream } from './wilds-country.js';
+import { createSeaTraffic } from './sea-traffic.js';
+import { createRoadTraffic } from './road-traffic.js';
+import { WorldBuilder } from './builder.js';
+import { buildFarWindTowers } from './wind-tower-build.js';
+import { windTowers } from '../../../shared/src/world/atlas/wind-towers.js';
+import { buildFarCliffHouses } from './cliff-house-build.js';
+import { cliffHouses } from '../../../shared/src/world/atlas/cliff-houses.js';
+import { buildFarBloomeries } from './bloomery-build.js';
+import { bloomeries } from '../../../shared/src/world/atlas/bloomeries.js';
+import { buildFarHerbGardens } from './herb-garden-build.js';
+import { herbGardens } from '../../../shared/src/world/atlas/herb-gardens.js';
+import { buildFarQuarries } from './quarry-build.js';
+import { quarries } from '../../../shared/src/world/atlas/quarries.js';
+import { buildFarMills } from './mill-build.js';
+import { mills } from '../../../shared/src/world/atlas/mills.js';
+import { createMillSails } from './mill-sails.js';
 import { createHomeProxies } from './wilds-homes.js';
 import { WildsTerrain } from './wilds-terrain.js';
 import type { Zone } from './zone.js';
@@ -33,13 +49,13 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
     build: () => {},
     focus: spawn,
     far: 6500,
-    fog: 0.00055,
+    fog: 0.00034,
     look: {
       daySky: new Color(0xc9d4dc), duskSky: new Color(0xe8b682), nightSky: new Color(0x8a9ac6),
       dayGround: new Color(0x8d826c), nightGround: new Color(0x22201a),
-      dayFog: new Color(0xd6d9d6), duskFog: new Color(0xe3bf98), nightFog: new Color(0x161a24),
+      dayFog: new Color(0xc4d0d8), duskFog: new Color(0xe3bf98), nightFog: new Color(0x161a24),
     },
-    extras: ({ scene, world, surface, material, low }) => {
+    extras: ({ scene, world, surface, material, low, placeProps, lights }) => {
       const terrain = new WildsTerrain(scene, world, surface('dirt_verge') as MeshStandardMaterial,
         surface('basalt_rock_face') as MeshStandardMaterial, material('fresh_water'), low);
       terrain.prime(spawn.x, spawn.z);
@@ -55,11 +71,32 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
       const city = createCityStream(scene, world, material, low);
       city.update(spawn.x, spawn.z);
       // The country between: woods, brush and boulders of each land, waystones and hamlets along the roads.
-      const country = createCountryStream(scene, world, material, low);
+      const country = createCountryStream(scene, world, material, low, { placeProps, lights });
       country.update(spawn.x, spawn.z);
       // The home towns and their lands, raised as the walker comes within sight of them.
       const homes = createHomeProxies(scene, material, low);
       homes.update(spawn.x, spawn.z);
+      // Ships under sail round the straits and the outer sea.
+      const ships = createSeaTraffic(scene, material, low);
+      ships.update(spawn.x, spawn.z);
+      // Ox-carts hauling goods along the open roads.
+      const carts = createRoadTraffic(scene, material, low);
+      carts.update(spawn.x, spawn.z);
+      // AURA's mills' sails turning in the gale.
+      const sails = createMillSails(scene, material, low);
+      sails.update(spawn.x, spawn.z);
+      // AURA's gale towers and mills, TERRA's cliff houses and quarries under the canyon walls, IGNIS's bloomeries and
+      // AQUES's herb gardens, seen from afar before their near build is raised round the walker.
+      const farTowerBuilder = new WorldBuilder({ low });
+      buildFarWindTowers(farTowerBuilder, windTowers());
+      buildFarCliffHouses(farTowerBuilder, cliffHouses());
+      buildFarBloomeries(farTowerBuilder, bloomeries());
+      buildFarHerbGardens(farTowerBuilder, herbGardens());
+      buildFarQuarries(farTowerBuilder, quarries());
+      buildFarMills(farTowerBuilder, mills());
+      const farTowers = farTowerBuilder.build(material);
+      farTowers.name = 'far-gale-towers';
+      scene.add(farTowers);
       return {
         update(dt, focus) {
           terrain.update(focus.x, focus.z);
@@ -67,6 +104,9 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
           city.update(focus.x, focus.z);
           country.update(focus.x, focus.z);
           homes.update(focus.x, focus.z);
+          ships.update(focus.x, focus.z);
+          carts.update(focus.x, focus.z);
+          sails.update(focus.x, focus.z);
           sea.position.set(Math.round(focus.x / 64) * 64, 0, Math.round(focus.z / 64) * 64);
         },
         groundStep: (controller) => terrain.ready(controller.position.x, controller.position.z),
@@ -77,7 +117,10 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
           return 'dirt_verge';
         },
         posts: () => [...city.posts(), ...country.posts()],
-        dispose() { terrain.dispose(); bridges.dispose(); city.dispose(); country.dispose(); homes.dispose(); },
+        dispose() { terrain.dispose(); bridges.dispose(); city.dispose(); country.dispose(); homes.dispose(); ships.dispose(); carts.dispose(); sails.dispose();
+          farTowers.removeFromParent();
+          farTowers.traverse(o => { if ('geometry' in o) (o as { geometry: { dispose(): void } }).geometry.dispose(); });
+        },
       };
     },
   });
@@ -101,6 +144,15 @@ export function wildsWalkAround(x: number, z: number, standing?: number): { stre
       water: (px, pz) => { const g = worldGround(px, pz); return g.water !== null && g.water > g.y ? g.water : null; },
     },
   };
+}
+
+/**
+ * How many people walk round a walker in the open world: a street crowd in Chromara's wards, a few travellers and
+ * country folk anywhere else, where a crowd of townsfolk on a bridge or a bare isle would read as a press of people.
+ */
+export function wildsCrowdSize(at: { x: number; z: number }): number {
+  if (Math.hypot(at.x, at.z) < CHROMARA_CITY.moat) return 40;
+  return worldGround(at.x, at.z).kind === 'sea' || openRoadAt(at.x, at.z)?.bridge ? 6 : 14;
 }
 
 /** Whose looks the open world's people wear at a point: the nation whose land it is; none in the capital or the isles. */

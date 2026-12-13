@@ -121,7 +121,7 @@ export function deathDrop(carried: CarriedLootInput): LootContents {
 }
 
 /** Beasts end a player by nobody's hand; every other body (robber, villain, deserter) is an outlaw. */
-export const BEAST_KINDS: readonly string[] = ['hound', 'bull'];
+export const BEAST_KINDS: readonly string[] = ['hound', 'bull', 'serpent'];
 export const isOutlawKind = (kind: string): boolean => !BEAST_KINDS.includes(kind);
 /** The key an outlaw in a game played offline holds a player's drop under: that player's own fight, that enemy. */
 export const localOutlawKey = (accountId: string, enemyId: string): string => `local/${accountId}/${enemyId}`;

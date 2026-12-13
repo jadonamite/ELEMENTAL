@@ -1,11 +1,13 @@
 import { seeded, type WorldBuilder } from './builder.js';
 import { HOME_EXIT } from '../../../shared/src/world/atlas/ground.js';
-import { landGround, landHeight, settlementY, type LandSettlement, type NationLand, type RoadSample } from '../../../shared/src/world/home/nation-lands.js';
+import { landGround, landHeight, landMask, settlementY, type LandSettlement, type NationLand, type RoadSample } from '../../../shared/src/world/home/nation-lands.js';
 import type { Surface } from './materials.js';
 import { roof } from './roofs.js';
-import { brazier, compoundWall, hall, marketStall, noticeBoard, townHouse, well, type Rank } from './style-kit.js';
+import { brazier, compoundWall, hall, marketStall, noticeBoard, townHouse, well, withHouseForm, type Rank } from './style-kit.js';
 import { lampPost, lanternString, paperLantern, parkedCart, sack } from './street.js';
 import { planter } from './walls.js';
+import { NATION_SWAP, nationHouseForm } from './nation-style.js';
+import { beast, LAND_STOCK, STOCK_SPACING, type Stock } from './livestock.js';
 
 /**
  * What stands on a nation's land, raised into the walled-town builder: bridges where the roads cross water and
@@ -38,11 +40,82 @@ function bridges(b: WorldBuilder, land: NationLand, kit: Kit): void {
     const line = g.profiles.get(r.id);
     if (!line) continue;
     const w = (r.track ? r.width * 0.75 : r.width) + 0.6;
+    if (land.nation === 'AURA') {
+      // The heights cross their gorges on rope bridges (docs/LORE.md): one bridge to each run of spans.
+      let run: RoadSample[] = [];
+      for (let i = 0; i < line.length - 1; i++) {
+        const a = line[i]!, c = line[i + 1]!;
+        if (a.bridge || c.bridge) { if (!run.length) run.push(a); run.push(c); continue; }
+        if (run.length) { ropeBridge(b, land, run, w, kit); run = []; }
+      }
+      if (run.length) ropeBridge(b, land, run, w, kit);
+      continue;
+    }
     for (let i = 0; i < line.length - 1; i++) {
       const a = line[i]!, c = line[i + 1]!;
       if (!a.bridge && !c.bridge) continue;
       span(b, land, a, c, w, kit, i);
     }
+  }
+}
+
+/** Hemp: the ropes and lashings of the heights' bridges. */
+const ROPE: Surface = 'ochre_cloth';
+
+/**
+ * A rope bridge over a gorge, with no piers down into it. Each end has two anchor posts on stone footings, stayed
+ * back to stakes in the ground. Hand ropes sag from the post tops to the middle, with a knee rope under each and
+ * hangers down to the deck's edge. The deck is slats laid across two stringers, gaps between them showing the drop.
+ * It walks like any other bridge: a solid deck, solid sides.
+ */
+function ropeBridge(b: WorldBuilder, land: NationLand, run: RoadSample[], w: number, kit: Kit): void {
+  const total = run[run.length - 1]!.d - run[0]!.d || 1;
+  const hand = (p: RoadSample): number => { const s = (p.d - run[0]!.d) / total; return 1.85 - 0.8 * 4 * s * (1 - s); };
+  for (let i = 0; i < run.length - 1; i++) {
+    const a = run[i]!, c = run[i + 1]!;
+    const len = Math.hypot(c.x - a.x, c.z - a.z) + 0.2;
+    const yaw = Math.atan2(c.x - a.x, c.z - a.z);
+    const y = (a.y + c.y) / 2, rise = c.y - a.y, pitch = -Math.atan2(rise, len);
+    b.at((a.x + c.x) / 2, (a.z + c.z) / 2, yaw);
+    b.solidTilted(0, y - 0.12, 0, w, 0.3, len, pitch);
+    for (const side of [-1, 1]) b.solidTilted(side * (w / 2 - 0.1), y + 0.6, 0, 0.2, 1.2, len, pitch);
+    // Stringers, then slats across them a hand's width apart.
+    for (const side of [-1, 1]) b.box(kit.timber, side * (w / 2 - 0.35), y - 0.2, 0, 0.14, 0.14, len, { x: pitch });
+    const slats = Math.max(1, Math.round(len / 0.42));
+    for (let k = 0; k < slats; k++) {
+      const z = -len / 2 + (k + 0.5) * (len / slats);
+      b.box(kit.timber, 0, y + (z / len) * rise - 0.06, z, w - 0.1, 0.07, 0.3);
+    }
+    // Hand ropes sagging along the run, knee ropes, and a hanger from each at the sample.
+    const ha = a.y + hand(a), hc = c.y + hand(c);
+    const handPitch = -Math.atan2(hc - ha, len);
+    for (const side of [-1, 1]) {
+      const x = side * (w / 2 - 0.05);
+      b.box(ROPE, x, (ha + hc) / 2, 0, 0.06, 0.06, Math.hypot(len, hc - ha), { x: handPitch });
+      b.box(ROPE, x, y + 0.6, 0, 0.04, 0.04, len, { x: pitch });
+      b.box(ROPE, x, (a.y + ha) / 2, -len / 2, 0.04, ha - a.y, 0.04);
+    }
+    b.at(0, 0, 0);
+  }
+  // The anchor posts at each end, footed in stone on the ground, stayed back to a stake.
+  for (const [end, next] of [[run[0]!, run[1]!], [run[run.length - 1]!, run[run.length - 2]!]] as const) {
+    const yaw = Math.atan2(end.x - next.x, end.z - next.z);
+    b.at(end.x, end.z, yaw);
+    const ground = Math.min(end.y, landHeight(land, end.x, end.z)), top = end.y + 2.4;
+    for (const side of [-1, 1]) {
+      const x = side * (w / 2 + 0.15);
+      b.box(kit.stone, x, (ground - 0.3 + end.y + 0.6) / 2, 0, 0.9, end.y - ground + 0.9, 0.9);
+      b.cylinder(kit.timber, x, (ground + top) / 2, 0, 0.17, 0.22, top - ground, 8);
+      b.solid(x, (ground + top) / 2, 0, 0.5, top - ground, 0.5);
+      b.box(kit.timber, x, top + 0.08, 0, 0.5, 0.16, 0.5);
+      // A stay down and back to a stake three metres behind the post.
+      const stakeY = landHeight(land, end.x + Math.sin(yaw) * 3, end.z + Math.cos(yaw) * 3);
+      const drop = top - 0.2 - (stakeY + 0.3), run3 = 3;
+      b.box(ROPE, x, (top - 0.2 + stakeY + 0.3) / 2, run3 / 2, 0.05, 0.05, Math.hypot(run3, drop), { x: Math.atan2(drop, run3) });
+      b.box(kit.timber, x, stakeY + 0.25, run3, 0.14, 0.7, 0.14);
+    }
+    b.box(kit.timber, 0, top + 0.05, 0, w + 0.8, 0.18, 0.22);
+    b.at(0, 0, 0);
   }
 }
 
@@ -385,7 +458,47 @@ function pasture(b: WorldBuilder, kit: Kit, rand: () => number, y: number): void
   }
   heart(b, kit, rand, 6, y);
   ring(b, kit, rand, 6, 14, y, { shop: 1, gap: 0.8 });
+  // A flock in every fold, kept a pace inside the fence.
+  const own = seeded(Math.round(rand() * 1e6) ^ 0x5eed);
+  for (const [cx, cz] of [[-24, -10], [24, -10], [0, -32]] as const) {
+    const placed: Array<[number, number]> = [];
+    const n = 6 + Math.floor(own() * 4);
+    for (let tries = 0; placed.length < n && tries < n * 20; tries++) {
+      const t = own() * Math.PI * 2, r = Math.sqrt(own()) * 7.5, x = cx + Math.sin(t) * r, z = cz + Math.cos(t) * r;
+      if (placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < STOCK_SPACING.sheep)) continue;
+      placed.push([x, z]);
+      beast(b, 'sheep', x, z, own() * Math.PI * 2, y, own);
+    }
+  }
 }
+
+/**
+ * The land's stock grazing out on a settlement's level ground between its houses and its edge: `count` beasts
+ * between `r0` and `r1` metres from its heart, kept off the roads that cross it. Settlement-local, like the rest.
+ */
+export function settlementStock(b: WorldBuilder, land: NationLand, s: LandSettlement, y: number, count: number, r0: number, r1: number): Array<[number, number]> {
+  const kind: Stock = LAND_STOCK[land.nation];
+  const own = seeded(Math.round(Math.abs(s.x * 3 + s.z * 5)) ^ 0x57c4);
+  const c = Math.cos(s.yaw), sn = Math.sin(s.yaw);
+  const placed: Array<[number, number]> = [];
+  // They keep to one side of the settlement, a herd rather than a scatter.
+  const side = own() * Math.PI * 2;
+  for (let tries = 0; placed.length < count && tries < count * 30; tries++) {
+    const t = side + (own() - 0.5) * 2.2, r = r0 + own() * (r1 - r0);
+    const x = Math.sin(t) * r, z = Math.cos(t) * r;
+    const wx = s.x + x * c + z * sn, wz = s.z - x * sn + z * c;
+    if (landMask(land, 'road', wx, wz) > 0.01) continue;
+    if (placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < STOCK_SPACING[kind] + 0.6)) continue;
+    placed.push([x, z]);
+    beast(b, kind, x, z, own() * Math.PI * 2, y, own);
+  }
+  return placed;
+}
+
+/** Which settlements keep stock about them, how many and where (metres from the heart). */
+const STOCKED: Partial<Record<LandSettlement['kind'], readonly [number, number, number]>> = {
+  village: [4, 47, 56], mill: [3, 31, 41], serai: [5, 36, 54], granary: [6, 33, 51], windmills: [7, 34, 51], eyrie: [5, 27, 46],
+};
 
 function hermitage(b: WorldBuilder, kit: Kit, rand: () => number, y: number): void {
   townHouse(b, { x: 0, z: -4, y, yaw: 0, w: 7, d: 6, floors: 1, rank: 'common', lantern: true, footing: 1.4, weeds: true }, rand);
@@ -469,6 +582,8 @@ function settlement(b: WorldBuilder, land: NationLand, s: LandSettlement, kit: K
       case 'hermitage': hermitage(b, kit, rand, y); break;
       case 'camp': camp(b, kit, rand, y); break;
     }
+    const stock = STOCKED[s.kind];
+    if (stock) settlementStock(b, land, s, y, ...stock);
   });
   b.at(0, 0, 0);
 }
@@ -560,7 +675,7 @@ export function buildNationLand(b: WorldBuilder, land: NationLand): void {
   const kit = KITS[land.nation];
   const first = b.posts.length;
   bridges(b, land, kit);
-  for (const s of land.settlements) settlement(b, land, s, kit);
+  b.restyled(NATION_SWAP[land.nation], () => withHouseForm(nationHouseForm(land.nation), () => { for (const s of land.settlements) settlement(b, land, s, kit); }));
   waystones(b, land, kit);
   brush(b, land);
   edges(b, land);

@@ -15,7 +15,7 @@ export interface BridgeSpan { id: string; width: number; samples: readonly RoadS
 /** The four gates in the city's outer wall, where the grand avenues meet the march roads: east, south, west, north. */
 export const CITY_GATES: readonly number[] = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
 
-const DECK = 1.2, PARAPET_H = 1.1, PARAPET_T = 0.5, PIER_EVERY = 48, PIER = 3.2;
+const DECK = 1.2, PARAPET_H = 1.1, PARAPET_T = 0.5, PIER_EVERY = 48, PIER = 3.2, LEDGE = 0.3, LEDGE_H = 0.35;
 
 /** Every span of bridge in the world: runs of bridged samples on the open roads, and the avenue bridges over the canals. */
 export function bridgeSpans(): BridgeSpan[] {
@@ -91,6 +91,33 @@ export class Geo {
     this.quad([P(1, -1, 1), P(1, -1, -1), P(1, 1, -1), P(1, 1, 1)].reverse(), [1, 0, 0], 0, sz, 0, sy);
     this.quad([P(-1, -1, -1), P(-1, -1, 1), P(-1, 1, 1), P(-1, 1, -1)].reverse(), [-1, 0, 0], 0, sz, 0, sy);
   }
+  /**
+   * A box turned to a heading: `along` (unit x, z) is its local z, across its local x. Half sizes hx across, hy, hz
+   * along. The bottom is left open, since it stands in water or ground.
+   */
+  turnedBox(x: number, y: number, z: number, along: number[], hx: number, hy: number, hz: number): void {
+    const [fx, fz] = [along[0]!, along[1]!], [rx, rz] = [fz, -fx];
+    const P = (a: number, b: number, c: number): number[] => [x + rx * a * hx + fx * c * hz, y + b * hy, z + rz * a * hx + fz * c * hz];
+    this.quad([P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1)], [0, 1, 0], 0, hx * 2, 0, hz * 2);
+    for (const [c, n] of [[1, [fx, 0, fz]], [-1, [-fx, 0, -fz]]] as const) {
+      this.quad([P(-1, -1, c), P(1, -1, c), P(1, 1, c), P(-1, 1, c)], [...n], 0, hx * 2, 0, hy * 2);
+    }
+    for (const [a, n] of [[1, [rx, 0, rz]], [-1, [-rx, 0, -rz]]] as const) {
+      this.quad([P(a, -1, -1), P(a, -1, 1), P(a, 1, 1), P(a, 1, -1)], [...n], 0, hz * 2, 0, hy * 2);
+    }
+  }
+  /** A pointed cutwater on the `side` face of a turned pier: a wedge of the pier's thickness, `reach` out, top sloped. */
+  cutwater(x: number, z: number, y0: number, y1: number, along: number[], hx: number, hz: number, side: number, reach: number): void {
+    const [fx, fz] = [along[0]!, along[1]!], [rx, rz] = [fz * side, -fx * side];
+    const at = (a: number, c: number, y: number): number[] => [x + rx * a + fx * c, y, z + rz * a + fz * c];
+    const tipTop = y1 - reach * 0.6;
+    for (const c of [-1, 1]) {
+      const n = [rx * hz + fx * c * reach, 0, rz * hz + fz * c * reach], l = Math.hypot(n[0]!, n[2]!) || 1;
+      this.quad([at(hx, c * hz, y0), at(hx + reach, 0, y0), at(hx + reach, 0, tipTop), at(hx, c * hz, y1)], [n[0]! / l, 0, n[2]! / l], 0, reach, 0, y1 - y0);
+    }
+    // The sloped cap of the wedge, shedding water.
+    this.quad([at(hx, -hz, y1), at(hx, hz, y1), at(hx + reach, 0, tipTop), at(hx + reach, 0, tipTop)], [rx * 0.5, 0.86, rz * 0.5], 0, hz * 2, 0, reach);
+  }
   geometry(): BufferGeometry {
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
@@ -147,6 +174,7 @@ export function createBridges(world: RAPIER.World, deck: Material, stone: Materi
       return [(b.z - a.z) / l, -(b.x - a.x) / l];
     });
     let lastPier = -Infinity;
+    const piers: Array<{ s: number; bed: number }> = [];
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1]!, b = pts[i]!, ra = right[i - 1]!, rb = right[i]!;
       const edge = (p: RoadSample, r: number[], off: number, dy = 0): number[] => [p.x + r[0]! * off, p.y + dy, p.z + r[1]! * off];
@@ -167,14 +195,36 @@ export function createBridges(world: RAPIER.World, deck: Material, stone: Materi
       }
       // The underside.
       top.quad([edge(a, ra, h, -DECK), edge(a, ra, -h, -DECK), edge(b, rb, -h, -DECK), edge(b, rb, h, -DECK)], [0, -1, 0], a.s, b.s, -h, h);
-      // A pier down to the bed every so often.
+      // A string course: a ledge standing out under each parapet, the line that reads a deck as built stone.
+      for (const side of [-1, 1]) {
+        const o = side * (h + PARAPET_T), out = o + side * LEDGE;
+        const lo = [edge(a, ra, out, -LEDGE_H), edge(b, rb, out, -LEDGE_H), edge(b, rb, out, 0), edge(a, ra, out, 0)];
+        sides.quad(side > 0 ? lo : lo.slice().reverse(), [ra[0]! * side, 0, ra[1]! * side], a.s, b.s, 0, LEDGE_H);
+        const shelf = [edge(a, ra, o, 0), edge(b, rb, o, 0), edge(b, rb, out, 0), edge(a, ra, out, 0)];
+        sides.quad(side > 0 ? shelf.slice().reverse() : shelf, [0, 1, 0], a.s, b.s, 0, LEDGE);
+      }
+      // A pier down to the bed every so often: turned to the road, as wide as the deck, with a cutwater either side
+      // and a pilaster standing over it on both parapets.
       if (b.s - lastPier >= (span.city ? 30 : PIER_EVERY) && i < pts.length - 1) {
         const bed = baseWorldGround(b.x + frame.x, b.z + frame.z).y - frame.y;
         const height = b.y - DECK - bed;
-        if (height > 2) { sides.box(b.x, bed + height / 2 - 1, b.z, PIER, height + 2, PIER); lastPier = b.s; }
+        if (height > 2) {
+          const along = [-rb[1]!, rb[0]!];
+          const half = h + PARAPET_T, top = b.y - DECK;
+          sides.turnedBox(b.x, (bed - 1 + top) / 2, b.z, along, half + 0.2, (top - bed + 1) / 2, PIER / 2);
+          for (const side of [-1, 1]) {
+            sides.cutwater(b.x, b.z, bed - 1, Math.min(top - 0.6, bed + Math.max(3, height * 0.55)), along, half + 0.2, PIER / 2, side, PIER * 0.9);
+            const px = b.x + rb[0]! * side * (h + PARAPET_T / 2), pz = b.z + rb[1]! * side * (h + PARAPET_T / 2);
+            sides.turnedBox(px, b.y + (PARAPET_H + 0.5) / 2 - DECK / 2, pz, along, PARAPET_T / 2 + 0.35, (PARAPET_H + 0.5 + DECK) / 2, 0.75);
+          }
+          lastPier = b.s;
+          piers.push({ s: b.s, bed });
+        }
       }
       solids.push(...segmentSolids(a, b, w));
     }
+    // Arches between the piers: the soffit curving down to each pier and the spandrel walls over it on both faces.
+    for (let k = 1; k < piers.length; k++) arch(sides, pts, right, piers[k - 1]!, piers[k]!, w / 2 + PARAPET_T);
   }
   const group = new Group();
   group.name = 'bridges';
@@ -190,6 +240,42 @@ export function createBridges(world: RAPIER.World, deck: Material, stone: Materi
       deckMesh.geometry.dispose(); stoneMesh.geometry.dispose();
     },
   };
+}
+
+/** The deck's line at distance `s` along a span: its point and sideways direction. */
+function deckAt(pts: readonly RoadSample[], right: readonly number[][], s: number): { x: number; y: number; z: number; r: number[] } {
+  let i = 1;
+  while (i < pts.length - 1 && pts[i]!.s < s) i++;
+  const a = pts[i - 1]!, b = pts[i]!, t = b.s > a.s ? Math.min(1, Math.max(0, (s - a.s) / (b.s - a.s))) : 0;
+  const ra = right[i - 1]!, rb = right[i]!, rx = ra[0]! + (rb[0]! - ra[0]!) * t, rz = ra[1]! + (rb[1]! - ra[1]!) * t, l = Math.hypot(rx, rz) || 1;
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, r: [rx / l, rz / l] };
+}
+
+/** One arch between two piers: its rise kept clear of the bed under both. */
+function arch(g: Geo, pts: readonly RoadSample[], right: readonly number[][], p0: { s: number; bed: number }, p1: { s: number; bed: number }, half: number): void {
+  const span = p1.s - p0.s - PIER;
+  if (span < 8 || span > 80) return;
+  const s0 = p0.s + PIER / 2, s1 = p1.s - PIER / 2;
+  const clear = Math.min(deckAt(pts, right, s0).y - DECK - p0.bed, deckAt(pts, right, s1).y - DECK - p1.bed) - 1.5;
+  const rise = Math.min(span * 0.42, clear);
+  if (rise < 2) return;
+  const N = 12;
+  const ring = Array.from({ length: N + 1 }, (_, j) => {
+    const t = j / N, d = deckAt(pts, right, s0 + (s1 - s0) * t), under = d.y - DECK;
+    return { d, under, soffit: under - rise * (1 - Math.sin(Math.PI * t)), s: s0 + (s1 - s0) * t };
+  });
+  const at = (q: (typeof ring)[number], off: number, y: number): number[] => [q.d.x + q.d.r[0]! * off, y, q.d.z + q.d.r[1]! * off];
+  for (let j = 1; j <= N; j++) {
+    const a = ring[j - 1]!, b = ring[j]!;
+    // The soffit, seen from below.
+    g.quad([at(a, half, a.soffit), at(a, -half, a.soffit), at(b, -half, b.soffit), at(b, half, b.soffit)], [0, -1, 0], a.s, b.s, -half, half);
+    // The spandrels, from the soffit up to the deck's underside, on both faces.
+    for (const side of [-1, 1]) {
+      const o = side * half, n = [a.d.r[0]! * side, 0, a.d.r[1]! * side];
+      const face = [at(a, o, a.soffit), at(b, o, b.soffit), at(b, o, b.under), at(a, o, a.under)];
+      g.quad(side > 0 ? face : face.slice().reverse(), n, a.s, b.s, a.soffit, a.under);
+    }
+  }
 }
 
 /** Solid boxes made real only round the walker: those in the 5x5 cells of 256 m about them. */

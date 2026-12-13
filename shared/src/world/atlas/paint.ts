@@ -104,9 +104,10 @@ function highlandSample(x: number, z: number, inland: number): MapSample {
 function isleSample(x: number, z: number, inland: number): MapSample {
   const h = isleHeight(x, z, inland);
   const n = worldFbm(x, z, 300, 503);
-  let c = mix3(rgb(0x6f7458), rgb(0x8a8366), n);
-  c = mix3(c, rgb(0x5f5a52), smooth(90, 200, h));
-  c = mix3(c, rgb(0xb4a58a), 1 - smooth(0, 160, inland));
+  // Woodland green inland, grey stone on the high ground, a narrow strand of sand at the water.
+  let c = mix3(rgb(0x55643f), rgb(0x76784f), n);
+  c = mix3(c, rgb(0x66625a), smooth(120, 220, h));
+  c = mix3(c, rgb(0xb4a58a), 1 - smooth(0, 70, inland));
   return { rgb: c, height: h, water: 0, relief: 1 };
 }
 

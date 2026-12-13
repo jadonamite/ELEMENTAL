@@ -1,16 +1,40 @@
-import { COUNTRY_CELL, COUNTRY_FAR_CELL, countryCell, countryStands, hamlets, waystonesIn,
+import { COUNTRY_CELL, COUNTRY_FAR_CELL, countryCell, countryStands, hamlets, steadings, waystonesIn,
   type CountryCell, type CountryPlant, type CountryStand, type Hamlet, type Waystone } from '../../../shared/src/world/atlas/country.js';
 import { worldGround, zoneOwned } from '../../../shared/src/world/atlas/ground.js';
 import { isleSites, type IsleSite } from '../../../shared/src/world/atlas/isle-sites.js';
 import { fieldsIn, type HamletField } from '../../../shared/src/world/atlas/fields.js';
 import { landingsIn, type ShoreLanding } from '../../../shared/src/world/atlas/landings.js';
+import { waysideIn, type WaysideStop } from '../../../shared/src/world/atlas/wayside.js';
+import { ruinsIn, type OldRuin } from '../../../shared/src/world/atlas/ruins.js';
+import { windTowersIn, type WindTower } from '../../../shared/src/world/atlas/wind-towers.js';
+import { cliffHousesIn, type CliffHouses } from '../../../shared/src/world/atlas/cliff-houses.js';
+import { bloomeriesIn, type Bloomery } from '../../../shared/src/world/atlas/bloomeries.js';
+import { herbGardensIn, type HerbGarden } from '../../../shared/src/world/atlas/herb-gardens.js';
+import { quarriesIn, type Quarry } from '../../../shared/src/world/atlas/quarries.js';
+import { millsIn, type Mill } from '../../../shared/src/world/atlas/mills.js';
+import { flocksIn, type Flock } from '../../../shared/src/world/atlas/flocks.js';
+import { weirsIn, type Weir } from '../../../shared/src/world/atlas/weirs.js';
+import { leapsIn, type Leap } from '../../../shared/src/world/atlas/leaps.js';
+import { terracesIn, type Terraces } from '../../../shared/src/world/atlas/terraces.js';
+import { clampsIn, type Clamp } from '../../../shared/src/world/atlas/charcoal.js';
+import { refugesIn, type Refuge } from '../../../shared/src/world/atlas/refuges.js';
+import { drillYardsIn, type DrillYard } from '../../../shared/src/world/atlas/drill-yards.js';
+import { harpsIn, type Harp } from '../../../shared/src/world/atlas/harps.js';
+import { bleachGreensIn, type BleachGreen } from '../../../shared/src/world/atlas/bleach-greens.js';
+import { ochreWorksIn, type OchreWorks } from '../../../shared/src/world/atlas/ochre-works.js';
+import { springsIn, type Spring } from '../../../shared/src/world/atlas/springs.js';
+import { seepsIn, type Seep } from '../../../shared/src/world/atlas/seeps.js';
+import { bellStairsIn, type BellStair } from '../../../shared/src/world/atlas/bell-stairs.js';
+import { brickyardsIn, type Brickyard } from '../../../shared/src/world/atlas/brickyards.js';
+import { reedGroundsIn, type ReedGround } from '../../../shared/src/world/atlas/reeds.js';
+import { cairnsIn, type Cairn } from '../../../shared/src/world/atlas/cairns.js';
 import { IGNIS_OFFSET } from '../../../shared/src/world/atlas/world.js';
 import { IGNIS } from '../../../shared/src/world/ignis/coordinates.js';
 import { nationalForestCell, type ForestSpot } from './national-forest.js';
 
-/** A near cell of the open country: its growth and boulders, the waystones in it, and the hamlets, isle sites, fields and landings whose middle is in it. */
+/** A near cell of the open country: its growth and boulders, the waystones in it, and the hamlets, isle sites, fields, landings, wayside stops, ruins, gale towers, cliff houses, bloomeries, herb gardens, quarries, mills, flocks at grass, fish weirs, glider leaps, vine terraces, charcoal burners' camps, high refuges, drill yards, wind harps, bleaching greens, ochre works, healing springs, lava seeps, bell stairs, brickyards, reed cutters' grounds and waymark cairns whose middle is in it. */
 export interface CountryNearJob { kind: 'country'; ix: number; iz: number }
-export interface CountryNearResult extends CountryCell { kind: 'country'; ix: number; iz: number; waystones: Waystone[]; hamlets: Hamlet[]; isleSites: IsleSite[]; fields: HamletField[]; landings: ShoreLanding[] }
+export interface CountryNearResult extends CountryCell { kind: 'country'; ix: number; iz: number; waystones: Waystone[]; hamlets: Hamlet[]; isleSites: IsleSite[]; fields: HamletField[]; landings: ShoreLanding[]; wayside: WaysideStop[]; ruins: OldRuin[]; towers: WindTower[]; cliffHouses: CliffHouses[]; bloomeries: Bloomery[]; herbGardens: HerbGarden[]; quarries: Quarry[]; mills: Mill[]; flocks: Flock[]; weirs: Weir[]; leaps: Leap[]; terraces: Terraces[]; clamps: Clamp[]; refuges: Refuge[]; drillYards: DrillYard[]; harps: Harp[]; bleachGreens: BleachGreen[]; ochreWorks: OchreWorks[]; springs: Spring[]; seeps: Seep[]; bellStairs: BellStair[]; brickyards: Brickyard[]; reeds: ReedGround[]; cairns: Cairn[] }
 /** A far cell: its woods as stands. */
 export interface CountryFarJob { kind: 'country-far'; mx: number; mz: number }
 export interface CountryFarResult { kind: 'country-far'; mx: number; mz: number; stands: CountryStand[] }
@@ -32,10 +56,34 @@ export function countryResult(job: CountryJob): CountryResult {
   return {
     kind: 'country', ix: job.ix, iz: job.iz, ...cell,
     waystones: waystonesIn(x0, z0, x1, z1),
-    hamlets: hamlets().filter(h => h.x >= x0 && h.x < x1 && h.z >= z0 && h.z < z1),
+    hamlets: [...hamlets(), ...steadings()].filter(h => h.x >= x0 && h.x < x1 && h.z >= z0 && h.z < z1),
     isleSites: isleSites().filter(h => h.x >= x0 && h.x < x1 && h.z >= z0 && h.z < z1),
     fields: fieldsIn(x0, z0, x1, z1),
     landings: landingsIn(x0, z0, x1, z1),
+    wayside: waysideIn(x0, z0, x1, z1),
+    ruins: ruinsIn(x0, z0, x1, z1),
+    towers: windTowersIn(x0, z0, x1, z1),
+    cliffHouses: cliffHousesIn(x0, z0, x1, z1),
+    bloomeries: bloomeriesIn(x0, z0, x1, z1),
+    herbGardens: herbGardensIn(x0, z0, x1, z1),
+    quarries: quarriesIn(x0, z0, x1, z1),
+    mills: millsIn(x0, z0, x1, z1),
+    flocks: flocksIn(x0, z0, x1, z1),
+    weirs: weirsIn(x0, z0, x1, z1),
+    leaps: leapsIn(x0, z0, x1, z1),
+    terraces: terracesIn(x0, z0, x1, z1),
+    clamps: clampsIn(x0, z0, x1, z1),
+    refuges: refugesIn(x0, z0, x1, z1),
+    drillYards: drillYardsIn(x0, z0, x1, z1),
+    harps: harpsIn(x0, z0, x1, z1),
+    bleachGreens: bleachGreensIn(x0, z0, x1, z1),
+    ochreWorks: ochreWorksIn(x0, z0, x1, z1),
+    springs: springsIn(x0, z0, x1, z1),
+    seeps: seepsIn(x0, z0, x1, z1),
+    bellStairs: bellStairsIn(x0, z0, x1, z1),
+    brickyards: brickyardsIn(x0, z0, x1, z1),
+    reeds: reedGroundsIn(x0, z0, x1, z1),
+    cairns: cairnsIn(x0, z0, x1, z1),
   };
 }
 

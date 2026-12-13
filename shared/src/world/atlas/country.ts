@@ -1,9 +1,34 @@
 import { CHROMARA_CITY, worldFbm, worldLand, type WorldNation } from './world.js';
-import { gradedRoads, openRoadAt, walkSceneAt, worldGround, zoneOwned, type WorldGround } from './ground.js';
+import { gradedRoads, walkSceneAt, worldGround, zoneOwned, type WorldGround } from './ground.js';
 import { wildEncounters } from './wild-encounters.js';
 import { isleSitesNear } from './isle-sites.js';
 import { fieldAt } from './fields.js';
 import { onLanding } from './landings.js';
+import { onWayside } from './wayside.js';
+import { onRuin } from './ruins.js';
+import { onWindTower } from './wind-towers.js';
+import { onCliffHouses } from './cliff-houses.js';
+import { onBloomery } from './bloomeries.js';
+import { onHerbGarden } from './herb-gardens.js';
+import { onQuarry } from './quarries.js';
+import { onMill } from './mills.js';
+import { onWeir } from './weirs.js';
+import { onLeap } from './leaps.js';
+import { onTerraces } from './terraces.js';
+import { onClamp } from './charcoal.js';
+import { onRefuge } from './refuges.js';
+import { onDrillYard } from './drill-yards.js';
+import { onHarp } from './harps.js';
+import { onBleachGreen } from './bleach-greens.js';
+import { onOchreWorks } from './ochre-works.js';
+import { onSpring } from './springs.js';
+import { onSeep } from './seeps.js';
+import { onBellStair } from './bell-stairs.js';
+import { onBrickyard } from './brickyards.js';
+import { onReeds } from './reeds.js';
+import { offRoad } from './off-road.js';
+import { cairnsIn } from './cairns.js';
+import { FLOCK_RADIUS, flocksIn } from './flocks.js';
 
 /**
  * What stands on the open world's country between the built places, worked out the same way wherever it is asked
@@ -51,7 +76,8 @@ const GROWTH: Record<CountryLand, Growth> = {
   TERRA: { tree: 0.02, trees: [['ginkgo', 0.6], ['snag', 0.4]], weed: 0.24, fern: 0, rock: 0.05 },
   AURA: { tree: 0.05, trees: [['pine', 0.75], ['ginkgo', 0.25]], weed: 0.12, fern: 0.1, rock: 0.012 },
   IGNIS: { tree: 0.035, trees: [['snag', 0.55], ['pine', 0.45]], weed: 0.14, fern: 0, rock: 0.03 },
-  WILD: { tree: 0.012, trees: [['snag', 0.5], ['pine', 0.5]], weed: 0.18, fern: 0.05, rock: 0.03 },
+  // The wild isles are the least worked ground in the world: pine and maple woods, thick undergrowth, old snags.
+  WILD: { tree: 0.045, trees: [['pine', 0.5], ['maple', 0.35], ['snag', 0.15]], weed: 0.3, fern: 0.14, rock: 0.03 },
 };
 const GROVE_SEED: Record<CountryLand, number> = { AQUES: 911, TERRA: 913, AURA: 917, IGNIS: 919, WILD: 923 };
 /** AURA's heights: thinner growth above this, only rock above the snow. */
@@ -63,11 +89,7 @@ function slopeAt(x: number, z: number, y: number): number {
   return Math.hypot(e - y, n - y) / 2;
 }
 
-/** Whether a point is clear of the roads by `margin` metres past their edge. */
-export function offRoad(x: number, z: number, margin: number): boolean {
-  const road = openRoadAt(x, z);
-  return !road || road.distance > road.road.width / 2 + margin;
-}
+export { offRoad };
 
 /** One cell of the country's growth and boulders. */
 export function countryCell(ix: number, iz: number): CountryCell {
@@ -77,12 +99,16 @@ export function countryCell(ix: number, iz: number): CountryCell {
   if (Math.hypot(cx, cz) < CHROMARA_CITY.moat + 40) return { plants, rocks };
   const near = hamletsNear(cx, cz, COUNTRY_CELL);
   const sites = isleSitesNear(cx, cz, COUNTRY_CELL);
+  // The waymarks along the roadless ways stand clear of the growth and the boulders.
+  const marks = cairnsIn(x0 - 4, z0 - 4, x0 + COUNTRY_CELL + 4, z0 + COUNTRY_CELL + 4);
+  // So do the flocks at grass and their herders.
+  const herds = flocksIn(x0 - FLOCK_RADIUS, z0 - FLOCK_RADIUS, x0 + COUNTRY_CELL + FLOCK_RADIUS, z0 + COUNTRY_CELL + FLOCK_RADIUS);
   const step = 8, n = COUNTRY_CELL / step;
   for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
     const r = rng(Math.floor(hash(ix * n + a, iz * n + b, 77) * 4294967296));
     const x = x0 + (a + r()) * step, z = z0 + (b + r()) * step;
     // IGNIS's own ground and the home lands are dressed by their own scenes; the hamlets' fields are kept clear.
-    if (zoneOwned(x, z) || fieldAt(x, z, 3) || onLanding(x, z)) continue;
+    if (zoneOwned(x, z) || fieldAt(x, z, 3) || onLanding(x, z) || onWayside(x, z, 2) || onRuin(x, z, 3) || onWindTower(x, z, 3) || onCliffHouses(x, z, 2) || onBloomery(x, z, 2) || onHerbGarden(x, z, 2) || onQuarry(x, z, 2) || onMill(x, z, 2) || onWeir(x, z, 2) || onLeap(x, z, 2) || onTerraces(x, z, 2) || onClamp(x, z, 2) || onRefuge(x, z, 2) || onDrillYard(x, z, 2) || onHarp(x, z, 2) || onBleachGreen(x, z, 2) || onOchreWorks(x, z, 2) || onSpring(x, z, 2) || onSeep(x, z, 2) || onBellStair(x, z, 2) || onBrickyard(x, z, 2) || onReeds(x, z, 2)) continue;
     const g = worldGround(x, z);
     const land = countryLand(g.nation);
     if (!land || g.kind === 'city' || g.kind === 'wall' || g.kind === 'moat' || g.kind === 'canal') continue;
@@ -97,6 +123,8 @@ export function countryCell(ix: number, iz: number): CountryCell {
     }
     if (near.some(h => Math.hypot(h.x - x, h.z - z) < h.radius)) continue;
     if (sites.some(h => Math.hypot(h.x - x, h.z - z) < h.radius)) continue;
+    if (marks.some(c => Math.hypot(c.x - x, c.z - z) < 3)) continue;
+    if (herds.some(f => Math.hypot(f.x - x, f.z - z) < FLOCK_RADIUS + 1)) continue;
     // Above AURA's snow line only rock; above its tree line the growth thins.
     const high = land === 'AURA' ? (g.y > AURA_SNOW ? 0 : g.y > AURA_TREELINE ? 0.4 : 1) : 1;
     // Groves and clearings: the trees gather where the land's own noise is high.
@@ -172,6 +200,8 @@ export interface Hamlet {
   houses: HamletHouse[];
   /** AURA's hamlets keep a wind tower; the others a well. */
   tower: boolean;
+  /** A lone steading off the roads: a farm's few houses round a yard, no notice board or road lamp. */
+  lone?: boolean;
 }
 
 /** Hamlet names in each land's own manner (none speaks the banished names): the land's things, then the kind of place. */
@@ -264,9 +294,80 @@ export function hamlets(): readonly Hamlet[] {
   return hamletList = out;
 }
 
-/** The hamlets within `reach` of a point. */
+/** The hamlets within `reach` of a point, the lone steadings too. */
 export function hamletsNear(x: number, z: number, reach: number): Hamlet[] {
-  return hamlets().filter(h => Math.hypot(h.x - x, h.z - z) < reach + h.radius + 20);
+  return [...hamlets(), ...steadings()].filter(h => Math.hypot(h.x - x, h.z - z) < reach + h.radius + 20);
+}
+
+/** Steading names: the land's things, then the kind of farm. */
+const STEADING_KINDS: Record<Exclude<CountryLand, 'WILD'>, readonly string[]> = {
+  AQUES: ['Farm', 'Croft', 'Holding', 'Garth'],
+  TERRA: ['Farm', 'Steading', 'Croft', 'Yard'],
+  AURA: ['Farm', 'Shieling', 'Fold', 'Croft'],
+  IGNIS: ['Farm', 'Croft', 'Steading'],
+};
+const STEADING_CELL = 1300;
+let steadingList: Hamlet[] | null = null;
+
+/**
+ * Lone steadings in the country between the roads, so the open land away from them is farmed and lived in, not empty:
+ * one at most in each square of STEADING_CELL metres, well off the roads and clear of the hamlets, fields, landings,
+ * wayside stops, ruins and the road's foes, on ground flat enough to farm. Worked out once.
+ */
+export function steadings(): readonly Hamlet[] {
+  if (steadingList) return steadingList;
+  const out: Hamlet[] = [];
+  const towns = hamlets(), foes = wildEncounters();
+  const named: Record<string, number> = {};
+  const N = Math.ceil(36000 / STEADING_CELL);
+  for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) {
+    const r = rng(Math.floor(hash(i, j, 517) * 4294967296));
+    // Not every square is farmed; the rest stay wood and hill.
+    if (r() < 0.25) continue;
+    const hx = (i + 0.2 + r() * 0.6) * STEADING_CELL, hz = (j + 0.2 + r() * 0.6) * STEADING_CELL;
+    if (Math.hypot(hx, hz) < CHROMARA_CITY.moat + 900 || zoneOwned(hx, hz) || walkSceneAt(hx, hz) !== 'wilds') continue;
+    const land = countryLand(worldLand(hx, hz).nation);
+    if (!land || land === 'WILD') continue;
+    if (!offRoad(hx, hz, 70)) continue;
+    if (towns.some(t => Math.hypot(t.x - hx, t.z - hz) < 400) || out.some(t => Math.hypot(t.x - hx, t.z - hz) < 700)) continue;
+    if (foes.some(f => Math.hypot(f.x - hx, f.z - hz) < 240)) continue;
+    if (fieldAt(hx, hz, 60) || onWayside(hx, hz, 80) || onRuin(hx, hz, 90) || onLanding(hx, hz, 90)) continue;
+    const centre = worldGround(hx, hz);
+    if (centre.kind === 'sea' || centre.nation === null) continue;
+    const wetCentre = centre.water !== null && centre.water > centre.y - 0.1;
+    if (wetCentre && land !== 'AQUES') continue;
+    if (land === 'AURA' && centre.y > AURA_TREELINE) continue;
+    let steep = false;
+    for (const [u, v] of [[24, 0], [-24, 0], [0, 24], [0, -24]] as const) if (Math.abs(worldGround(hx + u, hz + v).y - centre.y) > 4) steep = true;
+    if (steep) continue;
+    // The houses face into the yard from one side of it; the other side is open to the farm's own track.
+    const facing = r() * Math.PI * 2;
+    const houses: HamletHouse[] = [];
+    const count = 1 + Math.floor(r() * 3);
+    for (let k = 0; k < count * 4 && houses.length < count; k++) {
+      const ang = facing + Math.PI + (r() - 0.5) * 2.2;
+      const dist = 12 + r() * 6;
+      const x = hx + Math.sin(ang) * dist, z = hz + Math.cos(ang) * dist;
+      const w = 6 + Math.round(r() * 2), d = 5 + Math.round(r() * 2);
+      const hyaw = Math.atan2(hx - x, hz - z);
+      // Wide enough apart for the delta's deep eaves.
+      if (houses.some(h => Math.hypot(h.x - x, h.z - z) < Math.max(h.w, h.d, w, d) + 6.5)) continue;
+      const foot = footing(x, z, hyaw, w + 1, d + 1);
+      if (!foot || foot.high - foot.low > 3) continue;
+      if (foot.wet && land !== 'AQUES') continue;
+      const stilts = land === 'AQUES' && foot.wet;
+      const y = stilts ? Math.max(foot.high, foot.water) + 1.6 : foot.high;
+      houses.push({ x, z, y, yaw: hyaw, w, d, floors: r() < 0.15 ? 2 : 1, stilts, seed: Math.floor(r() * 1e9) });
+    }
+    if (!houses.length) continue;
+    const n = named[land] = (named[land] ?? -1) + 1;
+    const kinds = STEADING_KINDS[land];
+    out.push({
+      id: `steading:${i}:${j}`, name: `${hamletName(land, n + 40)} ${kinds[n % kinds.length]}`,
+      land, x: hx, z: hz, y: wetCentre ? centre.water! + 0.5 : centre.y, yaw: facing, facing, radius: 24, houses, tower: false, lone: true,
+    });
+  }
+  return steadingList = out;
 }
 
 /** The waystones in a square. */
@@ -292,7 +393,7 @@ export function countryStands(mx: number, mz: number): CountryStand[] {
   for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
     const r = rng(Math.floor(hash(mx * n + a, mz * n + b, 131) * 4294967296));
     const x = x0 + (a + 0.2 + r() * 0.6) * FAR_STEP, z = z0 + (b + 0.2 + r() * 0.6) * FAR_STEP;
-    if (Math.hypot(x, z) < CHROMARA_CITY.moat + 40 || zoneOwned(x, z) || fieldAt(x, z, 6)) continue;
+    if (Math.hypot(x, z) < CHROMARA_CITY.moat + 40 || zoneOwned(x, z) || fieldAt(x, z, 6) || onWayside(x, z, 8) || onRuin(x, z, 10)) continue;
     const land = countryLand(worldLand(x, z).nation);
     if (!land) continue;
     const grove = worldFbm(x, z, 220, GROVE_SEED[land]);

@@ -151,6 +151,8 @@ const ROAD_BLEND = 16;
 const PAD_BLEND = 40;
 /** How far a cut must fall below a road for the road to cross it on a bridge. */
 export const BRIDGE_DROP = 1.2;
+/** Where the heights' brink runs, south of Naust's parapet (the town's wall stands at z 56 to 59). */
+const BRINK_Z = 66;
 /** Steepest grade a road climbs. */
 export const ROAD_GRADE = 0.12;
 
@@ -330,6 +332,18 @@ export function landGround(land: NationLand): LandGround {
     }
   };
   levelPads();
+  if (land.relief === 'heights') {
+    // The brink: past the town's south parapet the heights end in a sheer drop, not a slope, so from the wall the land
+    // falls away below the walker's feet. Pads stand over it as over a cut; the town's own pad stops short of it.
+    for (let i = 0; i < count; i++) {
+      const [x, z] = at(i);
+      const edge = BRINK_Z + 5 * fbm(x, 0, 140, land.seed + 51);
+      const k = smooth(edge, edge + 9, z);
+      if (k <= 0) continue;
+      const floor = -42 - 30 * smooth(edge + 9, edge + 140, z) + 4 * fbm(x, z, 24, land.seed + 53);
+      heights[i] = Math.min(heights[i]!, mix(heights[i]!, floor, k));
+    }
+  }
   const before = heights.slice();
 
   // Cut the rivers and gorges.

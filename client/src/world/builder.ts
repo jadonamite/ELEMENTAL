@@ -205,6 +205,8 @@ export class WorldBuilder {
   readonly steam: Vector3[] = [];
   /** Where pieces go; houses set it to their own frame. */
   private frame = new Matrix4();
+  /** A nation's own materials over the shared kit's (see restyled), or none. */
+  private restyle: Partial<Record<Surface, Surface>> | null = null;
   readonly low: boolean;
 
   constructor(options?: { low?: boolean; plan?: boolean }) {
@@ -214,6 +216,7 @@ export class WorldBuilder {
 
   /** Adds a piece in the current frame. Local UVs keep a box face's own 0..1 range scaled by size/tile. */
   add(bucket: Bucket, geometry: BufferGeometry, local: Matrix4, localUv?: { u: number; v: number }): void {
+    if (this.restyle && !GLOWS.includes(bucket as Glow)) bucket = this.restyle[bucket as Surface] ?? bucket;
     if (this.low && (bucket === 'wet' || bucket === 'ao' || bucket === 'dirt_verge')) return;
     if (this.plan) {
       if (!geometry.boundingBox) geometry.computeBoundingBox();
@@ -269,6 +272,16 @@ export class WorldBuilder {
   }
 
   private base = new Matrix4();
+
+  /**
+   * Runs `build` with the shared kit's surfaces swapped for a nation's own (its plaster, timber, trim and tiles), so
+   * the same house plans read as that nation's stone and paint. Nested calls keep the outer swap underneath.
+   */
+  restyled(swap: Partial<Record<Surface, Surface>>, build: () => void): void {
+    const before = this.restyle;
+    this.restyle = before ? { ...before, ...swap } : swap;
+    try { build(); } finally { this.restyle = before; }
+  }
 
   /** Moves the frame to a placement; pieces and colliders after this are relative to it. */
   at(x: number, z: number, yaw: number, y = 0): this {

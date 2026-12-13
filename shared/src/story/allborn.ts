@@ -1,13 +1,15 @@
+import type { HomeZone } from '../world/home/hometowns.js';
+
 /**
- * The Allborn's trail (LORE 1, 8, 14): carvings, plaques and scratched records about the Allborn across Sindr and
- * Chromara. Each one is sure of itself, and no two describe the same person; the hope that kills. Read them all
- * and the sealed statue in Chromara answers with what they add up to. Nothing is paid for them; they are the
- * campaign's spine, so the server keeps which each player has read.
+ * The Allborn's trail (LORE 1, 8, 14): carvings, plaques and scratched records about the Allborn across Sindr,
+ * Chromara and the other nations' home towns (Varda, Halda, Naust). Each one is sure of itself, and no two describe
+ * the same person; the hope that kills. Read them all and the sealed statue in Chromara answers with what they add up
+ * to. Nothing is paid for them; they are the campaign's spine, so the server keeps which each player has read.
  */
 export interface AllbornRecord {
   id: string;
   /** The town the record is in, and where in that town's own metres; it faces `facing` (0 looks along +z). */
-  town: 'sindr' | 'chromara';
+  town: 'sindr' | 'chromara' | HomeZone;
   x: number; y: number; z: number; facing: number;
   /** What it is, as the context key names it. */
   kind: 'carving' | 'plaque' | 'scratching';
@@ -60,7 +62,28 @@ export const ALLBORN_RECORDS: readonly AllbornRecord[] = [
     text: 'Half scrubbed off the wall: the Allborn walked into the sealed statue and closed it behind them. Ask who holds the key. Below it, in another hand: nobody does.',
     claims: 'someone sealed inside the statue',
   },
+  {
+    id: 'varda_square', town: 'varda', x: -17.7, y: 0, z: -16.7, facing: 1.37, kind: 'carving',
+    title: 'The tide stone in Varda square',
+    text: 'Cut deep, and scrubbed clean every spring by the canal folk: the Allborn was born in a boat on the delta and never once slept on dry land. A girl with webbed hands, who could hold her breath from one tide to the next.',
+    claims: 'a girl of the delta boats',
+  },
+  {
+    id: 'halda_forum', town: 'halda', x: -13.7, y: 0, z: -2.7, facing: 1.37, kind: 'plaque',
+    title: 'At the edge of the Forum',
+    text: "Set up by the masons of Halda: the Allborn was one of us, the mason who cut the first stones of Chromara and lies buried under them. The plate is scored round its edges where the Lord's Sentries have tried to prise it off.",
+    claims: 'a Halda mason buried under Chromara',
+  },
+  {
+    id: 'naust_gull_court', town: 'naust', x: 13.9, y: 0, z: -5.7, facing: -1.18, kind: 'scratching',
+    title: 'Scratched by the Gull Court',
+    text: 'Low on the stone, in a child\'s hand: there was never one Allborn. It was four kite-flyers from the heights, taking turns behind one mask. Under it, in another hand: five.',
+    claims: 'kite-flyers taking turns behind one mask',
+  },
 ];
+
+const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+const countWord = (n: number): string => COUNT_WORDS[n] ?? String(n);
 
 /** The sealed statue in Chromara, where the trail ends. */
 export const ALLBORN_STATUE = { town: 'chromara' as const, x: 0, z: 48, reach: 6 };
@@ -75,12 +98,12 @@ export function statueLine(found: ReadonlySet<string>): { done: boolean; text: s
     return {
       done: false,
       text: read.length === 0
-        ? 'The seal is cold under your hand. People across Sindr and Chromara have left records of the Allborn; you have read none of them yet.'
-        : `The seal is cold under your hand. You have read ${read.length} of the records of the Allborn; ${left} more are out there, in Sindr and Chromara.`,
+        ? 'The seal is cold under your hand. People across Sindr, Chromara and the home towns of the other nations have left records of the Allborn; you have read none of them yet.'
+        : `The seal is cold under your hand. You have read ${read.length} of the records of the Allborn; ${left} more are out there, in Sindr, Chromara and the home towns of the other nations.`,
     };
   }
   return {
     done: true,
-    text: `You lay your hand on the seal and go over what you have read. ${read.map((r) => r.claims).join('; ')}. Seven records, seven different people, every one of them certain. The seal stays shut.`,
+    text: `You lay your hand on the seal and go over what you have read. ${read.map((r) => r.claims).join('; ')}. ${countWord(read.length)} records, ${countWord(read.length).toLowerCase()} different people, every one of them certain. The seal stays shut.`,
   };
 }

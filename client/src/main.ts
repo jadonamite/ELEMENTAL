@@ -19,8 +19,10 @@ import { loaders } from './assets/loaders.js';
 import { inTurn } from './world/warmup.js';
 import { createZone, SPAWN } from './world/zone.js';
 import { createChromara } from './world/chromara.js';
-import { createWilds, wildsNation, wildsSpawn, wildsWalkAround } from './world/wilds.js';
-import { WalkWatch, walkArrival, type WalkHost } from './travel/walk.js';
+import { createWilds, wildsCrowdSize, wildsNation, wildsSpawn, wildsWalkAround } from './world/wilds.js';
+import { WalkWatch, sceneToWorld, walkArrival, type WalkHost } from './travel/walk.js';
+import { whereabouts } from '../../shared/src/world/atlas/where.js';
+import { PlaceBanner } from './ui/place-banner.js';
 import { CHROMARA_CITY } from '../../shared/src/world/atlas/world.js';
 import { worldPointToZone, type WalkScene } from '../../shared/src/world/atlas/ground.js';
 import { createHollow, HOLLOW_SPAWN } from './world/hollow.js';
@@ -80,6 +82,7 @@ import { ContextAction } from './ui/context-action.js';
 import { ForgeStation } from './economy/forge-station.js';
 import { StreetChallenges } from './life/street-challenges.js';
 import { nightness } from './world/effects.js';
+import { createSkyBirds } from './life/birds.js';
 import { NationalEncounterManager, homeEncounters, wildsEncounters } from './world/national-encounters.js';
 import { HomeMenu } from './ui/home-menu.js';
 import { SindrLifeSystem } from './life/index.js';
@@ -294,7 +297,27 @@ async function main(): Promise<void> {
   // ?view=x,z,facing stands the hero there (town metres), for the screenshot script (scripts/shots.mjs).
   const view = params.get('view')?.split(',').map(Number);
   if (zone && view && view.length >= 2 && view.every(Number.isFinite)) {
-    controller.place(view[0]!, 0.1, view[1]!);
+    // The open world's ground stands far above or below zero: set the hero on it (or on a bridge's deck), not in the air.
+    // A town's raised ground (Sindr's Rise, a home town's terraces) stands above zero too: drop onto whatever is solid there.
+    let y = inWilds ? wildsSpawn(view[0]!, view[1]!).y : 0.1;
+    if (!inWilds) {
+      await zone.prepareAt?.(view[0]!, view[1]!).catch(() => undefined);
+      physics.world.step(); // newly loaded ground joins the queries on a step
+      // Every solid top straight down the spot; stand on the lowest one with headroom that no other solid encloses,
+      // so a view under an eave or a gallery stands on the street below it, not on the roof.
+      const tops: number[] = [];
+      physics.world.intersectionsWithRay(new RAPIER.Ray({ x: view[0]!, y: 400, z: view[1]! }, { x: 0, y: -1, z: 0 }), 800, true,
+        (hit) => { tops.push(400 - hit.timeOfImpact); return true; }, RAPIER.QueryFilterFlags.ONLY_FIXED);
+      tops.sort((p, q) => q - p);
+      const enclosed = (top: number): boolean => {
+        let inside = false;
+        physics.world.intersectionsWithPoint({ x: view[0]!, y: top + 0.5, z: view[1]! }, () => { inside = true; return false; }, RAPIER.QueryFilterFlags.ONLY_FIXED);
+        return inside;
+      };
+      const standable = tops.filter((top, i) => (i === 0 || tops[i - 1]! - top > 2.2) && !enclosed(top));
+      if (standable.length) y = standable[standable.length - 1]! + 0.1;
+    }
+    controller.place(view[0]!, y, view[1]!);
     controller.facing = view[2] ?? controller.facing;
     shoulderCamera.yaw = controller.facing + Math.PI;
   }
@@ -647,7 +670,7 @@ async function main(): Promise<void> {
     loader.setProgress(0.70, 'Waking the crowd');
     lifeSystem = new SindrLifeSystem({
       town: inWilds ? 'wilds' : coachTown,
-      ...(inWilds ? { wilds: { ...(wildsCrowd ? { nation: wildsCrowd } : {}), crowd: 40, around: wildsWalkAround } } : {}),
+      ...(inWilds ? { wilds: { ...(wildsCrowd ? { nation: wildsCrowd } : {}), crowd: wildsCrowdSize(wildsAt!), around: wildsWalkAround } } : {}),
       scene,
       camera,
       controller,
@@ -725,6 +748,12 @@ async function main(): Promise<void> {
     href: () => window.location.href,
     notice: (msg) => notice(msg),
   } satisfies WalkHost) : null;
+  // The name of each place the walker comes into, on the walkable map.
+  const placeBanner = zone && walkScene ? new PlaceBanner(document.body) : null;
+  cleanup.push(() => placeBanner?.dispose());
+  // Birds over the walkable world: gulls on the water, pigeons over the capital, crows and AURA's kites inland.
+  const skyBirds = zone && walkScene ? createSkyBirds(scene, walkScene) : null;
+  cleanup.push(() => skyBirds?.dispose());
   // The field road between Sindr's East Gate and the Ashfield.
   const fieldRoad = zone && (inSindr || inField) ? new FieldRoad({
     end: inField ? 'field' : 'town',
@@ -768,12 +797,13 @@ async function main(): Promise<void> {
     changed: () => void townEconomy?.refresh(),
   }) : null;
   cleanup.push(() => landStation?.dispose());
-  // Things read in the world: the Allborn's records in Sindr and Chromara, and a shrine's terms for awakening.
+  // Things read in the world: the Allborn's records in Sindr, Chromara and the home towns, and a shrine's terms for
+  // awakening.
   const recordPanel = zone ? new RecordPanel() : null;
   cleanup.push(() => recordPanel?.dispose());
   const signedInServer = Boolean(getStoredAuthToken()) && hasGameServer();
-  const allbornTrail = recordPanel && (inSindr || inCity) ? new AllbornTrail({
-    town: inCity ? 'chromara' : 'sindr', panel: recordPanel, notice: (msg) => notice(msg),
+  const allbornTrail = recordPanel && (inSindr || inCity || homeTown) ? new AllbornTrail({
+    town: inCity ? 'chromara' : homeTown ? homeTown.zone : 'sindr', panel: recordPanel, notice: (msg) => notice(msg),
     server: signedInServer ? { load: fetchAllborn, read: readAllbornRecord } : null,
   }) : null;
   // Each nation keeps one Vakna shrine: IGNIS's round Sindr, and one out on each home town's land.
@@ -1168,7 +1198,13 @@ async function main(): Promise<void> {
     getDropTarget: () => activeDropTarget,
     getPlayerPosition: () => ({ x: controller.position.x, y: controller.position.y, z: controller.position.z }),
     getPlayerFacing: () => controller.facing,
-    getLandImage: zone?.land ? () => zone.land!.latest() : undefined,
+    // The world map's own picture is painted to one look; IGNIS's finer bake laid over it read as a pasted tile.
+    getPlaceName: () => {
+      if (inHollow) return 'The Hollow / Beneath Chromara';
+      if (!walkScene) return inTown ? 'Sindr / IGNIS Nation' : 'Combat Arena';
+      const at = sceneToWorld(walkScene, controller.position.x, controller.position.y, controller.position.z), here = whereabouts(at.x, at.z);
+      return `${here.name} / ${here.region}`;
+    },
     travel: (to) => {
       // The shrines are in IGNIS's own lands; from the capital the way back is the coach.
       if (inHollow) {
@@ -1233,6 +1269,7 @@ async function main(): Promise<void> {
       retryGate: () => nationIntro?.retryGate(),
       zone: () => 'sindr',
       unavailable: () => { nationIntro?.dispose(); nationIntro = null; },
+      unbounded: params.has('view') || params.has('shots'),
     });
     cleanup.push(() => storyMission?.dispose());
   }
@@ -2319,6 +2356,11 @@ async function main(): Promise<void> {
     forgeStation?.update(controller.position);
     hollowRoad?.update();
     walkWatch?.update();
+    skyBirds?.update(delta, controller.position, nightness.value);
+    if (placeBanner && walkScene) {
+      const at = sceneToWorld(walkScene, controller.position.x, controller.position.y, controller.position.z);
+      placeBanner.update(at.x, at.z);
+    }
     if (bossFight?.update(delta, !playingOnline)) {
       // Offline nobody knocks you out: the road brings you back to the causeway.
       controller.place(HOLLOW.entry.x, 0.1, HOLLOW.entry.z);

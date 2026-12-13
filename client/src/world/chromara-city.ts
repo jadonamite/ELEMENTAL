@@ -1,3 +1,4 @@
+import { LatheGeometry, Matrix4, TorusGeometry, Vector2 } from 'three';
 import { allbornStones } from './allborn-stones.js';
 import { seeded, type WorldBuilder } from './builder.js';
 import { CHROMARA_ANCHORS, CHROMARA_BOUNDS, chromaraAnchor } from '../../../shared/src/world/chromara/chromara.js';
@@ -493,14 +494,42 @@ function allborn(b: WorldBuilder): void {
   const a = chromaraAnchor('allborn_statue');
   b.podium(a.x, a.z, 8, 8, 1.4);
   b.box('basalt_rock_face', a.x, 0.2, a.z, 8.6, 0.4, 8.6);
-  b.cylinder('pale_stone', a.x, 1.4 + 2.6, a.z, 0.9, 1.5, 5.2, 16);
-  b.box('pale_stone', a.x, 6.8, a.z, 3.2, 0.9, 1.2);
-  b.cylinder('pale_stone', a.x, 7.8, a.z, 0.5, 0.55, 1.1, 12);
-  b.solid(a.x, 4.5, a.z, 3, 6.5, 3);
-  // Sealed: shrouded and chained.
-  b.box('indigo_cloth', a.x, 6.0, a.z, 3.4, 3.2, 1.6);
-  for (const s of [-1, 1]) b.box('blackened_rusted_iron', a.x, 4.2, a.z, 0.12, 6.4, 2.0, { x: 0, y: 0, z: s * 0.6 });
-  b.box('blackened_rusted_iron', a.x, 3.3, a.z, 3.2, 0.12, 3.2);
+  // A plinth of pale stone, and on it the Allborn standing shrouded: a hooded figure under one great indigo cloth,
+  // its folds falling to the hem, bound twice in iron chain. Sealed by the Lord; nobody has seen the face.
+  b.box('pale_stone', a.x, 1.4 + 0.55, a.z, 3.8, 1.1, 3.0);
+  b.box('ashlar_stone_blocks', a.x, 1.4 + 1.18, a.z, 4.1, 0.16, 3.3);
+  const foot = 2.56;
+  // The figure's outline from the hem up (radius, height above the plinth): robe, knees, waist, shoulders, neck, hood.
+  const outline: [number, number][] = [[0, 0], [1.42, 0], [1.38, 0.35], [1.12, 1.8], [1.0, 3.1], [1.04, 3.9], [1.3, 4.9],
+    [1.34, 5.25], [1.1, 5.55], [0.52, 5.75], [0.6, 6.05], [0.66, 6.45], [0.56, 6.85], [0.3, 7.12], [0, 7.2]];
+  const shroud = new LatheGeometry(outline.map(([r, y]) => new Vector2(r, y)), 40);
+  // Folds: the cloth ripples round the body, deepest at the hem where it pools, flat over the shoulders and hood.
+  const pos = shroud.attributes.position!;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const r = Math.hypot(x, z);
+    if (r < 1e-3) continue;
+    const ang = Math.atan2(z, x);
+    const fall = Math.max(0, 1 - y / 5.0);
+    const k = 1 + (0.035 + 0.075 * fall) * Math.sin(ang * 9 + y * 0.35) + 0.03 * fall * Math.sin(ang * 23);
+    pos.setXYZ(i, x * k, y, z * k * 0.68);
+  }
+  shroud.computeVertexNormals();
+  b.add('indigo_cloth', shroud, new Matrix4().makeTranslation(a.x, foot, a.z));
+  // Chains: one round the knees, one crossing the breast over the arms.
+  const chain = (y: number, r: number, tilt: number): void => {
+    const ring = new TorusGeometry(r, 0.07, 6, 40);
+    ring.rotateX(Math.PI / 2); ring.rotateZ(tilt); ring.scale(1, 1, 0.7);
+    b.add('blackened_rusted_iron', ring, new Matrix4().makeTranslation(a.x, foot + y, a.z));
+  };
+  chain(1.9, 1.17, 0.08); chain(4.35, 1.2, -0.22); chain(4.15, 1.2, 0.24);
+  // The chains run down to rings in the plinth.
+  for (const s of [-1, 1]) {
+    b.box('blackened_rusted_iron', a.x + s * 1.55, foot - 0.5 + 1.0, a.z, 0.06, 2.1, 0.06, { x: 0, y: 0, z: s * 0.12 });
+    b.cylinder('blackened_rusted_iron', a.x + s * 1.65, foot - 0.45, a.z + 0.9, 0.16, 0.16, 0.06, 10);
+  }
+  b.solid(a.x, 1.4 + 0.55, a.z, 3.8, 1.1, 3.0);
+  b.solid(a.x, foot + 3.6, a.z, 2.4, 7.2, 1.8);
   // An iron fence with no gate, on a stone kerb, its posts tipped with gold.
   for (const [dx, dz, sx, sz] of [[0, -6.5, 13, 0.2], [0, 6.5, 13, 0.2], [-6.5, 0, 0.2, 13], [6.5, 0, 0.2, 13]] as const) {
     b.box('pale_stone', a.x + dx, 0.12, a.z + dz, sx + 0.4, 0.24, sz + 0.4);

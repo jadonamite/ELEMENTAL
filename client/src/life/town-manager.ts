@@ -117,6 +117,8 @@ export const CHROMARA_WALK: { seeds: readonly Vector3[]; bounds: WalkBounds } = 
   seeds: [new Vector3(-84, 0, 0), new Vector3(0, 0, 12)], bounds: { x0: -110, x1: 110, z0: -72, z1: 122 },
 };
 const GRID = 2.5;
+/** Wanderers start this far from the hero, and this far from each other, where the street has room. */
+const START_CLEAR = 18, START_APART = 4;
 /** Sindr's walk map starts on the market square and Cinder Row and spreads over the whole town. */
 export const SINDR_WALK: { seeds: readonly Vector3[]; bounds: WalkBounds; water: WaterQuery } = {
   seeds: [new Vector3(125, 0, 3), new Vector3(80, 0, 0)], bounds: { x0: -10, x1: 240, z0: -200, z1: 60 },
@@ -151,6 +153,8 @@ export class TownManager {
   private disposed = false;
   /** Where the hero stood this frame. */
   private readonly hero = new Vector3(Infinity, 0, Infinity);
+  /** Where the hero stood as the street filled. */
+  private readonly startClear = new Vector3(Infinity, 0, Infinity);
   private readonly order: LiveTownsperson[] = [];
 
   constructor(private readonly scene: Scene, private readonly space: CombatSpace | null = null,
@@ -240,9 +244,7 @@ export class TownManager {
       anim?.play(idle);
       // Each person starts at their own point in the clip, so a crowd never moves in step.
       anim?.mixer.update(this.random() * 2);
-      const start = npc.wander && this.spots.length
-        ? this.spots[Math.floor(this.random() * this.spots.length)]!.clone()
-        : this.place(npc.schedule.work, !!npc.post);
+      const start = npc.wander && this.spots.length ? this.openSpot() : this.place(npc.schedule.work, !!npc.post);
       const facing = npc.wander ? this.random() * Math.PI * 2 : npc.schedule.work.facing;
       object.position.copy(start);
       object.rotation.y = facing;
@@ -257,6 +259,26 @@ export class TownManager {
       });
     }
   }
+
+  /**
+   * A street spot for a wanderer to start on: clear of where the hero stands (so nobody opens the game in a press of
+   * people) and of everyone already placed, where the street has room for that; else the clearest spot tried.
+   */
+  private openSpot(): Vector3 {
+    let best: Vector3 | null = null, bestRoom = -1;
+    for (let t = 0; t < 14; t++) {
+      const at = this.spots[Math.floor(this.random() * this.spots.length)]!;
+      const fromHero = Number.isFinite(this.startClear.x) ? Math.hypot(at.x - this.startClear.x, at.z - this.startClear.z) : Infinity;
+      let room = Math.min(fromHero / START_CLEAR, 1) * START_APART;
+      for (const p of this.townsfolk) room = Math.min(room, Math.hypot(p.position.x - at.x, p.position.z - at.z));
+      if (room >= START_APART) return at.clone();
+      if (room > bestRoom) { bestRoom = room; best = at; }
+    }
+    return best!.clone();
+  }
+
+  /** Where the hero stands as the street fills, kept clear of wanderers. */
+  keepClear(at: Vector3): void { this.startClear.copy(at); }
 
   /**
    * Where a schedule point is actually stood on: the nearest walkable cell, so nobody waits inside a wall.

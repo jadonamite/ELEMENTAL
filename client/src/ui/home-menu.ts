@@ -18,6 +18,8 @@ export interface HomeMenuOptions {
   getPlayerFacing?: (() => number) | undefined;
   getLandImage?: (() => LandImage | null) | undefined;
   getDropTarget?: (() => WaypointDropTarget | null) | undefined;
+  /** Where the player stands, as the menu's badge names it ("Varda / AQUES"); read each time the menu opens. */
+  getPlaceName?: (() => string) | undefined;
   travel?: ((shrineId: string) => void | string | Promise<void | string>) | undefined;
   onNotice?: ((text: string) => void) | undefined;
 }
@@ -49,7 +51,7 @@ export class HomeMenu {
     this.overlay.setAttribute('aria-modal', 'true');
     this.overlay.setAttribute('aria-label', 'Game menu');
 
-    const locationName = options.inTown ? 'Sindr / IGNIS Nation' : 'Combat Arena';
+    const locationName = options.getPlaceName?.() ?? (options.inTown ? 'Sindr / IGNIS Nation' : 'Combat Arena');
     const character = options.getCharacterState();
 
     this.overlay.innerHTML = `
@@ -313,6 +315,8 @@ export class HomeMenu {
     if (document.pointerLockElement) document.exitPointerLock();
     if (this.overlay.querySelector<HTMLButtonElement>('.home-nav-tab.active')?.dataset.tab === 'abilities') this.refreshAbilities();
     this.mapHandle?.refresh();
+    const badge = this.overlay.querySelector<HTMLElement>('.home-menu-badge');
+    if (badge && this.options.getPlaceName) badge.textContent = this.options.getPlaceName();
     this.isOpen = true;
     this.overlay.inert = false;
     // The map picture is fetched the first time the menu opens, not while the game loads.

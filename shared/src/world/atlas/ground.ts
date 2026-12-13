@@ -266,6 +266,15 @@ export const roadWidth = (road: WorldRoad): number => road.kind === 'march' ? 9 
 const STEP = 16;
 /** The steepest a road between the zones climbs. */
 export const MAX_GRADE = 0.12;
+/** A dry hollow at least this long under a road is filled as an embankment rather than bridged. */
+export const EMBANK_RUN = 240;
+/** ...unless it stands more than this above the ground. */
+export const EMBANK_HIGH = 70;
+/**
+ * The steepest each kind of road climbs. The march roads are carriage roads; the wild ways are tracks that go down
+ * off the heights to the shore the way a mule path does, rather than on a viaduct kilometres long.
+ */
+export const roadGrade = (road: WorldRoad): number => road.kind === 'way' ? 0.3 : MAX_GRADE;
 
 /** Grades a road: the ground under it smoothed, held over water and hollows as a bridge, pinned at both ends. */
 export function gradeRoad(road: WorldRoad): GradedRoad {
@@ -309,16 +318,17 @@ export function gradeRoad(road: WorldRoad): GradedRoad {
   });
   // Pinned at both ends to the ground (or the city's bridge) it meets, and never steeper than a cart can climb.
   y[0] = target[0]!; y[n - 1] = target[n - 1]!;
+  const grade = roadGrade(road);
   for (let i = 0; i < n; i++) if (pinned[i]) y[i] = target[i]!;
   for (let pass = 0; pass < 3; pass++) {
     for (let i = 1; i < n - 1; i++) {
       if (pinned[i]) continue;
-      const g = MAX_GRADE * (pts[i]!.s - pts[i - 1]!.s);
+      const g = grade * (pts[i]!.s - pts[i - 1]!.s);
       y[i] = Math.min(y[i - 1]! + g, Math.max(y[i - 1]! - g, y[i]!));
     }
     for (let i = n - 2; i > 0; i--) {
       if (pinned[i]) continue;
-      const g = MAX_GRADE * (pts[i + 1]!.s - pts[i]!.s);
+      const g = grade * (pts[i + 1]!.s - pts[i]!.s);
       y[i] = Math.min(y[i + 1]! + g, Math.max(y[i + 1]! - g, y[i]!));
     }
   }
@@ -327,6 +337,18 @@ export function gradeRoad(road: WorldRoad): GradedRoad {
     const wet = q.water !== null && q.water > q.y + 0.4;
     return { x: p.x, z: p.z, s: p.s, y: y[i]!, bridge: wet || y[i]! - q.y > 5, ...(pinned[i] ? { owned: true } : {}) };
   });
+  // Over dry ground a long stretch held above the land is not a viaduct but an embankment: the road comes down a
+  // built-up bank (see worldGround), and only a hollow narrower than EMBANK_RUN is bridged.
+  for (let i = 0; i < samples.length;) {
+    if (!samples[i]!.bridge || (ground[i]!.water !== null && ground[i]!.water! > ground[i]!.y + 0.4)) { i++; continue; }
+    let j = i;
+    while (j < samples.length && samples[j]!.bridge && !(ground[j]!.water !== null && ground[j]!.water! > ground[j]!.y + 0.4)) j++;
+    // A stretch too high to bank (a viaduct over a gorge, or the climb to a cliff top) stays a bridge.
+    let high = 0;
+    for (let k = i; k < j; k++) high = Math.max(high, samples[k]!.y - ground[k]!.y);
+    if (high <= EMBANK_HIGH && samples[Math.min(j, samples.length - 1)]!.s - samples[i]!.s >= EMBANK_RUN) for (let k = i; k < j; k++) samples[k]!.bridge = false;
+    i = j;
+  }
   // A bridge never stops for one sample of dry ground: short gaps are spanned.
   for (let i = 1; i < samples.length - 1; i++) if (!samples[i]!.bridge && samples[i - 1]!.bridge) {
     let j = i;
@@ -345,13 +367,24 @@ export function gradedRoads(): readonly GradedRoad[] {
 /** Road segments bucketed by 512 m cells, for finding the roads near a point. */
 const BUCKET = 512;
 let buckets: Map<string, Array<{ road: GradedRoad; i: number }>> | null = null;
+let bankBuckets: Map<string, Array<{ road: GradedRoad; i: number }>> | null = null;
 function roadBuckets(): Map<string, Array<{ road: GradedRoad; i: number }>> {
-  if (buckets) return buckets;
+  return buckets ??= bucketRoads(road => road.width / 2 + SHOULDER, () => true);
+}
+/** Dry road segments, bucketed as far out as a cut bank reaches. */
+function cutBuckets(): Map<string, Array<{ road: GradedRoad; i: number }>> {
+  return bankBuckets ??= bucketRoads(road => road.width / 2 + BANK_REACH, (a, b) => !a.bridge && !b.bridge);
+}
+function bucketRoads(
+  reachOf: (road: GradedRoad) => number,
+  keep: (a: GradedRoad['samples'][number], b: GradedRoad['samples'][number]) => boolean,
+): Map<string, Array<{ road: GradedRoad; i: number }>> {
   const out = new Map<string, Array<{ road: GradedRoad; i: number }>>();
   for (const road of gradedRoads()) {
-    const reach = road.width / 2 + SHOULDER;
+    const reach = reachOf(road);
     for (let i = 1; i < road.samples.length; i++) {
       const a = road.samples[i - 1]!, b = road.samples[i]!;
+      if (!keep(a, b)) continue;
       const x0 = Math.floor((Math.min(a.x, b.x) - reach) / BUCKET), x1 = Math.floor((Math.max(a.x, b.x) + reach) / BUCKET);
       const z0 = Math.floor((Math.min(a.z, b.z) - reach) / BUCKET), z1 = Math.floor((Math.max(a.z, b.z) + reach) / BUCKET);
       for (let bx = x0; bx <= x1; bx++) for (let bz = z0; bz <= z1; bz++) {
@@ -360,7 +393,7 @@ function roadBuckets(): Map<string, Array<{ road: GradedRoad; i: number }>> {
       }
     }
   }
-  return buckets = out;
+  return out;
 }
 
 /** The graded ground eases back to the land over this many metres beyond a road's edge. */
@@ -387,9 +420,39 @@ export function worldGround(x: number, z: number): WorldGround {
   const base = baseWorldGround(x, z);
   if (zoneOwned(x, z)) return base;
   const road = openRoadAt(x, z);
-  if (!road || road.bridge) return base;
-  const w = smooth(road.road.width / 2, road.road.width / 2 + SHOULDER, road.distance);
-  return { ...base, y: mix(road.y, base.y, w) };
+  if (road?.bridge) return base;
+  const y = road ? mix(road.y, base.y, smooth(road.road.width / 2, road.road.width / 2 + SHOULDER, road.distance)) : base.y;
+  const banked = bank(x, z, y, base.water === null);
+  return banked === base.y ? base : { ...base, y: banked };
+}
+
+/** A road cut through high ground is banked back at this slope (rise per metre out from the road's edge)... */
+export const BANK_SLOPE = 0.9;
+/** ...as far as this from the road's edge, where the bank gives the land back. */
+export const BANK_REACH = 200;
+
+/**
+ * The banks of the roads nearby. Ground standing above a road is cut back to a bank climbing no steeper than
+ * BANK_SLOPE from the road's edge, so a road through a hill runs in a sloped cutting and not between walls; dry
+ * ground below a road off a bridge is built up to an embankment falling at the same slope.
+ */
+function bank(x: number, z: number, y: number, dry: boolean): number {
+  const list = cutBuckets().get(`${Math.floor(x / BUCKET)}:${Math.floor(z / BUCKET)}`);
+  if (!list) return y;
+  let top = Infinity, topAt = 0, bottom = -Infinity, bottomAt = 0;
+  for (const { road, i } of list) {
+    const a = road.samples[i - 1]!, b = road.samples[i]!;
+    const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
+    const t = l2 ? clamp01(((x - a.x) * dx + (z - a.z) * dz) / l2) : 0;
+    const out = Math.hypot(x - a.x - dx * t, z - a.z - dz * t) - road.width / 2;
+    if (out > BANK_REACH) continue;
+    const at = mix(a.y, b.y, t), rise = BANK_SLOPE * Math.max(0, out);
+    if (at + rise < top) { top = at + rise; topAt = out; }
+    if (at - rise > bottom) { bottom = at - rise; bottomAt = out; }
+  }
+  if (y > top) return mix(top, y, smooth(BANK_REACH - 40, BANK_REACH, topAt));
+  if (dry && y < bottom) return mix(bottom, y, smooth(BANK_REACH - 40, BANK_REACH, bottomAt));
+  return y;
 }
 
 // --- Who walks where ---------------------------------------------------------------------------------------------------

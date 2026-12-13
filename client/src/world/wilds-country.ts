@@ -4,17 +4,45 @@ import {
   Vector3, type BufferGeometry, type Material, type Scene,
 } from 'three';
 import { worldGround } from '../../../shared/src/world/atlas/ground.js';
-import type { CountryPlantKind, CountryRock, CountryStand, Hamlet, Waystone } from '../../../shared/src/world/atlas/country.js';
-import { WorldBuilder, type Bucket, type Collider, type Part, type PlantKind, type Post, type Shell } from './builder.js';
+import { offRoad, type CountryPlantKind, type CountryRock, type CountryStand, type Hamlet, type Waystone } from '../../../shared/src/world/atlas/country.js';
+import { WorldBuilder, type Bucket, type Collider, type Emitter, type Part, type PlantKind, type Post, type Shell } from './builder.js';
+import { createFires, createSmoke, STEAM } from './effects.js';
+import type { PlaceProps } from './zone.js';
 import { KITS, type Kit } from './nation-land-build.js';
 import { farCard, farSheet, needleMaterial, pineKit, snagKit } from './national-forest.js';
-import { lampPost, paperLantern, parkedCart, sack } from './street.js';
-import { noticeBoard, townHouse, well } from './style-kit.js';
+import { lampPost, paperLantern, parkedCart, sack, timberStack } from './street.js';
+import { noticeBoard, townHouse, well, withHouseForm } from './style-kit.js';
 import { leafMaterial, plantShape } from './trees.js';
 import { buildIsleSite } from './isle-build.js';
 import { buildField } from './field-build.js';
 import { buildLanding } from './landing-build.js';
+import { buildWayside } from './wayside-build.js';
+import { buildRuin } from './ruin-build.js';
+import { buildWindTower } from './wind-tower-build.js';
+import { buildCliffHouses } from './cliff-house-build.js';
+import { buildBloomery } from './bloomery-build.js';
+import { buildHerbGarden } from './herb-garden-build.js';
+import { buildQuarry } from './quarry-build.js';
+import { buildMill } from './mill-build.js';
+import { buildFlock } from './flock-build.js';
+import { buildWeir } from './weir-build.js';
+import { buildLeap } from './leap-build.js';
+import { buildTerraces } from './terrace-build.js';
+import { buildClamp } from './charcoal-build.js';
+import { buildRefuge } from './refuge-build.js';
+import { buildDrillYard } from './drill-yard-build.js';
+import { buildHarp } from './harp-build.js';
+import { buildBleachGreen } from './bleach-green-build.js';
+import { buildOchreWorks } from './ochre-build.js';
+import { buildSpring } from './spring-build.js';
+import { buildSeep } from './seep-build.js';
+import { buildBellStair } from './bell-stair-build.js';
+import { buildBrickyard } from './brickyard-build.js';
+import { buildReeds } from './reeds-build.js';
+import { buildCairn } from './cairn-build.js';
+import { beast, LAND_STOCK, STOCK_SPACING } from './livestock.js';
 import { COUNTRY_CELL, COUNTRY_FAR_CELL, countryResult, type CountryJob, type CountryNearResult, type CountryResult } from './wilds-country-job.js';
+import { nationHouseForm, nationSwap } from './nation-style.js';
 
 /**
  * The open world's country round the walker, dressed to the finish of the towns: each land's woods, brush and
@@ -138,6 +166,11 @@ export function buildWaystone(b: WorldBuilder, w: Waystone, n: number): void {
 
 /** A hamlet: houses of its nation's kit round a green, a well or AURA's wind tower, a notice board and lamp at the road, people at home. */
 export function buildHamlet(b: WorldBuilder, h: Hamlet): void {
+  const swap = nationSwap(h.land);
+  withHouseForm(nationHouseForm(h.land), () => { if (swap) b.restyled(swap, () => hamlet(b, h)); else hamlet(b, h); });
+}
+
+function hamlet(b: WorldBuilder, h: Hamlet): void {
   const kit = kitOf(h.land);
   const rand = rng(h.houses[0]?.seed ?? 1);
   const centre = worldGround(h.x, h.z);
@@ -151,6 +184,9 @@ export function buildHamlet(b: WorldBuilder, h: Hamlet): void {
       const a = (k / 8) * Math.PI * 2, deep = h.y - centre.y + 0.8;
       b.cylinder(kit.timber, Math.sin(a) * 8, -deep / 2, Math.cos(a) * 8, 0.16, 0.2, deep, 8);
     }
+  } else if (h.lone) {
+    // A steading's yard is beaten earth, not a paved green.
+    b.cylinder('packed_dirt_road', 0, 0.02, 0, 7, 7.4, 0.08, 24);
   } else {
     b.cylinder(kit.stone, 0, 0.02, 0, 8, 8.4, 0.1, 28);
   }
@@ -163,11 +199,15 @@ export function buildHamlet(b: WorldBuilder, h: Hamlet): void {
     b.solid(0, 4.5, 0, 4, 9, 4);
     for (let v = 0; v < 4; v++) b.box('lime_plaster', 0, 8, 2.6, 1, 9, 0.08, { z: (v * Math.PI) / 2 + rand() * 0.3 });
     b.at(0, 0, 0);
-  } else {
+  } else if (!h.lone) {
     well(b, h.x, h.z, h.y);
   }
-  // At the road side of the green: the notice board and a lamp.
   const fx = Math.sin(h.facing), fz = Math.cos(h.facing);
+  if (h.lone) {
+    steadingYard(b, h, kit, rand, wet);
+    return;
+  }
+  // At the road side of the green: the notice board and a lamp.
   noticeBoard(b, h.x + fx * 7 - fz * 3, h.z + fz * 7 + fx * 3, h.y, h.facing + Math.PI, rand);
   lampPost(b, h.x + fx * 8 + fz * 3, h.z + fz * 8 - fx * 3, h.y, h.facing);
   b.at(0, 0, 0);
@@ -212,6 +252,177 @@ export function buildHamlet(b: WorldBuilder, h: Hamlet): void {
     const a = rand() * Math.PI * 2, x = h.x + Math.sin(a) * (8.6 + rand()), z = h.z + Math.cos(a) * (8.6 + rand());
     b.plant(rand() < 0.7 ? 'weed' : 'fern', x, z, 0.8 + rand() * 0.5, wet ? h.y : worldGround(x, z).y);
   }
+  hamletStock(b, h);
+}
+
+/** A few of the land's beasts loose behind a hamlet's houses, off the road and the houses, on ground they can stand on. */
+function hamletStock(b: WorldBuilder, h: Hamlet): void {
+  const rand = rng((h.houses[0]?.seed ?? 1) ^ 0x3b0c);
+  const kind = LAND_STOCK[h.land];
+  const want = kind === 'buffalo' ? 1 + Math.floor(rand() * 2) : 2 + Math.floor(rand() * 3);
+  const side = rand() < 0.5 ? -1 : 1;
+  const placed: Array<[number, number]> = [];
+  for (let k = 0; k < want * 8 && placed.length < want; k++) {
+    const a = h.facing + Math.PI + side * (0.5 + rand() * 0.9), d = 27 + rand() * 6;
+    const x = h.x + Math.sin(a) * d, z = h.z + Math.cos(a) * d;
+    const g = worldGround(x, z);
+    const wet = g.water !== null && g.water > g.y - 0.05;
+    if (g.kind === 'sea' || (wet && kind !== 'buffalo') || (wet && g.water! - g.y > 0.9)) continue;
+    if (h.houses.some(o => Math.hypot(o.x - x, o.z - z) < Math.max(o.w, o.d) / 2 + 3)) continue;
+    if (!offRoad(x, z, 4)) continue;
+    if (Math.abs(worldGround(x + 1, z).y - g.y) > 0.8 || Math.abs(worldGround(x, z + 1).y - g.y) > 0.8) continue;
+    if (placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < STOCK_SPACING[kind] + 0.5)) continue;
+    placed.push([x, z]);
+    beast(b, kind, x, z, rand() * Math.PI * 2, g.y, rand);
+  }
+}
+
+/**
+ * A lone steading: its houses (as a hamlet's, the first without a shop), then the farm round the yard: a kitchen
+ * garden behind a low fence, a woodpile, a haystack or two, a cart, a trough, and the people at home.
+ */
+function steadingYard(b: WorldBuilder, h: Hamlet, kit: Kit, rand: () => number, wet: boolean): void {
+  const fx = Math.sin(h.facing), fz = Math.cos(h.facing);
+  // Across the yard from the houses (the houses stand behind the yard, against `facing`).
+  const at = (along: number, out: number): [number, number] => [h.x + fz * along + fx * out, h.z - fx * along + fz * out];
+  const groundY = (x: number, z: number): number => (wet ? h.y : worldGround(x, z).y);
+  h.houses.forEach((house) => {
+    const r = rng(house.seed);
+    townHouse(b, {
+      x: house.x, z: house.z, y: house.y, yaw: house.yaw, w: house.w, d: house.d, floors: house.floors,
+      rank: kit.ranks[0]!, shop: false, awning: false, lantern: r() < 0.5,
+      footing: house.stilts ? 0.25 : 3.8, balcony: false, weeds: true, wares: false,
+    }, r);
+    b.at(0, 0, 0);
+    if (house.stilts) {
+      const c = Math.cos(house.yaw), s = Math.sin(house.yaw);
+      for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+        const px = house.x + (u * house.w / 2) * c + (v * house.d / 2) * s, pz = house.z - (u * house.w / 2) * s + (v * house.d / 2) * c;
+        const g = worldGround(px, pz).y, tall = house.y - g + 0.6;
+        b.cylinder(kit.timber, px, g - 0.6 + tall / 2, pz, 0.17, 0.22, tall, 8);
+      }
+    }
+    const c = Math.cos(house.yaw), s = Math.sin(house.yaw);
+    const px = house.x + s * (house.d / 2 + 1.6), pz = house.z + c * (house.d / 2 + 1.6);
+    b.post('household', px, pz, house.yaw, worldGround(px, pz).y);
+  });
+  stockPen(b, h, kit, at, groundY, wet);
+  if (wet) return;
+  // The kitchen garden: rows of dug earth behind a low post-and-rail fence, on the yard's open side.
+  const [gx, gz] = at(-9, 9);
+  const gy = groundY(gx, gz);
+  const corners = [[-5, -4], [5, -4], [-5, 4], [5, 4]].map(([u, v]) => { const [x, z] = at(-9 + u!, 9 + v!); return groundY(x, z); });
+  const flatGarden = Math.max(...corners) - Math.min(...corners) < 0.7;
+  if (flatGarden) gardenPlot(b, h, kit, rand, gx, gz, gy);
+  yardThings(b, h, kit, rand, at, groundY);
+}
+
+function gardenPlot(b: WorldBuilder, h: Hamlet, kit: Kit, rand: () => number, gx: number, gz: number, gy: number): void {
+  b.at(gx, gz, h.facing, gy);
+  b.box('packed_dirt_road', 0, 0.03, 0, 9, 0.06, 7);
+  for (let k = 0; k < 5; k++) b.box('dirt_verge', -3.6 + k * 1.8, 0.1, 0, 0.9, 0.16, 6.2);
+  for (const [u, v, len, along] of [[0, -3.7, 9.4, true], [0, 3.7, 9.4, true], [-4.7, 0, 7.4, false], [4.7, 0, 7.4, false]] as const) {
+    b.box(kit.timber, u, 0.75, v, along ? len : 0.08, 0.07, along ? 0.08 : len);
+    b.box(kit.timber, u, 0.4, v, along ? len : 0.08, 0.07, along ? 0.08 : len);
+    const posts = Math.round(len / 1.9);
+    for (let q = 0; q <= posts; q++) {
+      const t = -len / 2 + (q / posts) * len;
+      b.box(kit.timber, along ? u + t : u, 0.5, along ? v : v + t, 0.12, 1, 0.12);
+    }
+  }
+  b.solid(0, 0.5, 0, 9.4, 1, 7.4);
+  b.at(0, 0, 0);
+  for (let k = 0; k < 8; k++) {
+    const x = gx + (rand() - 0.5) * 8, z = gz + (rand() - 0.5) * 6;
+    b.plant('weed', x, z, 0.6 + rand() * 0.3, gy + 0.08);
+  }
+}
+
+function yardThings(b: WorldBuilder, h: Hamlet, kit: Kit, rand: () => number,
+  at: (along: number, out: number) => [number, number], groundY: (x: number, z: number) => number): void {
+  const fx = Math.sin(h.facing), fz = Math.cos(h.facing);
+  // A woodpile and a cart at the yard's edge, a haystack or two past the garden, and a trough.
+  const [wx, wz] = at(8, 3);
+  b.at(0, 0, 0, groundY(wx, wz));
+  timberStack(b, wx, wz, h.facing + Math.PI / 2, rand);
+  b.at(0, 0, 0);
+  const [cx, cz] = at(5, 8);
+  parkedCart(b, cx, cz, groundY(cx, cz), h.facing + 0.6, rand);
+  for (let k = 0; k < 1 + Math.floor(rand() * 2); k++) {
+    const [sx, sz] = at(-17 - k * 4.5, 12 + rand() * 3);
+    const sy = groundY(sx, sz);
+    b.cylinder('ochre_cloth', sx, sy + 1.1, sz, 1.6, 1.7, 2.2, 12);
+    b.cylinder('ochre_cloth', sx, sy + 2.8, sz, 0.15, 1.65, 1.3, 12);
+    b.solid(sx, sy + 1.6, sz, 3, 3.2, 3);
+  }
+  const [tx, tz] = at(3, -2);
+  const ty = groundY(tx, tz);
+  b.at(tx, tz, h.facing + Math.PI / 2, ty);
+  b.box(kit.stone, 0, 0.35, 0, 2.2, 0.7, 0.8);
+  b.box('fresh_water', 0, 0.62, 0, 1.9, 0.04, 0.55);
+  b.solid(0, 0.35, 0, 2.2, 0.7, 0.8);
+  b.at(0, 0, 0);
+  b.post('household', h.x - fz * 2, h.z + fx * 2, h.facing, h.y);
+}
+
+/**
+ * The farm's stock in a fold on the yard's open side, past the cart: a post-and-rail pen with its gate toward the
+ * yard where the ground is flat enough, the beasts loose on the slope where it isn't. The delta's stilt farms keep a
+ * buffalo or two wallowing in the reeds below the boardwalk instead. Its own seed, so the yard is as before.
+ */
+function stockPen(b: WorldBuilder, h: Hamlet, kit: Kit, at: (along: number, out: number) => [number, number],
+  groundY: (x: number, z: number) => number, wet: boolean): void {
+  const rand = rng((h.houses[0]?.seed ?? 1) ^ 0x7a11);
+  const kind = LAND_STOCK[h.land];
+  if (wet) {
+    for (let k = 0; k < 1 + Math.floor(rand() * 2); k++) {
+      const [x, z] = at(8 + k * 4, 13 + rand() * 3);
+      const g = worldGround(x, z);
+      beast(b, kind, x, z, h.facing + rand() * Math.PI * 2, g.y, rand);
+    }
+    return;
+  }
+  const PU = 10, PV = 15.5, W = 9, D = 6.5;
+  const [px, pz] = at(PU, PV);
+  const py = groundY(px, pz);
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([u, v]) => { const [x, z] = at(PU + u! * W / 2, PV + v! * D / 2); return groundY(x, z); });
+  const penned = Math.max(...corners) - Math.min(...corners) < 0.9;
+  const want = kind === 'buffalo' ? 1 + Math.floor(rand() * 2) : 3 + Math.floor(rand() * 4);
+  const spots: Array<[number, number]> = [];
+  for (let k = 0; k < want * 8 && spots.length < want; k++) {
+    const u = (rand() - 0.5) * (W - (kind === 'buffalo' ? 3 : 1.6)), v = (rand() - 0.5) * (D - (kind === 'buffalo' ? 3.2 : 1.8));
+    if (spots.some(([su, sv]) => Math.hypot(su - u, sv - v) < STOCK_SPACING[kind])) continue;
+    spots.push([u, v]);
+  }
+  if (penned) {
+    b.at(px, pz, h.facing, py);
+    for (const [u, v, len, along, gate] of [[0, -D / 2, W, true, true], [0, D / 2, W, true, false], [-W / 2, 0, D, false, false], [W / 2, 0, D, false, false]] as const) {
+      // Two rails on posts; the side toward the yard leaves a gateway in its middle with the gate swung open.
+      const parts: Array<[number, number]> = gate ? [[-len / 2, -1.1], [1.1, len / 2]] : [[-len / 2, len / 2]];
+      for (const [t0, t1] of parts) {
+        const mid = (t0 + t1) / 2, span = t1 - t0;
+        for (const ry of [0.45, 0.95]) b.box(kit.timber, along ? u + mid : u, ry, along ? v : v + mid, along ? span : 0.09, 0.08, along ? 0.09 : span);
+        const posts = Math.max(1, Math.round(span / 1.8));
+        for (let q = 0; q <= posts; q++) {
+          const t = t0 + (q / posts) * span;
+          b.box(kit.timber, along ? u + t : u, 0.55, along ? v : v + t, 0.13, 1.2, 0.13);
+        }
+      }
+      if (gate) b.box(kit.timber, u + 1.1 + 0.05, 0.7, v - 1.05, 0.08, 0.7, 2.1);
+    }
+    b.box('packed_dirt_road', 0, 0.02, 0, W - 0.3, 0.04, D - 0.3);
+    b.box(kit.stone, W / 2 - 0.7, 0.3, 0, 0.7, 0.6, 1.8);
+    b.box('fresh_water', W / 2 - 0.7, 0.57, 0, 0.5, 0.04, 1.6);
+    b.solid(0, 0.6, -D / 2, W, 1.2, 0.2);
+    b.solid(0, 0.6, D / 2, W, 1.2, 0.2);
+    b.solid(-W / 2, 0.6, 0, 0.2, 1.2, D);
+    b.solid(W / 2, 0.6, 0, 0.2, 1.2, D);
+    b.at(0, 0, 0);
+  }
+  for (const [u, v] of spots) {
+    const [x, z] = at(PU + u, PV + v);
+    beast(b, kind, x, z, h.facing + rand() * Math.PI * 2, penned ? py + 0.04 : groundY(x, z), rand);
+  }
 }
 
 // --- The stream ------------------------------------------------------------------------------------------------------
@@ -224,13 +435,16 @@ export interface CountryStream {
   dispose(): void;
 }
 
-interface NearCell { data: CountryNearResult | null; colliders: RAPIER.Collider[] | null; built: { group: Group; colliders: RAPIER.Collider[]; posts: Post[]; plants: Placed[]; kinds: PlantKind[] } | null }
+interface NearCell { data: CountryNearResult | null; colliders: RAPIER.Collider[] | null; built: { group: Group; colliders: RAPIER.Collider[]; posts: Post[]; plants: Placed[]; kinds: PlantKind[]; props: Group; fx: Mesh[]; emitters: Emitter[] } | null }
 
 const TREE_KINDS: CountryPlantKind[] = ['ginkgo', 'maple', 'pine', 'snag'];
 /** The far sheet's cells: ginkgo, maple, pine, burnt trunk; and each card's size in metres. */
 const STAND_CARD: Record<string, [number, number, number]> = { ginkgo: [0, 8, 11], maple: [1, 10, 8], pine: [2, 7, 16], snag: [3, 6, 11] };
 
-export function createCountryStream(scene: Scene, world: RAPIER.World, material: (bucket: Bucket) => Material, low: boolean): CountryStream {
+/** What the open country's buildings light and furnish with: the scanned props and the scene's pool of lights. */
+export interface CountryFx { placeProps?: PlaceProps; lights?(extra: readonly Emitter[]): void }
+
+export function createCountryStream(scene: Scene, world: RAPIER.World, material: (bucket: Bucket) => Material, low: boolean, extra: CountryFx = {}): CountryStream {
   const group = new Group();
   group.name = 'open-country';
   scene.add(group);
@@ -315,20 +529,63 @@ export function createCountryStream(scene: Scene, world: RAPIER.World, material:
     for (const site of d.isleSites) buildIsleSite(b, site);
     for (const f of d.fields) buildField(b, f);
     for (const l of d.landings) buildLanding(b, l);
+    for (const w of d.wayside) buildWayside(b, w);
+    for (const r of d.ruins) buildRuin(b, r);
+    for (const t of d.towers) buildWindTower(b, t);
+    for (const t of d.cliffHouses) buildCliffHouses(b, t);
+    for (const t of d.bloomeries) buildBloomery(b, t);
+    for (const t of d.herbGardens) buildHerbGarden(b, t);
+    for (const t of d.quarries) buildQuarry(b, t);
+    for (const t of d.mills) buildMill(b, t);
+    for (const f of d.flocks) buildFlock(b, f);
+    for (const w of d.weirs) buildWeir(b, w);
+    for (const l of d.leaps) buildLeap(b, l);
+    for (const t of d.terraces) buildTerraces(b, t);
+    for (const t of d.clamps) buildClamp(b, t);
+    for (const t of d.refuges) buildRefuge(b, t);
+    for (const t of d.drillYards) buildDrillYard(b, t);
+    for (const t of d.harps) buildHarp(b, t);
+    for (const t of d.bleachGreens) buildBleachGreen(b, t);
+    for (const t of d.ochreWorks) buildOchreWorks(b, t);
+    for (const t of d.springs) buildSpring(b, t);
+    for (const t of d.seeps) buildSeep(b, t);
+    for (const t of d.bellStairs) buildBellStair(b, t);
+    for (const t of d.brickyards) buildBrickyard(b, t);
+    for (const t of d.reeds) buildReeds(b, t);
+    for (const c of d.cairns) buildCairn(b, c);
     const g = b.build(material);
     group.add(g);
+    // The scanned props (braziers, anvils, barrels) in a group of their own, as their geometry is shared and must
+    // outlive the cell.
+    // Flames, chimney and furnace smoke, steam: drawn with the cell and freed with it.
+    const fx: Mesh[] = [];
+    if (b.fires.length) fx.push(createFires(b.fires));
+    if (b.chimneys.length) fx.push(createSmoke(b.chimneys, low ? 3 : 5));
+    if (b.steam.length) fx.push(createSmoke(b.steam, low ? 3 : 5, STEAM));
+    for (const m of fx) g.add(m);
+    const props = new Group();
+    props.name = 'country-props';
+    if (b.props.length && extra.placeProps) { g.add(props); void extra.placeProps(b.props, props); }
     cell.built = {
       group: g, colliders: [...b.colliders.map(solid), ...b.shells.map(shell)], posts: [...b.posts],
       plants: b.plants.map(p => ({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: p.scale })), kinds: b.plants.map(p => p.kind),
+      props, fx, emitters: [...b.emitters],
     };
+    relight();
     dirty = true;
   };
+  /** Hands the light pool the lanterns, braziers and forge mouths of every cell built round the walker. */
+  const relight = (): void => { extra.lights?.([...near.values()].flatMap(c => c.built?.emitters ?? [])); };
   const unbuild = (cell: NearCell): void => {
     if (!cell.built) return;
     cell.built.group.removeFromParent();
+    cell.built.props.removeFromParent();
+    for (const m of cell.built.fx) m.removeFromParent();
     cell.built.group.traverse(o => { const m = o as Mesh; m.geometry?.dispose(); });
+    for (const m of cell.built.fx) { m.geometry.dispose(); (m.material as Material).dispose(); }
     for (const c of cell.built.colliders) world.removeCollider(c, false);
     cell.built = null;
+    relight();
     dirty = true;
   };
 
@@ -415,7 +672,7 @@ export function createCountryStream(scene: Scene, world: RAPIER.World, material:
         const ring = ringOf(key);
         if (ring <= BRUSH && !cell.colliders) addSolids(cell);
         else if (ring > BRUSH + 1 && cell.colliders) dropSolids(cell);
-        if (ring <= BUILT && !cell.built && (cell.data.hamlets.length || cell.data.waystones.length || cell.data.isleSites.length || cell.data.fields.length || cell.data.landings.length) && ring < best) { best = ring; toBuild = cell; }
+        if (ring <= BUILT && !cell.built && (cell.data.hamlets.length || cell.data.waystones.length || cell.data.isleSites.length || cell.data.fields.length || cell.data.landings.length || cell.data.wayside.length || cell.data.ruins.length || cell.data.towers.length || cell.data.cliffHouses.length || cell.data.bloomeries.length || cell.data.herbGardens.length || cell.data.quarries.length || cell.data.mills.length || cell.data.flocks.length || cell.data.weirs.length || cell.data.leaps.length || cell.data.terraces.length || cell.data.clamps.length || cell.data.refuges.length || cell.data.drillYards.length || cell.data.harps.length || cell.data.bleachGreens.length || cell.data.ochreWorks.length || cell.data.springs.length || cell.data.seeps.length || cell.data.bellStairs.length || cell.data.brickyards.length || cell.data.reeds.length || cell.data.cairns.length) && ring < best) { best = ring; toBuild = cell; }
         else if (ring > BUILT + 1 && cell.built) unbuild(cell);
       }
       if (toBuild) build(toBuild);

@@ -43,17 +43,17 @@ function place(b: WorldBuilder, site: IsleSite, u: number, v: number, turn: numb
 
 const CANVAS: Bucket = 'ash_plaster';
 
-/** An army tent stripped of its marks: two canvas slopes on a ridge pole, a flap thrown back at the door (+z). */
-function tent(b: WorldBuilder, len: number, wide: number, high: number): void {
+/** An army tent (by default stripped of its marks): two canvas slopes on a ridge pole, a flap thrown back at the door (+z). */
+export function tent(b: WorldBuilder, len: number, wide: number, high: number, canvas: Bucket = CANVAS): void {
   const half = wide / 2, slope = Math.hypot(half, high), pitch = Math.atan2(high, half);
   // The ridge runs along z; the slopes fall to either side.
-  b.box(CANVAS, half / 2, high / 2, 0, slope, 0.05, len, { z: -pitch });
-  b.box(CANVAS, -half / 2, high / 2, 0, slope, 0.05, len, { z: pitch });
+  b.box(canvas, half / 2, high / 2, 0, slope, 0.05, len, { z: -pitch });
+  b.box(canvas, -half / 2, high / 2, 0, slope, 0.05, len, { z: pitch });
   b.box('charred_timber_beams', 0, high, 0, 0.1, 0.1, len + 0.6);
   for (const end of [-1, 1]) b.box('charred_timber_beams', 0, high / 2, end * (len / 2 + 0.2), 0.1, high, 0.1);
   // The back gable closed, the front's flap pinned open.
-  b.box(CANVAS, 0, high * 0.35, -len / 2, wide * 0.6, high * 0.7, 0.04);
-  b.box(CANVAS, half * 0.55, high * 0.45, len / 2 + 0.15, half * 0.7, high * 0.8, 0.04, { y: 0.6 });
+  b.box(canvas, 0, high * 0.35, -len / 2, wide * 0.6, high * 0.7, 0.04);
+  b.box(canvas, half * 0.55, high * 0.45, len / 2 + 0.15, half * 0.7, high * 0.8, 0.04, { y: 0.6 });
   b.box('packed_dirt_road', 0, 0.02, 0.4, wide + 1, 0.04, len + 1.6);
   b.ao([-half - 0.5, 0.01, -len / 2 - 0.4], [half + 0.5, 0.01, -len / 2 - 0.4], [0, 0, len + 0.8], 0.45);
   b.solid(0, high * 0.45, 0, wide, high * 0.9, len);

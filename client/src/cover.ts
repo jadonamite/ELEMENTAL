@@ -3,6 +3,10 @@ import './cover.css';
 import { BOOT_ASSETS } from './cover-assets.js';
 
 const PASSED_KEY = 'elements_cover_passed';
+
+// The footer's year is the reader's own, so it never goes stale.
+const yearEl = document.getElementById('cover-year');
+if (yearEl) yearEl.textContent = String(new Date().getFullYear());
 /** Matches the cover's fade in cover.css (--duration-moderate). */
 const LEAVE_MS = 300;
 

@@ -42,8 +42,8 @@ import { inTurn, warm } from './warmup.js';
 import { ResolutionGovernor } from '../env/resolution.js';
 import { createPlants } from './trees.js';
 import { FieldPlots } from './field-plots.js';
-import { GRADE_SHADER, propKit, type Zone } from './zone.js';
-import type { Post } from './builder.js';
+import { GRADE_SHADER, propKit, type PlaceProps, type Zone } from './zone.js';
+import type { Emitter, Post } from './builder.js';
 
 /** How a walled town's light reads through the day: sky and ground colours for the hemisphere, the fog's tints. */
 export interface TownLook {
@@ -83,7 +83,11 @@ export interface WalledTownOptions {
   far?: number;
   fog?: number;
   /** Pieces raised after the town: the portcullis, a turning vane. */
-  extras?(ctx: { scene: Scene; world: RAPIER.World; surface(name: Surface): Material; material(bucket: Bucket): Material; low: boolean }): TownExtras;
+  extras?(ctx: { scene: Scene; world: RAPIER.World; surface(name: Surface): Material; material(bucket: Bucket): Material; low: boolean;
+    /** Places scanned props (braziers, anvils, barrels) into a group, as the town's own are placed. */
+    placeProps: PlaceProps;
+    /** Hands the light pool the lights of pieces raised during play, besides the town's own. */
+    lights(extra: readonly Emitter[]): void }): TownExtras;
 }
 
 /**
@@ -208,7 +212,7 @@ export async function createWalledTown(canvas: HTMLCanvasElement, opts: WalledTo
     return inTurn(() => warm(renderer, into, camera, object, composer.renderTarget1, onProgress));
   };
 
-  const extras = opts.extras?.({ scene, world, surface: (name) => lib.get(name), material, low }) ?? {};
+  const extras = opts.extras?.({ scene, world, surface: (name) => lib.get(name), material, low, placeProps, lights: (extra) => pool.setExtra(extra) }) ?? {};
 
   const focus = new Vector3(opts.focus.x, 0, opts.focus.z);
   let followed: Vector3 | null = null;
