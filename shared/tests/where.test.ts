@@ -3,12 +3,17 @@ import assert from 'node:assert/strict';
 import { whereabouts } from '../src/world/atlas/where.js';
 import { WORLD_PLACES } from '../src/world/atlas/places.js';
 import { HAMLET_PLACES } from '../src/world/atlas/hamlet-places.js';
+import { STEADING_PLACES } from '../src/world/atlas/steading-places.js';
 import { LANDING_PLAN } from '../src/world/atlas/landing-plan.js';
 import { gradedRoads } from '../src/world/atlas/ground.js';
 import { CHROMARA_CITY, WILD_ISLES } from '../src/world/atlas/world.js';
 
 test('a walker is told the most particular place they stand in: a hamlet, a landing, a town, the city ward', () => {
   for (const h of HAMLET_PLACES) assert.equal(whereabouts(h.x, h.z).name, h.name);
+  for (const f of STEADING_PLACES) {
+    assert.equal(whereabouts(f.x, f.z).name, f.name);
+    assert.equal(whereabouts(f.x, f.z).region, f.land);
+  }
   for (const l of LANDING_PLAN.slice(0, 3)) assert.match(whereabouts(l.x, l.z).name, / Landing$/);
   for (const name of ['Sindr', 'Varda', 'Halda', 'Naust']) {
     const t = WORLD_PLACES.find(p => p.kind === 'town' && p.name === name)!;

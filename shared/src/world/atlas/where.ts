@@ -1,10 +1,11 @@
 import { CHROMARA_CITY, chromaraWard, worldLand } from './world.js';
 import { WORLD_PLACES, type WorldPlace } from './places.js';
 import { openRoadAt } from './ground.js';
+import { STEADING_PLACES } from './steading-places.js';
 
 /**
- * Where a walker is, by name: the most particular named place their point lies in (a hamlet, a landing, a camp on an
- * isle, a town's walls, a ward of the city), else the road they are on, else the country, isle or sea around them.
+ * Where a walker is, by name: the most particular named place their point lies in (a lone farm's yard, a hamlet, a
+ * landing, a camp on an isle, a town's walls, a ward of the city), else the road they are on, else the country, isle or sea around them.
  * The game shows it as the walker crosses from one to the next.
  */
 export interface Whereabouts {
@@ -23,7 +24,15 @@ const ROOMY: readonly WorldPlace[] = WORLD_PLACES.filter(p => p.radius >= 20 && 
 const inside = (p: WorldPlace, x: number, z: number): boolean =>
   p.rect ? x >= p.rect.x0 && x <= p.rect.x1 && z >= p.rect.z0 && z <= p.rect.z1 : Math.hypot(p.x - x, p.z - z) <= p.radius;
 
+/** How far from its yard's middle a lone farm counts as the place a walker is in. */
+const STEADING_REACH = 26;
+
 export function whereabouts(x: number, z: number): Whereabouts {
+  for (const f of STEADING_PLACES) {
+    if (Math.abs(f.x - x) <= STEADING_REACH && Math.abs(f.z - z) <= STEADING_REACH && Math.hypot(f.x - x, f.z - z) <= STEADING_REACH) {
+      return { id: f.id, name: f.name, region: REGION[f.land] ?? f.land };
+    }
+  }
   let best: WorldPlace | null = null;
   for (const p of ROOMY) if (inside(p, x, z) && (!best || p.radius < best.radius)) best = p;
   if (best) return { id: best.id, name: best.name, region: REGION[best.nation] ?? best.nation };
