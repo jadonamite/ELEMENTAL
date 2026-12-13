@@ -100,7 +100,7 @@ test('shrine travel: from a lit shrine to another lit one, by the same rules eve
 });
 
 test('killers: beasts are nobody\'s hand, every villain body is an outlaw', () => {
-  for (const kind of ['hound', 'bull']) assert.equal(isOutlawKind(kind), false, kind);
+  for (const kind of ['hound', 'bull', 'serpent']) assert.equal(isOutlawKind(kind), false, kind);
   for (const kind of ['brawler', 'armed', 'bender', 'husk', 'robber', 'deserter']) assert.equal(isOutlawKind(kind), true, kind);
 });
 

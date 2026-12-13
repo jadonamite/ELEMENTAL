@@ -61,3 +61,8 @@ test('Step 1: a deserter killing a player holds the drop under an outlaw key', (
   assert.equal(killer.kind, 'outlaw');
   assert.equal((killer as { kind: 'outlaw'; id: string }).id, 'ignis:region:1:4:0/fort:1:0');
 });
+
+test('a beast killing a player holds nothing: hounds and river serpents leave the drop on the ground', () => {
+  assert.deepEqual(killerFor('world', { id: 'wild:aques:delta:0', kind: 'serpent' }), { kind: 'none' });
+  assert.deepEqual(killerFor('world', { id: 'wild:terra:canyon:1', kind: 'hound' }), { kind: 'none' });
+});
