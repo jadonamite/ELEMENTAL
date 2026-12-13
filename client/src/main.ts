@@ -297,7 +297,15 @@ async function main(): Promise<void> {
   const view = params.get('view')?.split(',').map(Number);
   if (zone && view && view.length >= 2 && view.every(Number.isFinite)) {
     // The open world's ground stands far above or below zero: set the hero on it (or on a bridge's deck), not in the air.
-    controller.place(view[0]!, inWilds ? wildsSpawn(view[0]!, view[1]!).y : 0.1, view[1]!);
+    // A town's raised ground (Sindr's Rise, a home town's terraces) stands above zero too: drop onto whatever is solid there.
+    let y = inWilds ? wildsSpawn(view[0]!, view[1]!).y : 0.1;
+    if (!inWilds) {
+      await zone.prepareAt?.(view[0]!, view[1]!).catch(() => undefined);
+      physics.world.step(); // newly loaded ground joins the queries on a step
+      const hit = physics.world.castRay(new RAPIER.Ray({ x: view[0]!, y: 400, z: view[1]! }, { x: 0, y: -1, z: 0 }), 800, true, RAPIER.QueryFilterFlags.ONLY_FIXED);
+      if (hit) y = 400 - hit.timeOfImpact + 0.1;
+    }
+    controller.place(view[0]!, y, view[1]!);
     controller.facing = view[2] ?? controller.facing;
     shoulderCamera.yaw = controller.facing + Math.PI;
   }
@@ -1245,6 +1253,7 @@ async function main(): Promise<void> {
       retryGate: () => nationIntro?.retryGate(),
       zone: () => 'sindr',
       unavailable: () => { nationIntro?.dispose(); nationIntro = null; },
+      unbounded: params.has('view') || params.has('shots'),
     });
     cleanup.push(() => storyMission?.dispose());
   }

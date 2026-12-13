@@ -37,7 +37,7 @@ const VIEWS = [
   { town: 'hollow', name: 'hollow-floor-terra', view: '-20,14,2.3', extra: { bossElement: 'TERRA' } },
   { town: 'hollow', name: 'hollow-floor-aura', view: '22,10,-2.0', extra: { bossElement: 'AURA' } },
   { town: 'hollow', name: 'hollow-rim-to-city', view: '0,-20,3.1416', extra: { bossElement: 'IGNIS' } },
-  { town: 'sindr', name: 'sindr-field-road-post', view: '204,-4,1.5708' },
+  { town: 'sindr', name: 'sindr-field-road-post', view: '200,-4,1.5708' },
   { town: 'ashfield', name: 'ashfield-plots-free', view: '0,-30,0' },
   { town: 'ashfield', name: 'ashfield-gate', view: '0,-62,0' },
   { town: 'ashfield', name: 'ashfield-surveyor', view: '0,-52,-1.5708' },
@@ -97,7 +97,7 @@ async function main() {
   page.on('pageerror', (e) => console.warn('  page error:', e.message));
   try {
     for (const v of VIEWS) for (const h of HOURS) {
-      const q = new URLSearchParams({ offline: '', skipIntro: '', night: String(h.night) });
+      const q = new URLSearchParams({ offline: '', skipIntro: '', shots: '', night: String(h.night) });
       if (v.town !== 'sindr') q.set('zone', v.town);
       for (const [k, val] of Object.entries(v.extra ?? {})) q.set(k, val);
       if (v.view) q.set('view', v.view);

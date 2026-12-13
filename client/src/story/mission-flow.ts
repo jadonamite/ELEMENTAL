@@ -20,6 +20,8 @@ interface Options {
   retryGate(): void;
   zone(): string;
   unavailable(): void;
+  /** Lets the hero past the registrar's line before the first mission is done: for the screenshot views (?view, ?shots), which stand all over town. */
+  unbounded?: boolean;
 }
 interface Reply { label: string; run(): void | Promise<void> }
 
@@ -286,7 +288,7 @@ export class MissionFlow {
   update(dt: number, alive: boolean): void {
     const hero = this.opts.controller.position;
     // One boundary across the approach, including paths around the visible registrar.
-    if (!this.complete && hero.x > 51) this.opts.controller.place(51, hero.y, hero.z);
+    if (!this.complete && !this.opts.unbounded && hero.x > 51) this.opts.controller.place(51, hero.y, hero.z);
     const f = this.api.snapshot?.state.flags;
     if (this.seated && hero.distanceTo(new Vector3(M.seat.x, M.seat.y, M.seat.z)) > 1) this.seated = false;
     if (this.wasAlive && !alive) {
