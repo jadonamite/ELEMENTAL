@@ -8,14 +8,40 @@ import { nationHouseForm, nationSwap } from './nation-style.js';
 
 /**
  * One of AURA's mills (shared/src/world/atlas/mills.ts), alone on a rise of the open leas: a white tower on a pale
- * stone footing, a gallery round it, its slate cap turned so the four sails face the gale, the tail pole down to the
- * ground behind; the miller's house beside it, a dry-stone fold of sheep, the millstone waiting by the door, sacks of
- * grain and meal, a cart; the miller, the household and the carters. The sails look out along the mill's yaw.
+ * stone footing, a gallery round it, its slate cap turned so the sails face the gale, the tail pole down to the ground
+ * behind; the miller's house beside it, a dry-stone fold of sheep, the millstone waiting by the door, sacks of grain
+ * and meal, a cart; the miller, the household and the carters. The sails look out along the mill's yaw; they turn, so
+ * they are built apart (millSails) and set going by mill-sails.ts.
  */
 
 /** The tower: its foot and top radius, its height over the footing, and the cap's height over that. */
 export const TOWER = { r0: 3.0, r1: 2.1, h: 11, cap: 2.4 } as const;
 const SAIL = 7.0;
+/** Where the sails' hub stands in the mill's frame: its height and how far out in front of the tower's middle. */
+export function millHub(t: Mill): { y: number; z: number } {
+  return { y: towerFloor(t) + TOWER.h + 0.9, z: TOWER.r1 + 1.6 };
+}
+
+/**
+ * A mill's four sails about their hub at the builder's origin, in its x-y plane, looking along +z: each a stock with
+ * its lattice frame, the cloth spread on most of them and reefed on the others, as the mill's own seed has it.
+ */
+export function millSails(b: WorldBuilder, seed: number): void {
+  const rand = seeded(seed ^ 0x5a11);
+  b.box('blackened_rusted_iron', 0, 0, 0, 0.7, 0.7, 0.4);
+  const mid = SAIL / 2 + 0.4, off = 0.95;
+  for (let k = 0; k < 4; k++) {
+    const a = (k * Math.PI) / 2, ux = -Math.sin(a), uy = Math.cos(a), px = Math.cos(a), py = Math.sin(a);
+    b.box('raw_timber', ux * mid, uy * mid, 0.1, 0.2, SAIL, 0.2, { z: a });
+    b.box('raw_timber', ux * (mid + 0.5) + px * off * 1.9, uy * (mid + 0.5) + py * off * 1.9, 0.12, 0.07, SAIL - 1.6, 0.07, { z: a });
+    for (let j = 0; j < 6; j++) {
+      const d = 1.6 + j * ((SAIL - 1.6) / 5);
+      b.box('raw_timber', ux * d + px * off, uy * d + py * off, 0.12, 1.9, 0.06, 0.06, { z: a });
+    }
+    if (k === 0 || rand() < 0.75) b.box('sail_cloth', ux * (mid + 0.5) + px * off, uy * (mid + 0.5) + py * off, 0.16, 1.8, SAIL - 1.7, 0.03, { z: a });
+  }
+}
+
 /** The miller's house's middle in the mill's frame. */
 const HOUSE = { x: -11, z: -1, w: 6.4, d: 5.6 } as const;
 
@@ -83,27 +109,13 @@ function mill(b: WorldBuilder, t: Mill): void {
     b.cylinder('raw_timber', 0, g + 1.05, 0, R - 0.1, R - 0.1, 0.07, 16, true);
   }
 
-  // --- The cap, turned into the gale; the windshaft, the sails, and the tail pole down behind. ---
+  // --- The cap, turned into the gale; the windshaft out to the sails (they turn, see mill-sails.ts), and the tail pole
+  // down behind. ---
   {
     b.cylinder('roof_slates', 0, top + TOWER.cap / 2, 0, 0.35, TOWER.r1 + 0.45, TOWER.cap, 12);
     b.cylinder('raw_timber', 0, top + 0.12, 0, TOWER.r1 + 0.5, TOWER.r1 + 0.5, 0.24, 12);
-    const hubY = top + 0.9, hubZ = TOWER.r1 + 1.6;
-    b.box('raw_timber', 0, hubY, (hubZ + TOWER.r1 - 0.5) / 2, 0.42, 0.42, hubZ - TOWER.r1 + 0.8, { x: -0.08 });
-    b.box('blackened_rusted_iron', 0, hubY, hubZ, 0.7, 0.7, 0.4);
-    const spin = rand() * Math.PI / 2;
-    for (let k = 0; k < 4; k++) {
-      const a = spin + (k * Math.PI) / 2, ux = -Math.sin(a), uy = Math.cos(a), px = Math.cos(a), py = Math.sin(a);
-      const mid = SAIL / 2 + 0.4;
-      // The stock out from the hub, and the lattice frame along it, its cloth spread on most of them.
-      b.box('raw_timber', ux * mid, hubY + uy * mid, hubZ + 0.1, 0.2, SAIL, 0.2, { z: a });
-      const off = 0.95;
-      b.box('raw_timber', ux * (mid + 0.5) + px * off * 1.9, hubY + uy * (mid + 0.5) + py * off * 1.9, hubZ + 0.12, 0.07, SAIL - 1.6, 0.07, { z: a });
-      for (let j = 0; j < 6; j++) {
-        const d = 1.6 + j * ((SAIL - 1.6) / 5);
-        b.box('raw_timber', ux * d + px * off, hubY + uy * d + py * off, hubZ + 0.12, 1.9, 0.06, 0.06, { z: a });
-      }
-      if (k === 0 || rand() < 0.75) b.box('sail_cloth', ux * (mid + 0.5) + px * off, hubY + uy * (mid + 0.5) + py * off, hubZ + 0.16, 1.8, SAIL - 1.7, 0.03, { z: a });
-    }
+    const hub = millHub(t);
+    b.box('raw_timber', 0, hub.y, (hub.z + TOWER.r1 - 0.5) / 2 - 0.2, 0.42, 0.42, hub.z - TOWER.r1 + 0.4, { x: -0.08 });
     // The tail pole from the cap's back down to a post in the ground.
     const z0 = -TOWER.r1 - 0.3, y0 = top + 0.3, z1 = -9, y1 = ground(0, z1) + 0.7, dz = z0 - z1, dy = y0 - y1;
     b.box('raw_timber', 0, (y0 + y1) / 2, (z0 + z1) / 2, 0.24, Math.hypot(dz, dy), 0.24, { x: Math.atan2(dz, dy) });

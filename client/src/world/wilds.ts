@@ -23,6 +23,7 @@ import { buildFarQuarries } from './quarry-build.js';
 import { quarries } from '../../../shared/src/world/atlas/quarries.js';
 import { buildFarMills } from './mill-build.js';
 import { mills } from '../../../shared/src/world/atlas/mills.js';
+import { createMillSails } from './mill-sails.js';
 import { createHomeProxies } from './wilds-homes.js';
 import { WildsTerrain } from './wilds-terrain.js';
 import type { Zone } from './zone.js';
@@ -81,6 +82,9 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
       // Ox-carts hauling goods along the open roads.
       const carts = createRoadTraffic(scene, material, low);
       carts.update(spawn.x, spawn.z);
+      // AURA's mills' sails turning in the gale.
+      const sails = createMillSails(scene, material, low);
+      sails.update(spawn.x, spawn.z);
       // AURA's gale towers and mills, TERRA's cliff houses and quarries under the canyon walls, IGNIS's bloomeries and
       // AQUES's herb gardens, seen from afar before their near build is raised round the walker.
       const farTowerBuilder = new WorldBuilder({ low });
@@ -102,6 +106,7 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
           homes.update(focus.x, focus.z);
           ships.update(focus.x, focus.z);
           carts.update(focus.x, focus.z);
+          sails.update(focus.x, focus.z);
           sea.position.set(Math.round(focus.x / 64) * 64, 0, Math.round(focus.z / 64) * 64);
         },
         groundStep: (controller) => terrain.ready(controller.position.x, controller.position.z),
@@ -112,7 +117,7 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
           return 'dirt_verge';
         },
         posts: () => [...city.posts(), ...country.posts()],
-        dispose() { terrain.dispose(); bridges.dispose(); city.dispose(); country.dispose(); homes.dispose(); ships.dispose(); carts.dispose();
+        dispose() { terrain.dispose(); bridges.dispose(); city.dispose(); country.dispose(); homes.dispose(); ships.dispose(); carts.dispose(); sails.dispose();
           farTowers.removeFromParent();
           farTowers.traverse(o => { if ('geometry' in o) (o as { geometry: { dispose(): void } }).geometry.dispose(); });
         },
