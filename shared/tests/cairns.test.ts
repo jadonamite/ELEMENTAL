@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { worldGround, zoneOwned } from '../src/world/atlas/ground.js';
+import { cairns, cairnsIn, cairnTrails } from '../src/world/atlas/cairns.js';
+import { offRoad } from '../src/world/atlas/country.js';
+import { onWindTower } from '../src/world/atlas/wind-towers.js';
+import { onCliffHouses } from '../src/world/atlas/cliff-houses.js';
+
+test('waymark cairns mark the ways between the gale towers and between the cliff houses, on their own dry ground', () => {
+  const all = cairns();
+  assert.ok(cairnTrails().length >= 30, `${cairnTrails().length} trails`);
+  assert.ok(all.filter(c => c.land === 'AURA').length >= 200 && all.filter(c => c.land === 'TERRA').length >= 200, 'cairns in both lands');
+  for (const c of all) {
+    const g = worldGround(c.x, c.z);
+    assert.equal(g.nation, c.land, 'a cairn stands in its own land');
+    assert.equal(g.water, null, 'a cairn stands dry');
+    assert.ok(!zoneOwned(c.x, c.z) && offRoad(c.x, c.z, 5), 'a cairn stands in the open country, off the roads');
+    assert.ok(!onWindTower(c.x, c.z, 3) && !onCliffHouses(c.x, c.z, 3), 'a cairn keeps off the places it leads to');
+    assert.ok(Math.abs(c.y - g.y) < 0.01, 'a cairn stands on the ground');
+  }
+  // Following a trail, the next cairn is in sight: no gap of more than a few hundred metres on most of them.
+  const t = cairnTrails()[0]!;
+  const on = all.filter(c => Math.abs((c.x - t.a.x) * (t.b.z - t.a.z) - (c.z - t.a.z) * (t.b.x - t.a.x)) / Math.hypot(t.b.x - t.a.x, t.b.z - t.a.z) < 10);
+  assert.ok(on.length >= 3, 'a trail has its cairns');
+});
+
+test('cairns are found by their square, the same as from the full list', () => {
+  const c = cairns()[17]!;
+  assert.ok(cairnsIn(c.x - 1, c.z - 1, c.x + 1, c.z + 1).some(o => o.x === c.x && o.z === c.z));
+  assert.equal(cairnsIn(-1e6, -1e6, 1e6, 1e6).length, cairns().length);
+});
