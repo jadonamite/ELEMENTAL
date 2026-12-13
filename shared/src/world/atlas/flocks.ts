@@ -20,6 +20,7 @@ import { onRefuge } from './refuges.js';
 import { onDrillYard } from './drill-yards.js';
 import { onHarp } from './harps.js';
 import { onBleachGreen } from './bleach-greens.js';
+import { onOchreWorks } from './ochre-works.js';
 import { wildEncounters } from './wild-encounters.js';
 
 /**
@@ -77,7 +78,7 @@ function clear(x: number, z: number): boolean {
   if (HAMLET_PLACES.some(h => Math.hypot(h.x - x, h.z - z) < 160) || STEADING_PLACES.some(h => Math.hypot(h.x - x, h.z - z) < 90)) return false;
   const m = FLOCK_RADIUS + 10;
   if (fieldAt(x, z, m) || onLanding(x, z, m) || onWayside(x, z, m) || onRuin(x, z, m) || onWindTower(x, z, m) || onCliffHouses(x, z, m)
-    || onBloomery(x, z, m) || onHerbGarden(x, z, m) || onQuarry(x, z, m) || onMill(x, z, m) || onWeir(x, z, m) || onLeap(x, z, m) || onTerraces(x, z, m) || onClamp(x, z, m) || onRefuge(x, z, m) || onDrillYard(x, z, m) || onHarp(x, z, m) || onBleachGreen(x, z, m)) return false;
+    || onBloomery(x, z, m) || onHerbGarden(x, z, m) || onQuarry(x, z, m) || onMill(x, z, m) || onWeir(x, z, m) || onLeap(x, z, m) || onTerraces(x, z, m) || onClamp(x, z, m) || onRefuge(x, z, m) || onDrillYard(x, z, m) || onHarp(x, z, m) || onBleachGreen(x, z, m) || onOchreWorks(x, z, m)) return false;
   foes ??= wildEncounters();
   return !foes.some(f => Math.hypot(f.x - x, f.z - z) < 250);
 }
