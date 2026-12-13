@@ -17,6 +17,7 @@ import { onBleachGreen } from './bleach-greens.js';
 import { onOchreWorks } from './ochre-works.js';
 import { onSpring } from './springs.js';
 import { onSeep } from './seeps.js';
+import { onBellStair } from './bell-stairs.js';
 import { onBloomery } from './bloomeries.js';
 import { onHerbGarden } from './herb-gardens.js';
 import { onCliffHouses } from './cliff-houses.js';
@@ -74,7 +75,7 @@ function trailCairns(ti: number): Cairn[] {
     const x = t.a.x + ux * along - uz * side, z = t.a.z + uz * along + ux * side;
     const g = worldGround(x, z);
     if (g.water !== null || g.kind !== 'land' || g.nation !== t.land || zoneOwned(x, z)) continue;
-    if (!offRoad(x, z, 6) || onWindTower(x, z, 4) || onCliffHouses(x, z, 4) || onBloomery(x, z, 4) || onHerbGarden(x, z, 4) || onQuarry(x, z, 4) || onMill(x, z, 4) || onWeir(x, z, 4) || onLeap(x, z, 4) || onTerraces(x, z, 4) || onClamp(x, z, 4) || onRefuge(x, z, 4) || onDrillYard(x, z, 4) || onHarp(x, z, 4) || onBleachGreen(x, z, 4) || onOchreWorks(x, z, 4) || onSpring(x, z, 4) || onSeep(x, z, 4)) continue;
+    if (!offRoad(x, z, 6) || onWindTower(x, z, 4) || onCliffHouses(x, z, 4) || onBloomery(x, z, 4) || onHerbGarden(x, z, 4) || onQuarry(x, z, 4) || onMill(x, z, 4) || onWeir(x, z, 4) || onLeap(x, z, 4) || onTerraces(x, z, 4) || onClamp(x, z, 4) || onRefuge(x, z, 4) || onDrillYard(x, z, 4) || onHarp(x, z, 4) || onBleachGreen(x, z, 4) || onOchreWorks(x, z, 4) || onSpring(x, z, 4) || onSeep(x, z, 4) || onBellStair(x, z, 4)) continue;
     if (Math.abs(worldGround(x + 1.5, z).y - g.y) > 1 || Math.abs(worldGround(x, z + 1.5).y - g.y) > 1) continue;
     out.push({ x: Math.round(x * 100) / 100, y: Math.round(g.y * 100) / 100, z: Math.round(z * 100) / 100, land: t.land, seed: Math.floor(hash(ti + 911, k + 3) * 1e9) });
   }
