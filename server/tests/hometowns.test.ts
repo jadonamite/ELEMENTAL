@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { advanceMission, COACH_FARE, COACH_STOPS, homeTownOf, TREASURY_ACCOUNT_ID } from '@elements/shared';
+import { advanceMission, ARRIVAL_GRANT, COACH_FARE, COACH_STOPS, homeRegistrar, homeTownOf, IGNIS_MISSION, TREASURY_ACCOUNT_ID } from '@elements/shared';
 import { createOrGetAccount, migrateDatabase, setDatabase, storeRising } from '../src/db.js';
-import { getMission, missionChoice, saveMission } from '../src/story/missionService.js';
+import { getMission, missionChoice, missionGateCheckpoint, missionSnapshot, saveMission } from '../src/story/missionService.js';
 import { getAccountBalance, recordTransaction } from '../src/economy/index.js';
 import { residenceOf, townOf } from '../src/economy/coachService.js';
 import { ZoneWorld, type Identity } from '../src/net/world.js';
@@ -98,6 +98,7 @@ test('Room: a newcomer wakes at home, lives there, and the post coach sets them 
     assert.equal(residenceOf('aq', db)?.town, 'varda');
     assert.equal(townOf('aq', db), 'varda');
     const p = varda.world.players.get('S')!;
+    assert.equal(p.arrivalRegistered, true, 'no West Gate line holds a newcomer back at home');
     p.x = COACH_STOPS.varda.x; p.z = COACH_STOPS.varda.z;
     (varda as unknown as { rideCoach(c: typeof client, to?: unknown): void }).rideCoach(client, 'sindr');
     const depart = sent.find(m => m.type === 'coach_depart')?.body as { to: string; zone: string };
@@ -110,4 +111,58 @@ test('Room: a newcomer wakes at home, lives there, and the post coach sets them 
   } finally {
     varda.economy.dispose(); halda.economy.dispose(); setTokenVerifier(null); resetPresence(); db.close();
   }
+});
+
+test("a home nation's newcomer signs in with their own town's registrar, at the desk before the arch", () => {
+  const db = fresh();
+  for (const [id, nation] of [['aq', 'AQUES'], ['te', 'TERRA'], ['au', 'AURA']] as const) {
+    storeRising(id, { role: 'Shaper', element: nation }, db);
+    createOrGetAccount(id, db);
+    const town = homeTownOf(nation)!;
+    const desk = homeRegistrar(town).gate;
+    const at = { zone: town.zone, ...desk };
+    missionChoice(id, 'training_complete', `${id}:t`, at, db);
+    assert.deepEqual(missionGateCheckpoint(id, db, town.zone), desk, 'a trained newcomer resumes at the home registrar');
+    assert.equal(missionGateCheckpoint(id, db, town.zone === 'varda' ? 'halda' : 'varda'), null, "not at another nation's town");
+    assert.deepEqual(missionGateCheckpoint(id, db), IGNIS_MISSION.gate, "Sindr's gate still signs them in, as before");
+    assert.throws(() => missionChoice(id, 'register', `${id}:far`, { ...at, x: desk.x - 20 }, db), /Stand beside/);
+    const other = town.zone === 'varda' ? homeTownOf('TERRA')! : homeTownOf('AQUES')!;
+    assert.throws(() => missionChoice(id, 'register', `${id}:other`, { zone: other.zone, ...homeRegistrar(other).gate }, db), /town position/);
+    missionChoice(id, 'register', `${id}:r`, at, db);
+    const snap = missionChoice(id, 'take_pouch', `${id}:p`, at, db);
+    assert.equal(snap.state.flags.mission_1_complete, true);
+    assert.equal(snap.tier, 1, 'the first level is granted at the home registrar');
+    assert.equal(snap.balance, ARRIVAL_GRANT);
+    assert.equal(missionGateCheckpoint(id, db, town.zone), null);
+  }
+  db.close();
+});
+
+test('IGNIS cannot sign in at a home town\'s registrar', () => {
+  const db = fresh();
+  storeRising('fire', { role: 'Shaper', element: 'IGNIS' }, db);
+  createOrGetAccount('fire', db);
+  missionChoice('fire', 'training_complete', 'f:t', { zone: 'sindr', ...IGNIS_MISSION.gate }, db);
+  const desk = homeRegistrar(homeTownOf('AQUES')!).gate;
+  assert.throws(() => missionChoice('fire', 'register', 'f:r', { zone: 'varda', ...desk }, db), /town position/);
+  assert.equal(missionGateCheckpoint('fire', db, 'varda'), null);
+  db.close();
+});
+
+test('the post coach carries a newcomer signed in at home to Sindr for nothing the first time, then asks the fare', () => {
+  const db = fresh();
+  storeRising('reg', { role: 'Shaper', element: 'AQUES' }, db);
+  createOrGetAccount('reg', db);
+  const desk = { zone: 'varda', ...homeRegistrar(homeTownOf('AQUES')!).gate };
+  for (const e of ['training_complete', 'register', 'take_pouch'] as const) missionChoice('reg', e, `reg:${e}`, desk, db);
+  assert.equal(missionSnapshot('reg', db).state.flags.mission_1_complete, true);
+  const world = new ZoneWorld('varda', () => 0.5);
+  const econ = new ZoneEconomy(world, db, () => 1_000, () => 0.99);
+  const p = world.join('R', who('reg'), 0);
+  p.x = COACH_STOPS.varda.x; p.z = COACH_STOPS.varda.z;
+  assert.deepEqual(econ.boardCoach('R', 'sindr').ride, { from: 'varda', to: 'sindr', fare: 0 });
+  assert.equal(getAccountBalance('reg', db), ARRIVAL_GRANT);
+  p.x = COACH_STOPS.varda.x; p.z = COACH_STOPS.varda.z;
+  assert.deepEqual(econ.boardCoach('R', 'sindr').ride, { from: 'varda', to: 'sindr', fare: COACH_FARE }, 'the next ride pays');
+  econ.dispose(); db.close();
 });

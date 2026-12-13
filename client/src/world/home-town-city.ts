@@ -5,7 +5,7 @@ import { allbornStones } from './allborn-stones.js';
 import { coachCarriage } from './coach-carriage.js';
 import type { Surface } from './materials.js';
 import { roof } from './roofs.js';
-import { withHouseForm, brazier, hall, marketStall, noticeBoard, townHouse, well, type Rank } from './style-kit.js';
+import { withHouseForm, brazier, hall, marketStall, noticeBoard, registrarDesk, townHouse, well, type Rank } from './style-kit.js';
 import { clutter, lampPost, lanternString, paperLantern, parkedCart, paveStreet, timberStack, type Strip } from './street.js';
 import { planter } from './walls.js';
 import { NATION_SWAP, nationHouseForm } from './nation-style.js';
@@ -359,6 +359,18 @@ function arch(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number, g: 
   for (const z of [-3.2, 0, 3.2]) paperLantern(b, a.x, 7.4, a.z + z, 0.3);
   b.post('guard', a.x - 3, a.z - 4.8, WEST, 0, 'always');
   b.post('guard', a.x - 3, a.z + 4.8, WEST, 0, 'always');
+}
+
+/**
+ * The Lord's registrar at the east arch: the same desk as at Sindr's West Gate, on the street's north edge, facing
+ * the newcomer walking up from their master. A lamp beside it and a guard of the arch watch over the book.
+ */
+function registrar(b: WorldBuilder, town: HomeTown, g: Ground): void {
+  const d = homeAnchor(town, 'registrar_desk');
+  g.take(rect(d.x, d.z + 1.4, 5, 5.4));
+  registrarDesk(b, d.x, d.z, d.y, d.yaw);
+  lampPost(b, d.x + 2.1, d.z - 1.3, 0, Math.PI);
+  b.post('guard', d.x - 2.2, d.z - 0.6, Math.PI, 0, 'always');
 }
 
 function coach(b: WorldBuilder, town: HomeTown, rand: () => number, g: Ground): void {
@@ -840,6 +852,7 @@ function buildTown(b: WorldBuilder, town: HomeTown): void {
   countingHouse(b, town, s, rand, g);
   market(b, town, s, rand, g);
   arch(b, town, s, rand, g);
+  registrar(b, town, g);
   coach(b, town, rand, g);
   const forges: Rect[] = [];
   if (town.nation === 'AQUES') varda(b, town, s, rand, g);

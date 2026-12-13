@@ -540,8 +540,8 @@ export class ZoneRoom extends Room {
       if (this.world.zone === 'chromara' && home !== 'chromara') throw new Error("Take the coach from Sindr's East Gate to reach Chromara");
       if (this.world.zone === BOSS_ZONE && home !== 'chromara') throw new Error("The Hollow is reached from Chromara's road gate");
       if ((this.world.zone === 'sindr' || nationalRegion(this.world.zone)) && home === 'chromara') throw new Error('Resume in chromara');
-      // A home town: its residents, and a newcomer of its nation who has not yet signed in at Sindr's gate (the
-      // Drawing sent them there). Anyone else rides the post coach from Sindr. Its residents resume there.
+      // A home town: its residents, and a newcomer of its nation the Drawing sent there, who signs in with its
+      // registrar before the east arch. Anyone else rides the post coach from Sindr. Its residents resume there.
       const town = homeTownByZone(this.world.zone);
       if (town && home !== town.zone) {
         const native = homeTownOf(getRising(who.accountId)?.element)?.zone === town.zone;
@@ -630,8 +630,8 @@ export class ZoneRoom extends Room {
       }
       // On foot from the next place over: at the same world point they stepped over the edge.
       const walked = this.arriveOnFoot(who.accountId, player, stand);
-      const gate = !isGuest(who.accountId) && !arriving && !walked ? missionGateCheckpoint(who.accountId) : null;
-      if (gate && (region || this.world.zone === 'sindr')) {
+      const gate = !isGuest(who.accountId) && !arriving && !walked ? missionGateCheckpoint(who.accountId, undefined, this.world.zone) : null;
+      if (gate && (region || this.world.zone === 'sindr' || isHomeZone(this.world.zone))) {
         const checkpoint = roomPosition(this.world.zone, gate);
         if (region) player.enterRegion(region, checkpoint, this.now());
         else {
@@ -648,7 +648,8 @@ export class ZoneRoom extends Room {
       }
       if (!isGuest(who.accountId)) enterRoom(who.accountId);
     }
-    if (!isGuest(player.accountId)) player.arrivalRegistered = missionSnapshot(player.accountId).state.flags.mission_1_complete;
+    // The line short of Sindr's West Gate holds an unregistered newcomer back; a home town has no such line.
+    if (!isGuest(player.accountId)) player.arrivalRegistered = isHomeZone(this.world.zone) || missionSnapshot(player.accountId).state.flags.mission_1_complete;
     client.send('welcome', { you: client.sessionId, t: this.now(), zone: this.world.zone, element: player.element, role: player.role, vakna: player.vakna, tier: player.tier, outfit: player.outfit, position, ...(region ? { origin: region.origin, overlap: REGION_OVERLAP } : {}) });
     if (region) client.send('shrines', { lit: [...player.lit] });
     client.send('clock', { minute: this.clockMinute, speed: this.clockSpeed });

@@ -90,6 +90,15 @@ export class OpeningFlow {
   private showing: 'film' | 'drawing' | null = null;
   private rising: Promise<{ result: DrawingResult; offline: boolean }> | null = null;
   private isOffline = false;
+  private settleDrawn: (result: DrawingResult) => void = () => {};
+  /**
+   * The Drawing's result as soon as it is known, long before the reveal: the account's, the one this browser already
+   * holds, or a fresh roll as it lands (during the film). The page picks the town to raise from it, so a nation with
+   * its own home town wakes there without a second page.
+   */
+  readonly drawn: Promise<DrawingResult> = new Promise(resolve => { this.settleDrawn = resolve; });
+  /** True once this opening rolls a new Drawing, rather than resuming one. */
+  fresh = false;
 
   /** `onCharacter` runs when the creator saves a character, so the hero can wear it before the town opens. */
   constructor(onComplete: (result: DrawingResult) => void, onCharacter: (config: CharacterConfig) => void = () => {}) {
@@ -125,6 +134,7 @@ export class OpeningFlow {
       if (session.rising) {
         clearGuestTicket();
         localStorage.setItem(STORAGE_DRAWING_KEY, JSON.stringify(session.rising));
+        this.settleDrawn(session.rising);
         this.close(session.rising);
         return;
       }
@@ -138,10 +148,13 @@ export class OpeningFlow {
   private begin(): void {
     const held = getStoredCharacter() ? getStoredDrawing() : null;
     if (held) {
+      this.settleDrawn(held);
       this.close(held);
       return;
     }
+    this.fresh = true;
     this.rising = this.drawRising();
+    void this.rising.then(r => this.settleDrawn(r.result));
     this.renderFilm();
   }
 

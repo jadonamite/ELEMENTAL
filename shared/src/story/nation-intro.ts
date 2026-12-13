@@ -1,11 +1,11 @@
 import type { Element } from '../combat/types.js';
 import dialogue from '../../dialogue.json' with { type: 'json' };
 import { IGNIS_MISSION } from './missions.js';
-import { HOME_TOWNS, type HomeNation } from '../world/home/hometowns.js';
+import { HOME_TOWNS, homeRegistrar, type HomeNation } from '../world/home/hometowns.js';
 
 /**
- * Every nation's newcomers sign in with the Lord at the registrar's desk by Sindr's West Gate, so every first mission
- * ends there; how close a traveller must come, metres.
+ * A newcomer's first mission ends at the Lord's registrar: at Sindr's West Gate for IGNIS, at the home town's east
+ * arch for AQUES, TERRA and AURA. How close a traveller must come, metres.
  */
 const REGISTRAR_REACH = 2.5;
 
@@ -19,14 +19,14 @@ const SINDR_GATE_MISSION = (id: string, from: string): NationFirstMission => ({
   rewardChroma: 0,
 });
 
-/** The first walk in a home town: up the street to its east arch, where the post coach waits. */
+/** The first walk in a home town: up the street to the registrar's desk before its east arch, to sign in. */
 function homeWalk(nation: HomeNation, id: string, title: string, description: string): NationFirstMission {
   const town = HOME_TOWNS[nation];
-  const arch = town.anchors.find(a => a.id === 'east_arch')!;
+  const { gate } = homeRegistrar(town);
   return {
     id, title, description,
-    objective: `Reach the ${town.archName} and the post coach`,
-    target: { x: arch.x, y: 0, z: arch.z, radius: 6, name: town.archName, locationName: town.name },
+    objective: `Sign in with the registrar at the ${town.archName}`,
+    target: { x: gate.x, y: gate.y, z: gate.z, radius: REGISTRAR_REACH, name: `Registrar at the ${town.archName}`, locationName: town.name },
     rewardChroma: 0,
   };
 }
@@ -81,11 +81,12 @@ export interface NationIntroConfig {
   dialogue: NationIntroDialogue;
   /** What the master says once each training step is done, in step order, before the next instruction. */
   stepHeard: readonly string[];
-  /** The walk to Sindr's West Gate and its registrar, where every nation's newcomers sign in with the Lord. */
+  /** The walk to Sindr's West Gate and its registrar: IGNIS's first mission, and anyone's who trains in Sindr. */
   firstMission: NationFirstMission;
   /**
-   * For a nation with its own home town: the first walk there, from the arrival up the street to the east arch, where
-   * the post coach waits to take the newcomer to Sindr. Town metres of the home town.
+   * For a nation with its own home town: the first walk there, from the arrival up the street to the registrar's desk
+   * before the east arch, where the newcomer signs in with the Lord; the post coach to Sindr waits beyond. Town metres
+   * of the home town.
    */
   homeMission?: NationFirstMission;
 }
@@ -171,7 +172,7 @@ export const NATION_INTROS: Record<Element, NationIntroConfig> = {
     dialogue: introLines('master_aques'),
     stepHeard: heardLines('master_aques'),
     firstMission: SINDR_GATE_MISSION('first_mission_aques_sindr', 'Varda'),
-    homeMission: homeWalk('AQUES', 'first_mission_aques_arch', 'First Steps in Varda', 'Follow the canal path to the Harbor Arch of Varda. The post coach to Sindr waits beyond it.'),
+    homeMission: homeWalk('AQUES', 'first_mission_aques_arch', 'First Steps in Varda', "Follow the canal path to the Harbor Arch of Varda. The Lord's registrar keeps a desk before it, and the post coach to Sindr waits beyond."),
   },
 
   TERRA: {
@@ -190,7 +191,7 @@ export const NATION_INTROS: Record<Element, NationIntroConfig> = {
     dialogue: introLines('master_terra'),
     stepHeard: heardLines('master_terra'),
     firstMission: SINDR_GATE_MISSION('first_mission_terra_sindr', 'Halda'),
-    homeMission: homeWalk('TERRA', 'first_mission_terra_bastion', 'Ascent to the Bastion', 'Climb the approach to the High Bastion Gate. The post coach to Sindr waits beyond it.'),
+    homeMission: homeWalk('TERRA', 'first_mission_terra_bastion', 'Ascent to the Bastion', "Climb the approach to the High Bastion Gate. The Lord's registrar keeps a desk before it, and the post coach to Sindr waits beyond."),
   },
 
   AURA: {
@@ -209,7 +210,7 @@ export const NATION_INTROS: Record<Element, NationIntroConfig> = {
     dialogue: introLines('master_aura'),
     stepHeard: heardLines('master_aura'),
     firstMission: SINDR_GATE_MISSION('first_mission_aura_sindr', 'Naust'),
-    homeMission: homeWalk('AURA', 'first_mission_aura_arch', 'Span of the Spires', 'Cross the high terrace path to the Sky Arch. The post coach to Sindr waits beyond it.'),
+    homeMission: homeWalk('AURA', 'first_mission_aura_arch', 'Span of the Spires', "Cross the high terrace path to the Sky Arch. The Lord's registrar keeps a desk before it, and the post coach to Sindr waits beyond."),
   },
 };
 

@@ -1,6 +1,6 @@
 import { MissionEncounter, townPosition } from '../story/missionEncounter.js';
-import { advanceMission, coachBoarding, coachRoutes, edictRuling, isHomeZone, roadBand, TREASURY_ACCOUNT_ID, type CoachTown, type RoadBand } from '@elements/shared';
-import { payFare } from '../economy/coachService.js';
+import { advanceMission, coachBoarding, coachRoutes, edictRuling, homeTownOf, isHomeZone, roadBand, TREASURY_ACCOUNT_ID, type CoachTown, type RoadBand } from '@elements/shared';
+import { leftByCoach, payFare } from '../economy/coachService.js';
 import { adjustChainCredit, chainCredit, recordTransaction } from '../economy/ledgerService.js';
 import { hasActiveBounty } from '../economy/crimeService.js';
 import { nationalRegion } from './coordinates.js';
@@ -15,7 +15,7 @@ import { chargeTown, FeeShort, requireCoin } from '../economy/feeCredit.js';
 import type { MissionEvent } from '@elements/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import { atPlace, isValidQuantity, type LootPile, onGround, placesFor, TRADE_REACH } from '@elements/shared';
-import { getActiveShopOwnership, getDatabase } from '../db.js';
+import { getActiveShopOwnership, getDatabase, getRising } from '../db.js';
 import {
   addItems,
   buyFromMerchant,
@@ -237,12 +237,14 @@ export class ZoneEconomy {
     const at = town === 'sindr' ? toSindrLocal(this.world.zone, p) : p;
     const guest = isGuest(p.accountId);
     const story = guest ? null : getMission(p.accountId, this.db);
+    // A newcomer the home town's registrar signed in rides the post coach to Sindr for nothing the first time.
+    const firstRide = !guest && isHomeZone(town) && homeTownOf(getRising(p.accountId, this.db)?.element)?.zone === town && !leftByCoach(p.accountId, town, this.db);
     const check = coachBoarding(town, at.x, at.z, {
       alive: p.alive, inFight: p.inFight, guest,
       bounty: !guest && hasActiveBounty(p.accountId, this.db),
       // A wallet player pays from the wallet when the coachman asks, so the purse here is no bar.
       coin: guest ? 0 : isChainAccount(p.accountId, this.db) ? Number.MAX_SAFE_INTEGER : getAccountBalance(p.accountId, this.db),
-      newcomer: !story?.flags.mission_1_complete,
+      newcomer: !story?.flags.mission_1_complete || firstRide,
     }, undefined, to);
     if (!check.ok) return refuse(check.error);
     // The coach carries registered travellers only; and while hunters watch the coach road for the invitation, it waits.
@@ -349,7 +351,7 @@ export class ZoneEconomy {
         ? { ...this.missionEncounter.start(p.accountId, at, encounter), applied: true }
         : missionChoice(p.accountId, m.event as MissionEvent, m.operationId as string, at, this.db);
       p.tier = result.tier;
-      p.arrivalRegistered = result.state.flags.mission_1_complete;
+      p.arrivalRegistered = isHomeZone(this.world.zone) || result.state.flags.mission_1_complete;
       if (m.event === 'eat_meal' && result.applied) p.stamina.fill();
       return [...reply({ result }), ...this.purse(id)];
     } catch (err) { return reply({ error: err instanceof Error ? err.message : 'Mission unavailable', ...(err instanceof FeeShort ? { pay: err.owed } : {}) }); }

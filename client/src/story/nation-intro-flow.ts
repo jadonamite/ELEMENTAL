@@ -81,10 +81,10 @@ export interface NationIntroOptions {
   /** Runs at the gate before the level is granted: the sign-in that keeps the player's progress. */
   beforeUnlock?: () => Promise<void>;
   /**
-   * In a home town: the first walk is the nation's own (up the street to the post coach) rather than Sindr's gate,
-   * and it ends by handing the newcomer on to the coach, with no level granted: that comes at Sindr's gate.
+   * In a home town: the first walk is the nation's own, up the street to the registrar before the east arch, rather
+   * than Sindr's gate. It ends the same way, with `beforeUnlock` (the sign-in) and the first level.
    */
-  home?: { mission: NationFirstMission; handOff(): void };
+  home?: { mission: NationFirstMission };
 }
 
 /** One training step: the master's instruction, the prompt card, and the check that it has been done. */
@@ -761,15 +761,6 @@ export class NationIntroFlow {
     this.setStep('awaiting_gate');
     this.hideStepPrompt();
     this.dialogueBox.style.display = 'none';
-    if (this.opts.home) {
-      // At the home town's arch: the walk is done, and the post coach carries the newcomer on to Sindr's gate.
-      lead.completed = true;
-      this.setStep('completed');
-      this.opts.waypointMarker.setLead(null);
-      this.showMissionBanner('The road to Sindr', 'Board the post coach', "The Lord's registrar signs in every newcomer at Sindr's West Gate.");
-      this.opts.home.handOff();
-      return;
-    }
     if (!this.opts.beforeUnlock) return;
     void this.opts.beforeUnlock().then(() => {
       if (this.disposed) return;

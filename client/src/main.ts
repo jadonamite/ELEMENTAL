@@ -1,6 +1,7 @@
 import { seatedPose } from './story/mission-actor.js';
 import { MissionFlow } from './story/mission-flow.js';
 import { MissionApi } from './story/mission-api.js';
+import { HomeRegistrar } from './story/home-registrar.js';
 import { RoomLink } from './net/wire.js';
 import './ui/tokens.css';
 import './ui/loader.css';
@@ -133,6 +134,26 @@ function noteTrainedAtHome(nation: string): void {
   try { localStorage.setItem(HOME_TRAINED_KEY(nation), '1'); } catch { /* no storage: Sindr trains them again */ }
 }
 
+/** A new Drawing is a new newcomer: what this browser kept of an earlier one's road from home no longer holds. */
+function forgetHome(): void {
+  try {
+    localStorage.removeItem(ABROAD_KEY);
+    for (const nation of ELEMENTS) localStorage.removeItem(HOME_TRAINED_KEY(nation));
+  } catch { /* no storage: nothing kept */ }
+}
+
+/**
+ * How long the page waits on the Drawing to choose its town. The roll lands during the film (a sealed roll on chain
+ * takes the longest, well inside it); past this the page raises Sindr and, if the Drawing turns out to belong to a
+ * home town, opens that town after the Draw instead.
+ */
+const DRAWN_WAIT_MS = 45_000;
+/** The most a loader with nothing over it waits on warming the world before the town opens. */
+const UNCOVERED_WARM_MS = 8_000;
+function drawnInTime(opening: OpeningFlow): Promise<DrawingResult | null> {
+  return Promise.race([opening.drawn, new Promise<null>(resolve => setTimeout(() => resolve(null), DRAWN_WAIT_MS))]);
+}
+
 let disposed = false;
 const cleanup: Array<() => void> = [];
 const dispose = (): void => {
@@ -145,6 +166,27 @@ import.meta.hot?.dispose(dispose);
 async function main(): Promise<void> {
   const params = new URLSearchParams(window.location.search);
   const inTown = isTownMode(params);
+
+  // The opening starts with Play Now: the film plays while the world loads behind it, then the Drawing.
+  let openingResult: DrawingResult | null = null;
+  let chosenCharacter: CharacterConfig | null = null;
+  let onOpeningCharacter: ((character: CharacterConfig) => void) | null = null;
+  /** Settles when the opening (the Draw) has closed, or at once when there is none. */
+  let openingClosed: Promise<void> = Promise.resolve();
+  let opening: OpeningFlow | null = null;
+  if (!params.has('skipIntro') && !params.has('drawn')) {
+    let closed: () => void = () => {};
+    openingClosed = new Promise(resolve => { closed = resolve; });
+    opening = new OpeningFlow((res) => { openingResult = res; closed(); }, (character) => {
+      chosenCharacter = character;
+      onOpeningCharacter?.(character);
+    });
+    const shown = opening;
+    cleanup.push(() => shown.dispose());
+    void openingClosed.then(() => { opening = null; });
+  }
+  /** The opening that decides this page's town, if any: the Draw the film is playing toward. */
+  const drawing = opening as OpeningFlow | null;
   // Chromara, the Lord's capital, is where the coach last left this player: online the server says so, and
   // ?zone=chromara walks it offline. Its page raises the city in place of Sindr and the national world.
   // Out on the open road online, the server also says where in the world the walker stopped.
@@ -159,11 +201,26 @@ async function main(): Promise<void> {
   // A nation's home town (Varda, Halda, Naust): where its newcomers wake and train, before the post coach to Sindr.
   // Online the server says who lives there; offline ?zone=varda walks it, and a Drawing of that nation opens there
   // until its rider has taken the coach to Sindr (see `homeOfDrawing` below).
-  // ?drawn=1 is the page Sindr sends a fresh Drawing of a home nation to: the Draw is done, the master waits at home.
-  const homeTown = !inTown || inHollow ? null : shouldPlayOnline(params) && getStoredAuthToken()
-    ? (isHomeZone(residence) ? homeTownByZone(residence) : params.has('drawn') && isHomeZone(params.get('zone')) ? homeTownByZone(params.get('zone')!) : null)
-    : isHomeZone(params.get('zone')) ? homeTownByZone(params.get('zone')!)
-      : !params.has('zone') && !params.has('element') && !params.has('nation') ? homeOfDrawing(getStoredDrawing()) : null;
+  // ?drawn=1 is a home town's page once the Draw is done: the registrar's sign-in reopens it online, and an old
+  // page that could not tell the nation in time sends a fresh Drawing there.
+  // A fresh Drawing is known during the film, long before its reveal, so the page waits for it and raises the
+  // drawn nation's own town behind the film: the newcomer drops in there with no second page and no second loader.
+  const signedIn = (): boolean => shouldPlayOnline(params) && !!getStoredAuthToken();
+  const pickedByUrl = params.has('zone') || params.has('element') || params.has('nation');
+  let home: HomeTown | null = null;
+  if (inTown && !inHollow) {
+    if (signedIn()) home = isHomeZone(residence) ? homeTownByZone(residence) : params.has('drawn') && isHomeZone(params.get('zone')) ? homeTownByZone(params.get('zone')!) : null;
+    else if (isHomeZone(params.get('zone'))) home = homeTownByZone(params.get('zone')!);
+    if (!home && !pickedByUrl && (drawing || !signedIn())) {
+      const drawn = drawing ? await drawnInTime(drawing) : getStoredDrawing();
+      // A signed-in account's own Drawing goes by where the server says they live; a guest's by the Drawing itself.
+      if (drawn && !signedIn()) {
+        if (drawing?.fresh) forgetHome();
+        home = homeOfDrawing(drawn);
+      }
+    }
+  }
+  const homeTown = home;
   const inHome = homeTown !== null;
   const inField = inTown && !inHollow && !inHome && params.get('zone') === fieldOfSindr.zone && (shouldPlayOnline(params) ? residence !== 'chromara' && residence !== 'wilds' : true);
   const inCity = inTown && !inHollow && !inField && !inHome && (shouldPlayOnline(params) ? residence === 'chromara' : params.get('zone') === 'chromara');
@@ -194,24 +251,6 @@ async function main(): Promise<void> {
   if (!canvas) throw new Error('Game canvas is missing.');
   canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', `${inTown ? townName : 'Arena'}. WASD to move. Shift to run. Click to capture the mouse.`);
-
-  // The opening starts with Play Now: the film plays while the world loads behind it, then the Drawing.
-  let openingResult: DrawingResult | null = null;
-  let chosenCharacter: CharacterConfig | null = null;
-  let onOpeningCharacter: ((character: CharacterConfig) => void) | null = null;
-  /** Settles when the opening (the Draw) has closed, or at once when there is none. */
-  let openingClosed: Promise<void> = Promise.resolve();
-  let opening: OpeningFlow | null = null;
-  if (!params.has('skipIntro') && !params.has('drawn')) {
-    openingClosed = new Promise(resolve => {
-      opening = new OpeningFlow((res) => { openingResult = res; resolve(); }, (character) => {
-        chosenCharacter = character;
-        onOpeningCharacter?.(character);
-      });
-      cleanup.push(() => opening?.dispose());
-    });
-    void openingClosed.then(() => { opening = null; });
-  }
 
   const panel = document.createElement('section');
   panel.id = 'hero-hud';
@@ -418,6 +457,8 @@ async function main(): Promise<void> {
     if (!document.getElementById('elements-loader')) canvas.focus({ preventScroll: true });
   });
   let storyMission: MissionFlow | null = null;
+  /** A home town's registrar, at the desk before its east arch: where its newcomers sign in. */
+  let homeDesk: HomeRegistrar | null = null;
   /** Mission 2's people in Chromara: the Sentry at the Edict stone and the Arena registrar. */
   let cityMission: CityMission | null = null;
   // The coach only carries those who finished the first mission, so the city is always past it.
@@ -867,6 +908,7 @@ async function main(): Promise<void> {
     () => awakeningShrine?.contextOffer() ?? null,
     () => treasureMaps?.contextOffer(controller.position) ?? null,
     () => storyMission?.contextOffer() ?? null,
+    () => homeDesk?.contextOffer() ?? null,
     () => masterPost?.contextOffer(controller.position) ?? null,
     () => {
       if (playingOnline && onlineSession) {
@@ -1273,6 +1315,25 @@ async function main(): Promise<void> {
     });
     cleanup.push(() => storyMission?.dispose());
   }
+  if (zone && lifeSystem && homeTown) {
+    homeDesk = new HomeRegistrar({
+      scene, loaders: assets, controller, town: homeTown, notice,
+      accountDrawing: account => {
+        const held = getStoredDrawing();
+        if (forcedElement || forcedHush || (account.role === held?.role && account.element === held?.element)) return;
+        applyDrawing(account);
+        notice(account.role === 'Hush' ? 'Welcome back. You are Hush.' : `Welcome back, Shaper of ${account.element}.`);
+      },
+      changed: snapshot => {
+        missionAccess = snapshot.state.flags.mission_1_complete;
+        applyTier(snapshot.tier);
+        void townEconomy?.refresh();
+      },
+      reach: () => { hero.anim.playOnce('cast'); },
+      retryGate: () => nationIntro?.retryGate(),
+    });
+    cleanup.push(() => homeDesk?.dispose());
+  }
   cleanup.push(() => nationIntro?.dispose());
   if (zone && inCity) {
     cityMission = new CityMission({
@@ -1288,7 +1349,7 @@ async function main(): Promise<void> {
       scene, loaders: assets, nation: kitElement, isDim: () => isDim,
       controller, shoulderCamera, input, combat, fight, sound,
       leadManager: life.leadManager, waypointMarker: life.waypointMarker,
-      applyTier: t => applyTier(storyMission?.api.snapshot?.tier ?? t),
+      applyTier: t => applyTier((storyMission ?? homeDesk)?.api.snapshot?.tier ?? t),
       arrival: {
         drop: () => {
           const at = controller.position;
@@ -1325,8 +1386,10 @@ async function main(): Promise<void> {
       applyTier(mission.api.snapshot!.tier);
       return;
     }
-    // A fresh Drawing of a nation with its own town wakes there: its master trains them at home, and the post coach
-    // brings them back to this gate. Not when the URL picks the nation, nor once they have left home.
+    // A fresh Drawing of a nation with its own town wakes there, and the page raises that town behind the film. Only
+    // when the Drawing came too late to choose the town does this Sindr page hand it on, once the Draw has closed.
+    // Not when the URL picks the nation, nor once they have left home.
+    if (drawing?.fresh) forgetHome();
     const home = homeOfDrawing({ element: kitElement });
     if (home && !mission.trainingReady && !trainedAtHome(kitElement) && !forcedElement && !params.has('zone')) {
       const url = new URL(window.location.href);
@@ -1349,36 +1412,35 @@ async function main(): Promise<void> {
     if (mission.trainingReady || trainedAtHome(kitElement)) nationIntro.resumeAtGate();
     else nationIntro.start();
   };
-  // A home town's newcomer: their own master trains them where they woke, and the first walk ends at the post coach.
+  // A home town's newcomer: their own master trains them where they woke, as Brandr does in Sindr, and the first walk
+  // ends at the town's registrar before the east arch, with the sign-in and the first level.
   const startHomeIntro = async (): Promise<void> => {
-    if (!zone || !lifeSystem || !homeTown || params.has('skipIntro')) return;
-    const life = lifeSystem, town = homeTown;
+    if (!zone || !lifeSystem || !homeTown || !homeDesk || params.has('skipIntro')) return;
+    const life = lifeSystem, town = homeTown, desk = homeDesk;
     await openingClosed;
+    await desk.ready;
     if (disposed) return;
     const config = getNationIntroConfig(town.nation);
-    const api = new MissionApi();
-    cleanup.push(() => api.dispose());
-    const snapshot = await api.load().catch(() => null);
-    if (disposed) return;
-    if (snapshot?.state.flags.mission_1_complete) {
+    if (desk.complete) {
       missionAccess = true;
-      applyTier(snapshot.tier);
+      applyTier(desk.api.snapshot!.tier);
       return;
     }
     if (!config.homeMission) return;
-    const trained = trainedAtHome(town.nation) || !!snapshot?.state.flags.training_complete;
+    const trained = trainedAtHome(town.nation) || desk.trainingReady;
     if (!trained) {
       armedWith = 'hands';
       applyStyle();
       hero.setCarrying(false);
     }
-    const saveTraining = (): void => {
-      noteTrainedAtHome(town.nation);
-      if (snapshot) void api.choose('training_complete').catch(() => undefined);
-    };
     nationIntro = buildIntro(life, {
-      onTrainingComplete: saveTraining,
-      home: { mission: config.homeMission, handOff: saveTraining },
+      onTrainingComplete: () => {
+        desk.trainingReady = true;
+        noteTrainedAtHome(town.nation);
+        if (desk.api.snapshot && !desk.api.snapshot.state.flags.training_complete) void desk.api.choose('training_complete').catch(() => undefined);
+      },
+      beforeUnlock: () => desk.gate(),
+      home: { mission: config.homeMission },
     });
     if (trained) nationIntro.resumeAtGate();
     else nationIntro.start();
@@ -1852,6 +1914,7 @@ async function main(): Promise<void> {
       cleanup.push(() => session.dispose());
       storyMission?.api.bind(session.channel, roomIdentity);
       cityMission?.api.bind(session.channel, roomIdentity);
+      homeDesk?.api.bind(session.channel, roomIdentity);
       coachRide?.goOnline(session.channel);
       hollowRoad?.goOnline(session.channel);
       fieldRoad?.goOnline(session.channel);
@@ -1902,9 +1965,15 @@ async function main(): Promise<void> {
     await Promise.all([zone.ready, bending.ready, lifeSystem?.ready]);
     if (disposed) return;
     loader.setProgress(0.92, 'Warming the world');
-    await zone.warm(scene, (p) => {
+    const warming = zone.warm(scene, (p) => {
       loader.setProgress(0.92 + p * 0.07, 'Warming the world');
     });
+    // Under the opening the film hides the warming, however long it takes. With nothing over the loader (a page
+    // opened after the Draw, a reload) the town opens after a few seconds and the rest warms on as it plays: a
+    // whole nation's land can take a slow card far longer than anyone should watch a loader for.
+    const covered = !!document.getElementById('opening-overlay');
+    warming.catch((error: unknown) => console.error('Warming the world failed:', error));
+    await (covered ? warming : Promise.race([warming, new Promise<void>(resolve => setTimeout(resolve, UNCOVERED_WARM_MS))]));
     if (disposed) return;
   } else {
     loader.setProgress(0.85, 'Lighting the braziers');
@@ -1952,8 +2021,11 @@ async function main(): Promise<void> {
 
   // The mission under way, on screen and in the menu's journal.
   const missionTracker = new MissionTracker({
-    state: () => (storyMission ?? cityMission)?.api.snapshot?.state ?? null,
-    arrival: () => ({ masterName: getNationIntroConfig(kitElement).master.name, trained: storyMission?.trainingReady ?? false }),
+    state: () => (storyMission ?? cityMission ?? homeDesk)?.api.snapshot?.state ?? null,
+    arrival: () => ({
+      masterName: getNationIntroConfig(kitElement).master.name, trained: (storyMission ?? homeDesk)?.trainingReady ?? false,
+      ...(homeTown ? { registrarAt: homeTown.archName } : {}),
+    }),
     hidden: () => !!document.getElementById('opening-overlay') || !zone
       || ((nationIntro?.isRunning ?? false) && nationIntro?.step !== 'active_mission'),
   });
@@ -1993,6 +2065,7 @@ async function main(): Promise<void> {
 
     const alive = fight.heroAlive;
     storyMission?.update(rawDelta, alive);
+    homeDesk?.update(rawDelta);
     cityMission?.update(rawDelta);
     if ((trackerIn -= rawDelta) <= 0) { trackerIn = 0.25; missionTracker.update(); }
     nationIntro?.update(rawDelta);
@@ -2200,7 +2273,7 @@ async function main(): Promise<void> {
         if (airClip.restart) hero.anim.playOnce(airClip.name, 0.12);
         else hero.anim.play(airClip.name, 0.12, airClip.loop);
         hero.anim.setSpeed(airClip.name, airClip.speed);
-      } else if (storyMission?.acting || performance.now() < reachUntil) {
+      } else if (storyMission?.acting || homeDesk?.acting || performance.now() < reachUntil) {
         hero.anim.play('cast', 0.2, false);
       } else if (!combat.current && performance.now() > techniqueClipUntil) {
         const now = performance.now() / 1000;

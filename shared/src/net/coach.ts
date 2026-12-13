@@ -66,7 +66,7 @@ export interface CoachRider {
   /** CHROMA the rider holds. */
   coin: number;
   guest: boolean;
-  /** Not yet signed in at Sindr's gate: a home town's post coach carries such a newcomer to Sindr for nothing. */
+  /** A newcomer on their first ride from home: a home town's post coach carries them to Sindr for nothing. */
   newcomer?: boolean;
 }
 

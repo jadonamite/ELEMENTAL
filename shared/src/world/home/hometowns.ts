@@ -3,12 +3,12 @@ import type { SindrAnchor } from '../ignis/sindr.js';
 
 /**
  * The home towns of AQUES, TERRA and AURA: where a player the Drawing sent to one of those nations wakes, trains with
- * their master, keeps their bank and buys from their own merchant, before the post coach takes them to Sindr to
- * register at the Lord's gate. Each is a walled town in its own metres on its own street plan, at the heart of its
+ * their master, signs in with the Lord's registrar at the town's east arch, keeps their bank and buys from their own
+ * merchant, before the post coach takes them to Sindr. Each is a walled town in its own metres on its own street plan, at the heart of its
  * nation's land (nation-lands.ts). Every town has the same anchors, so the server's checks and the browser's hints
  * read them alike: the arrival landmark (where the master stands and a newcomer falls in), a square with the notice
- * board and the counting house, the market with the town's own stall, and the arch and the post coach at the east
- * gate. What each town looks like is the browser's.
+ * board and the counting house, the market with the town's own stall, the registrar's desk, and the arch and the
+ * post coach at the east gate. What each town looks like is the browser's.
  */
 
 export type HomeNation = 'AQUES' | 'TERRA' | 'AURA';
@@ -20,7 +20,7 @@ export interface HomeTown {
   name: string;
   /** The landmark a newcomer arrives at, as the nation's intro names it. */
   arrivalName: string;
-  /** The east arch the first walk ends at, before the post coach. */
+  /** The east arch, where the town's registrar keeps the book and the post coach waits beyond. */
   archName: string;
   /** Inside the town walls. The nation's land (nation-lands.ts) spreads out round them. */
   bounds: { x0: number; x1: number; z0: number; z1: number };
@@ -79,6 +79,10 @@ const VARDA: HomeTown = {
       id: 'stall_home', kind: 'stall', name: "Varda's canal stall", merchant: 'merchant_aques', x: 36, y: 0, z: 6.5, yaw: Math.PI, reach: 3.6,
       keeper: { x: 36, y: 0, z: 9.3, facing: Math.PI },
     },
+    {
+      id: 'registrar_desk', kind: 'registrar', name: "Registrar's desk at the Harbor Arch", x: 56, y: 0, z: 6, yaw: Math.PI, reach: 3.6,
+      seat: { x: 56, y: 0, z: 6.85 }, keeper: { x: 56, y: 0, z: 6.85, facing: Math.PI },
+    },
     { id: 'east_arch', kind: 'gate', name: 'Harbor Arch', x: 66, y: 0, z: 0, yaw: EAST, reach: 6 },
     { id: 'coach_stop', kind: 'coach_stop', name: 'Varda post coach', x: 78, y: 0, z: 0, yaw: EAST, reach: 6 },
   ],
@@ -119,6 +123,10 @@ const HALDA: HomeTown = {
     {
       id: 'stall_home', kind: 'stall', name: "Halda's ochre stall", merchant: 'merchant_terra', x: -38, y: 0, z: 6.5, yaw: Math.PI, reach: 3.6,
       keeper: { x: -38, y: 0, z: 9.3, facing: Math.PI },
+    },
+    {
+      id: 'registrar_desk', kind: 'registrar', name: "Registrar's desk at the High Bastion Gate", x: 40, y: 0, z: 6, yaw: Math.PI, reach: 3.6,
+      seat: { x: 40, y: 0, z: 6.85 }, keeper: { x: 40, y: 0, z: 6.85, facing: Math.PI },
     },
     { id: 'east_arch', kind: 'gate', name: 'High Bastion Gate', x: 54, y: 0, z: 0, yaw: EAST, reach: 6 },
     { id: 'coach_stop', kind: 'coach_stop', name: 'Halda post coach', x: 68, y: 0, z: 0, yaw: EAST, reach: 6 },
@@ -161,6 +169,10 @@ const NAUST: HomeTown = {
       id: 'stall_home', kind: 'stall', name: "Naust's terrace stall", merchant: 'merchant_aura', x: 30, y: 0, z: -22.5, yaw: Math.PI, reach: 3.6,
       keeper: { x: 30, y: 0, z: -19.7, facing: Math.PI },
     },
+    {
+      id: 'registrar_desk', kind: 'registrar', name: "Registrar's desk at the Sky Arch", x: 44, y: 0, z: 6, yaw: Math.PI, reach: 3.6,
+      seat: { x: 44, y: 0, z: 6.85 }, keeper: { x: 44, y: 0, z: 6.85, facing: Math.PI },
+    },
     { id: 'east_arch', kind: 'gate', name: 'Sky Arch', x: 54, y: 0, z: 0, yaw: EAST, reach: 6 },
     { id: 'coach_stop', kind: 'coach_stop', name: 'Naust post coach', x: 66, y: 0, z: 0, yaw: EAST, reach: 6 },
   ],
@@ -190,3 +202,18 @@ export function homeAnchor(town: HomeTown, id: string): SindrAnchor {
 /** True when (x, z) is inside a home town's walls. */
 export const inHomeTown = (town: HomeTown, x: number, z: number): boolean =>
   x >= town.bounds.x0 && x <= town.bounds.x1 && z >= town.bounds.z0 && z <= town.bounds.z1;
+
+/**
+ * A home town's registrar: the Lord's clerk at a desk on the main street before the east arch, who signs in the
+ * newcomers their master has trained, as the registrar at Sindr's West Gate does for IGNIS. `gate` is where a
+ * traveller stands to speak with them (in front of the desk, the way the registrar faces); the server checks a
+ * sign-in and the first pouch against it, and a returning newcomer resumes there.
+ */
+export function homeRegistrar(town: HomeTown): { desk: SindrAnchor; gate: { x: number; y: number; z: number }; registrar: { x: number; y: number; z: number; facing: number } } {
+  const desk = homeAnchor(town, 'registrar_desk');
+  return {
+    desk,
+    gate: { x: desk.x + Math.sin(desk.yaw) * 1.25, y: desk.y, z: desk.z + Math.cos(desk.yaw) * 1.25 },
+    registrar: { ...desk.keeper! },
+  };
+}

@@ -460,7 +460,7 @@ test('NationIntroFlow: saved training resumes the gate objective without replayi
   } finally { intro?.dispose(); restoreDom(); }
 });
 
-test('NationIntroFlow: at home the first walk ends at the post coach, with no level granted', async (t) => {
+test('NationIntroFlow: at home the first walk ends at the town\'s registrar, with the sign-in and the first level', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const restoreDom = setupDom();
   try {
@@ -468,7 +468,6 @@ test('NationIntroFlow: at home the first walk ends at the post coach, with no le
     const home = getNationIntroConfig('AQUES').homeMission;
     assert.ok(home, 'AQUES has a walk in Varda');
     let currentTier = -1;
-    let handedOff = 0;
     let signedIn = 0;
     const controller = { position: new Vector3(-48, 0, 0), facing: Math.PI / 2, grounded: true };
     const mockWaypointMarker = { activeLead: null, setLead(lead) { this.activeLead = lead; } };
@@ -488,17 +487,17 @@ test('NationIntroFlow: at home the first walk ends at the post coach, with no le
       arrival: arrival(), restrictControls: () => {}, weapon: { assetPath: '' }, heroPalm: () => null, heroReach: () => {},
       receiveWeapon: () => {},
       beforeUnlock: async () => { signedIn++; },
-      home: { mission: home, handOff: () => { handedOff++; } },
+      home: { mission: home },
     });
     intro.resumeAtGate();
     assert.equal(mockWaypointMarker.activeLead.id, home.id);
+    assert.match(home.objective, /registrar/);
     controller.position.set(home.target.x, home.target.y, home.target.z);
     intro.update(0.016);
     for (let k = 0; k < 12; k++) await Promise.resolve();
+    assert.equal(signedIn, 1, 'the registrar at home asks for the sign-in');
     assert.equal(intro.step, 'completed');
-    assert.equal(handedOff, 1, 'the newcomer is handed on to the coach');
-    assert.equal(signedIn, 0, 'the sign-in waits for Sindr\'s gate');
-    assert.ok(currentTier <= 0, 'no level granted at home');
+    assert.equal(currentTier, 1, 'the first level is granted at home');
     assert.equal(mockWaypointMarker.activeLead, null);
     intro.dispose();
   } finally {

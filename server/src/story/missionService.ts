@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
   advanceMission, freshMission, normalizeMission, ARRIVAL_GRANT, HOME_MEAL_PRICE, MEAL_ITEM,
-  CHROMARA_MISSION, IGNIS_MISSION, isHomeZone, TREASURY_ACCOUNT_ID, type MissionEvent, type MissionState,
+  CHROMARA_MISSION, IGNIS_MISSION, homeRegistrar, homeTownOf, isHomeZone, TREASURY_ACCOUNT_ID, type MissionEvent, type MissionState,
 } from '@elements/shared';
 import { getDatabase, getRising } from '../db.js';
 import { getAccountBalance, recordTransaction } from '../economy/ledgerService.js';
@@ -66,8 +66,12 @@ export function missionChoice(
     const town = event === 'hear_edict' || event === 'register_arena' || event === 'read_arena_book' ? 'chromara' : 'sindr';
     // Training is done with the nation's master: in Sindr, or in a home town for a newcomer the Drawing sent there.
     const trainedAtHome = event === 'training_complete' && isHomeZone(context.zone);
-    if ((context.zone !== town && event !== 'inspect_invitation' && !trainedAtHome) || ![context.x, context.y, context.z].every(Number.isFinite)) throw new Error('A town position is required');
+    // A newcomer of a home town's nation signs in with that town's registrar, at the desk before its east arch.
+    const nativeTown = homeTownOf(getRising(accountId, db)?.element);
+    const signedAtHome = (event === 'register' || event === 'take_pouch') && !!nativeTown && context.zone === nativeTown.zone;
+    if ((context.zone !== town && event !== 'inspect_invitation' && !trainedAtHome && !signedAtHome) || ![context.x, context.y, context.z].every(Number.isFinite)) throw new Error('A town position is required');
     const place = event === 'training_complete' || event === 'inspect_invitation' ? null
+      : signedAtHome ? homeRegistrar(nativeTown!).gate
       : event === 'hear_edict' ? CHROMARA_MISSION.sentry
       : event === 'register_arena' || event === 'read_arena_book' ? CHROMARA_MISSION.desk
       : event === 'chromara_lead' ? IGNIS_MISSION.kellan
@@ -103,11 +107,16 @@ export function saveMissionTraining(accountId: string, operationId: string, db: 
   return missionChoice(accountId, 'training_complete', operationId, { ...IGNIS_MISSION.gate, zone: 'sindr' }, db);
 }
 
-/** The room chooses this checkpoint; the browser cannot supply its coordinates. */
-export function missionGateCheckpoint(accountId: string, db: DatabaseSync = getDatabase()) {
+/**
+ * The room chooses this checkpoint; the browser cannot supply its coordinates. A trained newcomer who has not signed in
+ * resumes before the registrar: Sindr's West Gate, or, in their own nation's home town, the desk before its east arch.
+ */
+export function missionGateCheckpoint(accountId: string, db: DatabaseSync = getDatabase(), zone = 'sindr') {
   const state = getMission(accountId, db);
-  return state.zone === 'sindr' && state.flags.training_complete && !state.flags.mission_1_complete
-    ? { ...IGNIS_MISSION.gate } : null;
+  if (state.zone !== 'sindr' || !state.flags.training_complete || state.flags.mission_1_complete) return null;
+  if (!isHomeZone(zone)) return { ...IGNIS_MISSION.gate };
+  const home = homeTownOf(getRising(accountId, db)?.element);
+  return home?.zone === zone ? { ...homeRegistrar(home).gate } : null;
 }
 
 export function saveMission(accountId: string, state: MissionState, db: DatabaseSync): void {

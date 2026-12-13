@@ -193,6 +193,20 @@ export interface ArrivalProgress {
   masterName: string;
   /** The master's lesson is finished. */
   trained: boolean;
+  /** In a home town, the arch whose registrar signs its newcomers in; the journal then sends them on by coach to Sindr. */
+  registrarAt?: string;
+}
+
+/**
+ * What a home town's registrar says to a newcomer of its nation: the same sign-in and first pouch as Sindr's West
+ * Gate, and then where the post coach takes them, to Sindr and its market, where the first mission goes on.
+ */
+export function homeRegistrarCopy(townName: string): { registrar: string; pouch: string; clue: string } {
+  return {
+    registrar: `Welcome to ${townName}. Sign in or create an account, and your name goes in the Lord's book.`,
+    pouch: MISSION_COPY.pouch,
+    clue: "The post coach beyond the arch takes newcomers to Sindr, the Lord's town, and asks no fare the first time. In Sindr's market, look for a bowl above a stall. They serve a hot meal there.",
+  };
 }
 
 /**
@@ -205,11 +219,11 @@ export function missionJournal(state: MissionState | null, arrival: ArrivalProgr
   const missions: Array<Omit<JournalMission, 'status'>> = [
     { title: 'First steps', steps: [
       { text: `Learn to fight from ${arrival.masterName}`, done: trained },
-      { text: 'Follow the stone road to the West Gate', done: !!f?.nation_arrival_registered },
+      { text: arrival.registrarAt ? `Walk to the registrar at the ${arrival.registrarAt}` : 'Follow the stone road to the West Gate', done: !!f?.nation_arrival_registered },
       { text: 'Sign in with the registrar and take your pouch', done: !!f?.arrival_grant_paid },
     ] },
     { title: 'The meal and the search', steps: [
-      { text: 'Find the stall with a bowl above it and buy a meal', done: !!f?.meal_purchased },
+      { text: arrival.registrarAt ? 'Ride the post coach to Sindr, then find the stall with a bowl above it and buy a meal' : 'Find the stall with a bowl above it and buy a meal', done: !!f?.meal_purchased },
       { text: 'Sit and eat', done: !!f?.meal_eaten },
       { text: 'Talk with Neri', done: !!f?.neri_met },
       { text: 'Help Neri look for Tarin on the east road', done: !!f?.neri_search_accepted },
