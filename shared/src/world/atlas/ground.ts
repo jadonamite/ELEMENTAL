@@ -345,13 +345,24 @@ export function gradedRoads(): readonly GradedRoad[] {
 /** Road segments bucketed by 512 m cells, for finding the roads near a point. */
 const BUCKET = 512;
 let buckets: Map<string, Array<{ road: GradedRoad; i: number }>> | null = null;
+let bankBuckets: Map<string, Array<{ road: GradedRoad; i: number }>> | null = null;
 function roadBuckets(): Map<string, Array<{ road: GradedRoad; i: number }>> {
-  if (buckets) return buckets;
+  return buckets ??= bucketRoads(road => road.width / 2 + SHOULDER, () => true);
+}
+/** Dry road segments, bucketed as far out as a cut bank reaches. */
+function cutBuckets(): Map<string, Array<{ road: GradedRoad; i: number }>> {
+  return bankBuckets ??= bucketRoads(road => road.width / 2 + BANK_REACH, (a, b) => !a.bridge && !b.bridge);
+}
+function bucketRoads(
+  reachOf: (road: GradedRoad) => number,
+  keep: (a: GradedRoad['samples'][number], b: GradedRoad['samples'][number]) => boolean,
+): Map<string, Array<{ road: GradedRoad; i: number }>> {
   const out = new Map<string, Array<{ road: GradedRoad; i: number }>>();
   for (const road of gradedRoads()) {
-    const reach = road.width / 2 + SHOULDER;
+    const reach = reachOf(road);
     for (let i = 1; i < road.samples.length; i++) {
       const a = road.samples[i - 1]!, b = road.samples[i]!;
+      if (!keep(a, b)) continue;
       const x0 = Math.floor((Math.min(a.x, b.x) - reach) / BUCKET), x1 = Math.floor((Math.max(a.x, b.x) + reach) / BUCKET);
       const z0 = Math.floor((Math.min(a.z, b.z) - reach) / BUCKET), z1 = Math.floor((Math.max(a.z, b.z) + reach) / BUCKET);
       for (let bx = x0; bx <= x1; bx++) for (let bz = z0; bz <= z1; bz++) {
@@ -360,7 +371,7 @@ function roadBuckets(): Map<string, Array<{ road: GradedRoad; i: number }>> {
       }
     }
   }
-  return buckets = out;
+  return out;
 }
 
 /** The graded ground eases back to the land over this many metres beyond a road's edge. */
@@ -387,9 +398,36 @@ export function worldGround(x: number, z: number): WorldGround {
   const base = baseWorldGround(x, z);
   if (zoneOwned(x, z)) return base;
   const road = openRoadAt(x, z);
-  if (!road || road.bridge) return base;
-  const w = smooth(road.road.width / 2, road.road.width / 2 + SHOULDER, road.distance);
-  return { ...base, y: mix(road.y, base.y, w) };
+  if (road?.bridge) return base;
+  const y = road ? mix(road.y, base.y, smooth(road.road.width / 2, road.road.width / 2 + SHOULDER, road.distance)) : base.y;
+  const cut = cutBank(x, z, y);
+  return cut === base.y ? base : { ...base, y: cut };
+}
+
+/** A road cut through high ground is banked back at this slope (rise per metre out from the road's edge)... */
+export const BANK_SLOPE = 0.9;
+/** ...as far as this from the road's edge, where the bank gives the land back. */
+export const BANK_REACH = 200;
+
+/**
+ * Ground standing above a dry road nearby, cut back to a bank that climbs no steeper than BANK_SLOPE from the road's
+ * edge, so a road through a hill runs in a sloped cutting and not between walls. Ground below a road is left alone.
+ */
+function cutBank(x: number, z: number, y: number): number {
+  const list = cutBuckets().get(`${Math.floor(x / BUCKET)}:${Math.floor(z / BUCKET)}`);
+  if (!list) return y;
+  let top = Infinity, reach = 0;
+  for (const { road, i } of list) {
+    const a = road.samples[i - 1]!, b = road.samples[i]!;
+    const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
+    const t = l2 ? clamp01(((x - a.x) * dx + (z - a.z) * dz) / l2) : 0;
+    const out = Math.hypot(x - a.x - dx * t, z - a.z - dz * t) - road.width / 2;
+    if (out > BANK_REACH) continue;
+    const bank = mix(a.y, b.y, t) + BANK_SLOPE * Math.max(0, out);
+    if (bank < top) { top = bank; reach = out; }
+  }
+  if (y <= top) return y;
+  return mix(top, y, smooth(BANK_REACH - 40, BANK_REACH, reach));
 }
 
 // --- Who walks where ---------------------------------------------------------------------------------------------------

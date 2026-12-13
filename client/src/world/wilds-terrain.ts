@@ -39,6 +39,18 @@ export function vertexLand(ground: MeshStandardMaterial, rock: MeshStandardMater
     shader.fragmentShader = shader.fragmentShader
       .replace('vec4 landTexel = texture2D(tLand, (vTerrPos.xz - uLandRect.xy) * uLandRect.zw);', 'vec4 landTexel = vec4(vColor.rgb, 0.0);')
       .replace('#include <color_fragment>', '')
+      // Far off, the grain would fade to flat colour: the open world's hills keep a broad sample of the same soil and
+      // rock instead, so a slope a kilometre away still reads as ground and not as paint.
+      .replace('grain = mix(grain, vec3(1.0), far * 0.85);', `
+        vec3 broad = rockCol;
+        #ifdef USE_MAP
+          broad = mix(texture2D(map, vTerrPos.xz * 0.0043 + 0.21).rgb * diffuse,
+            texture2D(tRock, vTerrPos.xz * 0.0061 + 0.47).rgb * uRockTint, steep);
+        #endif
+        float broadShade = 0.75 + 0.5 * texture2D(tRock, vTerrPos.xz * 0.0009 + 0.13).g;
+        grain = mix(grain, mix(vec3(1.0), broad / 0.11, 0.7) * broadShade, far * 0.85);`)
+      // A cutting's bank is rock, but not black: the slope darkens less than in a crater's walls.
+      .replace('landTexel.rgb * 0.62 + vec3(0.02), steep * 0.7)', 'landTexel.rgb * 0.72 + vec3(0.03), steep * 0.45)')
       .replace('#include <clipping_planes_fragment>', hole
         ? '#include <clipping_planes_fragment>\nif (vTerrPos.x > uHole.x && vTerrPos.x < uHole.z && vTerrPos.z > uHole.y && vTerrPos.z < uHole.w) discard;'
         : '#include <clipping_planes_fragment>');

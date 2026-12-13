@@ -53,7 +53,8 @@ const GROWTH: Record<CountryLand, Growth> = {
   TERRA: { tree: 0.02, trees: [['ginkgo', 0.6], ['snag', 0.4]], weed: 0.24, fern: 0, rock: 0.05 },
   AURA: { tree: 0.05, trees: [['pine', 0.75], ['ginkgo', 0.25]], weed: 0.12, fern: 0.1, rock: 0.012 },
   IGNIS: { tree: 0.035, trees: [['snag', 0.55], ['pine', 0.45]], weed: 0.14, fern: 0, rock: 0.03 },
-  WILD: { tree: 0.012, trees: [['snag', 0.5], ['pine', 0.5]], weed: 0.18, fern: 0.05, rock: 0.03 },
+  // The wild isles are the least worked ground in the world: pine and maple woods, thick undergrowth, old snags.
+  WILD: { tree: 0.045, trees: [['pine', 0.5], ['maple', 0.35], ['snag', 0.15]], weed: 0.3, fern: 0.14, rock: 0.03 },
 };
 const GROVE_SEED: Record<CountryLand, number> = { AQUES: 911, TERRA: 913, AURA: 917, IGNIS: 919, WILD: 923 };
 /** AURA's heights: thinner growth above this, only rock above the snow. */

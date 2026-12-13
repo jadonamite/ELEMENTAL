@@ -23,7 +23,7 @@ export const HAMLET_PLACES: readonly HamletPlace[] = [
   { id: 'hamlet:world:silt_way:4', name: 'Heronmere', land: 'AQUES', x: -7902, z: 21739 },
   { id: 'hamlet:world:silt_way:5', name: 'Siltmarsh', land: 'AQUES', x: -9333, z: 20614 },
   { id: 'hamlet:world:silt_way:6', name: 'Ochrecut', land: 'TERRA', x: -15853, z: 10053 },
-  { id: 'hamlet:world:silt_way:7', name: 'Flintgully', land: 'TERRA', x: -16111, z: 3324 },
+  { id: 'hamlet:world:silt_way:7', name: 'Flintgully', land: 'TERRA', x: -16077, z: 3242 },
   { id: 'hamlet:world:gale_way:0', name: 'Dustwall', land: 'TERRA', x: -18051, z: -1415 },
   { id: 'hamlet:world:gale_way:1', name: 'Ruststead', land: 'TERRA', x: -16984, z: -3256 },
   { id: 'hamlet:world:gale_way:2', name: 'Claybutte', land: 'TERRA', x: -16618, z: -6770 },

@@ -12,7 +12,7 @@ export const ISLE_PLACES: readonly IslePlace[] = [
   { id: 'isle:steam_isle:watch', name: "The Burnt Watch, The Steam Isle", kind: 'watch', x: 14840, z: 16430 },
   { id: 'isle:steam_isle:wreck', name: "The Wreck, The Steam Isle", kind: 'wreck', x: 16811, z: 15294 },
   { id: 'isle:kelp_holm:camp', name: "Deserters' Camp, Kelp Holm", kind: 'camp', x: 10780, z: 19890 },
-  { id: 'isle:kelp_holm:watch', name: "The Burnt Watch, Kelp Holm", kind: 'watch', x: 10830, z: 19540 },
+  { id: 'isle:kelp_holm:watch', name: "The Burnt Watch, Kelp Holm", kind: 'watch', x: 10830, z: 19470 },
   { id: 'isle:salt_skerry:camp', name: "Deserters' Camp, Salt Skerry", kind: 'camp', x: 19430, z: 13050 },
   { id: 'isle:silt_isle:camp', name: "Deserters' Camp, The Silt Isle", kind: 'camp', x: -14370, z: 15540 },
   { id: 'isle:silt_isle:watch', name: "The Burnt Watch, The Silt Isle", kind: 'watch', x: -14360, z: 14940 },

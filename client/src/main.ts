@@ -296,7 +296,8 @@ async function main(): Promise<void> {
   // ?view=x,z,facing stands the hero there (town metres), for the screenshot script (scripts/shots.mjs).
   const view = params.get('view')?.split(',').map(Number);
   if (zone && view && view.length >= 2 && view.every(Number.isFinite)) {
-    controller.place(view[0]!, 0.1, view[1]!);
+    // The open world's ground stands far above or below zero: set the hero on it (or on a bridge's deck), not in the air.
+    controller.place(view[0]!, inWilds ? wildsSpawn(view[0]!, view[1]!).y : 0.1, view[1]!);
     controller.facing = view[2] ?? controller.facing;
     shoulderCamera.yaw = controller.facing + Math.PI;
   }

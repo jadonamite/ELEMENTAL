@@ -34,11 +34,11 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
     build: () => {},
     focus: spawn,
     far: 6500,
-    fog: 0.00055,
+    fog: 0.00034,
     look: {
       daySky: new Color(0xc9d4dc), duskSky: new Color(0xe8b682), nightSky: new Color(0x8a9ac6),
       dayGround: new Color(0x8d826c), nightGround: new Color(0x22201a),
-      dayFog: new Color(0xd6d9d6), duskFog: new Color(0xe3bf98), nightFog: new Color(0x161a24),
+      dayFog: new Color(0xc4d0d8), duskFog: new Color(0xe3bf98), nightFog: new Color(0x161a24),
     },
     extras: ({ scene, world, surface, material, low }) => {
       const terrain = new WildsTerrain(scene, world, surface('dirt_verge') as MeshStandardMaterial,
