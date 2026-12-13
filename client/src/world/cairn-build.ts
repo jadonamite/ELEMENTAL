@@ -3,10 +3,12 @@ import { seeded, WorldBuilder } from './builder.js';
 import { nationSwap } from './nation-style.js';
 
 /**
- * A waymark cairn (shared/src/world/atlas/cairns.ts): flat stones of the land's own rock stacked to about chest height,
- * broad at the foot and narrowing, each laid a little askew, with a tall stone stood on top to catch the eye.
+ * A waymark (shared/src/world/atlas/cairns.ts). In AURA, TERRA and IGNIS a cairn: flat stones of the land's own rock
+ * stacked to about chest height, broad at the foot and narrowing, each laid a little askew, with a tall stone stood on
+ * top to catch the eye. In the delta a marker post instead: a tarred pole with a cross-board and an azure rag.
  */
 export function buildCairn(b: WorldBuilder, c: Cairn): void {
+  if (c.land === 'AQUES') { markerPost(b, c); return; }
   const swap = nationSwap(c.land);
   const stack = (): void => {
     const rand = seeded(c.seed);
@@ -25,4 +27,15 @@ export function buildCairn(b: WorldBuilder, c: Cairn): void {
     b.at(0, 0, 0);
   };
   if (swap) b.restyled(swap, stack); else stack();
+}
+
+function markerPost(b: WorldBuilder, c: Cairn): void {
+  const rand = seeded(c.seed);
+  b.at(c.x, c.z, rand() * Math.PI * 2, c.y);
+  const lean = (rand() - 0.5) * 0.08;
+  b.box('charred_timber_beams', 0, 0.9, 0, 0.14, 2.2, 0.14, { z: lean });
+  b.box('raw_timber', 0, 1.55, 0, 0.7, 0.12, 0.05, { z: lean });
+  b.box('indigo_cloth', 0.14, 1.75, 0, 0.18, 0.4, 0.02, { z: lean + 0.1 });
+  b.solid(0, 0.9, 0, 0.3, 2.2, 0.3);
+  b.at(0, 0, 0);
 }

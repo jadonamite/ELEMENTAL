@@ -1,18 +1,23 @@
 import { worldGround, zoneOwned } from './ground.js';
 import { CLIFF_HOUSE_PLAN } from './cliff-house-plan.js';
 import { WIND_TOWER_PLAN } from './wind-tower-plan.js';
+import { BLOOMERY_PLAN } from './bloomery-plan.js';
+import { HERB_GARDEN_PLAN } from './herb-garden-plan.js';
+import { onBloomery } from './bloomeries.js';
+import { onHerbGarden } from './herb-gardens.js';
 import { onCliffHouses } from './cliff-houses.js';
 import { onWindTower } from './wind-towers.js';
 import { offRoad } from './country.js';
 
 /**
- * Waymark cairns across the roadless country: AURA's northern fells and TERRA's western canyon country have no roads,
- * so their people have marked the ways between their gale towers and between their cliff houses with stacked stones,
- * one every 150 m or so. Each place is linked to its two nearest neighbours of the same kind, if within 4.5 km; a cairn
+ * Waymarks across the roadless country: AURA's northern fells and TERRA's western canyon country have no roads, so
+ * their people have marked the ways between their gale towers and between their cliff houses with stacked stones, one
+ * every 150 m or so; IGNIS's burners have done the same between their bloomeries, and AQUES's healers have set marker
+ * posts between their herb gardens, since the delta has no stone to spare. Each place is linked to its two nearest neighbours of the same kind, if within 4.5 km; a cairn
  * stands only on its own land's dry open ground, off the roads and off the places themselves, where the ground is
  * not too steep to stack on. Worked out from the baked tower and cliff house plans, so needs no plan of its own.
  */
-export interface Cairn { x: number; y: number; z: number; land: 'AURA' | 'TERRA'; seed: number }
+export interface Cairn { x: number; y: number; z: number; land: 'AURA' | 'TERRA' | 'IGNIS' | 'AQUES'; seed: number }
 
 const SPACING = 150, REACH = 4500, END = 45;
 
@@ -23,9 +28,9 @@ function hash(a: number, b: number): number {
 }
 
 /** The ways the cairns mark: each place to its two nearest of the same kind, each pair once. */
-export function cairnTrails(): Array<{ land: 'AURA' | 'TERRA'; a: { x: number; z: number }; b: { x: number; z: number } }> {
-  const out: Array<{ land: 'AURA' | 'TERRA'; a: { x: number; z: number }; b: { x: number; z: number } }> = [];
-  for (const [land, set] of [['AURA', WIND_TOWER_PLAN], ['TERRA', CLIFF_HOUSE_PLAN]] as const) {
+export function cairnTrails(): Array<{ land: 'AURA' | 'TERRA' | 'IGNIS' | 'AQUES'; a: { x: number; z: number }; b: { x: number; z: number } }> {
+  const out: Array<{ land: 'AURA' | 'TERRA' | 'IGNIS' | 'AQUES'; a: { x: number; z: number }; b: { x: number; z: number } }> = [];
+  for (const [land, set] of [['AURA', WIND_TOWER_PLAN], ['TERRA', CLIFF_HOUSE_PLAN], ['IGNIS', BLOOMERY_PLAN], ['AQUES', HERB_GARDEN_PLAN]] as const) {
     const seen = new Set<string>();
     set.forEach((p, i) => {
       const near = set.map((q, j) => ({ j, d: Math.hypot(q.x - p.x, q.z - p.z) })).filter(o => o.j !== i && o.d <= REACH).sort((u, v) => u.d - v.d).slice(0, 2);
@@ -55,7 +60,7 @@ function trailCairns(ti: number): Cairn[] {
     const x = t.a.x + ux * along - uz * side, z = t.a.z + uz * along + ux * side;
     const g = worldGround(x, z);
     if (g.water !== null || g.kind !== 'land' || g.nation !== t.land || zoneOwned(x, z)) continue;
-    if (!offRoad(x, z, 6) || onWindTower(x, z, 4) || onCliffHouses(x, z, 4)) continue;
+    if (!offRoad(x, z, 6) || onWindTower(x, z, 4) || onCliffHouses(x, z, 4) || onBloomery(x, z, 4) || onHerbGarden(x, z, 4)) continue;
     if (Math.abs(worldGround(x + 1.5, z).y - g.y) > 1 || Math.abs(worldGround(x, z + 1.5).y - g.y) > 1) continue;
     out.push({ x: Math.round(x * 100) / 100, y: Math.round(g.y * 100) / 100, z: Math.round(z * 100) / 100, land: t.land, seed: Math.floor(hash(ti + 911, k + 3) * 1e9) });
   }
