@@ -835,8 +835,15 @@ function square(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number): 
   }
   if (town.nation === 'AQUES') {
     // The healers' spring: a low round basin of clean water about the well, its rim wide enough to sit on.
-    b.cylinder('ashlar_stone_blocks', sq.x, 0.3, sq.z, 3.9, 4.0, 0.6, 32);
-    b.cylinder(s.cap, sq.x, 0.62, sq.z, 3.95, 3.95, 0.06, 32);
+    // The rim is open walls and a ring of cap stones, so nothing lids the water.
+    b.cylinder('ashlar_stone_blocks', sq.x, 0.3, sq.z, 3.9, 4.0, 0.6, 32, true);
+    b.cylinder('ashlar_stone_blocks', sq.x, 0.3, sq.z, 3.5, 3.5, 0.6, 32, true);
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      b.at(sq.x + Math.sin(a) * 3.72, sq.z + Math.cos(a) * 3.72, a);
+      b.box(s.cap, 0, 0.63, 0, 1.0, 0.08, 0.56);
+    }
+    b.at(0, 0, 0);
     b.cylinder('fresh_water', sq.x, 0.5, sq.z, 3.45, 3.45, 0.04, 32);
     b.cylinder('river_cobbles', sq.x, 0.12, sq.z, 3.45, 3.45, 0.02, 32);
     b.solid(sq.x, 0.4, sq.z, 7.6, 0.8, 7.6);
