@@ -302,8 +302,19 @@ async function main(): Promise<void> {
     if (!inWilds) {
       await zone.prepareAt?.(view[0]!, view[1]!).catch(() => undefined);
       physics.world.step(); // newly loaded ground joins the queries on a step
-      const hit = physics.world.castRay(new RAPIER.Ray({ x: view[0]!, y: 400, z: view[1]! }, { x: 0, y: -1, z: 0 }), 800, true, RAPIER.QueryFilterFlags.ONLY_FIXED);
-      if (hit) y = 400 - hit.timeOfImpact + 0.1;
+      // Every solid top straight down the spot; stand on the lowest one with headroom that no other solid encloses,
+      // so a view under an eave or a gallery stands on the street below it, not on the roof.
+      const tops: number[] = [];
+      physics.world.intersectionsWithRay(new RAPIER.Ray({ x: view[0]!, y: 400, z: view[1]! }, { x: 0, y: -1, z: 0 }), 800, true,
+        (hit) => { tops.push(400 - hit.timeOfImpact); return true; }, RAPIER.QueryFilterFlags.ONLY_FIXED);
+      tops.sort((p, q) => q - p);
+      const enclosed = (top: number): boolean => {
+        let inside = false;
+        physics.world.intersectionsWithPoint({ x: view[0]!, y: top + 0.5, z: view[1]! }, () => { inside = true; return false; }, RAPIER.QueryFilterFlags.ONLY_FIXED);
+        return inside;
+      };
+      const standable = tops.filter((top, i) => (i === 0 || tops[i - 1]! - top > 2.2) && !enclosed(top));
+      if (standable.length) y = standable[standable.length - 1]! + 0.1;
     }
     controller.place(view[0]!, y, view[1]!);
     controller.facing = view[2] ?? controller.facing;
