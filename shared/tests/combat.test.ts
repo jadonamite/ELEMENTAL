@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { createCombatRules, ELEMENTS } from '../src/index.js';
+import { createCombatRules, ELEMENTS, leavesMark } from '../src/index.js';
 import type { CombatBalance, Combatant, HitInput, MoveId } from '../src/index.js';
 
 const balance: { combat: CombatBalance } = JSON.parse(await readFile(new URL('../balance.json', import.meta.url), 'utf8'));
@@ -149,7 +149,8 @@ test('a single oversized move is rejected using balance, never a damage claim', 
 });
 
 test('unknown moves and dodge hits are rejected; the Hush never bend and only the Hush throw sparks', () => {
-  rejects(input({ moveId: 'heavy_3' }), 'unknown_move');
+  rejects(input({ moveId: 'heavy_5' }), 'unknown_move');
+  rejects(input({ moveId: 'finisher_hh' }), 'unknown_move');
   rejects(input({ moveId: 'toString' }), 'unknown_move');
   rejects(input({ moveId: 'dodge' }), 'not_attack');
   rejects(input({ moveId: 'shard_spark' }), 'wrong_element');
@@ -367,7 +368,11 @@ test('tiers gate moves in order and strengthen bending at 6 and 7', () => {
   assert.equal(combat.tierAllows('shard_spark', 0), false, 'Tier 0 locks spark');
   assert.equal(combat.tierAllows('light_1', 1), true);
   assert.equal(combat.tierAllows('heavy_1', 1), false);
-  assert.equal(combat.tierAllows('light_3', 3), false);
+  assert.equal(combat.tierAllows('light_3', 1), false);
+  assert.equal(combat.tierAllows('light_5', 3), false);
+  assert.equal(combat.tierAllows('light_5', 4), true);
+  assert.equal(combat.tierAllows('bend_palm_4', 3), false);
+  assert.equal(combat.tierAllows('bend_palm_4', 4), true);
   assert.equal(combat.tierAllows('chain', 4), true);
   assert.equal(combat.tierAllows('ultimate', 4), false);
   assert.equal(combat.tierAllows('ultimate', 5), true);
@@ -433,28 +438,70 @@ test('scars cap healing: inflictScars adds scars and heal cannot exceed maximum 
 });
 
 
-test('finishers: every weapon ends each string in its own named finisher, one of each kind', () => {
+const LIGHT = ['light_1', 'light_2', 'light_3', 'light_4', 'light_5'] as const;
+const HEAVY = ['heavy_1', 'heavy_2', 'heavy_3', 'heavy_4'] as const;
+const THROWS = ['bend_palm', 'bend_palm_2', 'bend_palm_3', 'bend_palm_4'] as const;
+const clipOf = (table: Record<string, unknown>, id: string): string | undefined => (table[id] as { clip?: string } | undefined)?.clip;
+
+test('chains: each weapon has five light and four heavy blows, each its own clip, building to a finisher', () => {
   for (const weapon of ['sword', 'spear', 'axe', 'twin', 'staff'] as const) {
     const kit = { element: 'IGNIS' as const, weapon };
-    const kinds = (['finisher_llh', 'finisher_lh', 'finisher_hh'] as const).map(id => combat.moveFor(id, kit));
-    assert.deepEqual(kinds.map(m => m.finish).sort(), ['guard_break', 'launch', 'sweep'], weapon);
-    for (const m of kinds) assert.ok(m.name && m.name.length > 2, `${weapon} finisher is named`);
-    // A finisher thrown on its own never out-damages the heavy it replaces, so skipping the string buys nothing.
-    const heavy = combat.moveFor('heavy_1', kit);
-    for (const m of kinds) assert.ok(m.damage / m.cooldownSeconds <= heavy.damage / heavy.cooldownSeconds, `${weapon} ${m.name}`);
+    const table = balance.combat.weapons[weapon] as unknown as Record<string, unknown>;
+    const clips = [...LIGHT, ...HEAVY].map(id => clipOf(table, id));
+    assert.ok(clips.every(Boolean), `${weapon}: every blow names its clip`);
+    assert.equal(new Set(clips).size, clips.length, `${weapon}: no blow replays another's clip`);
+    for (const chain of [LIGHT, HEAVY]) {
+      const blows = chain.map(id => combat.moveFor(id, kit));
+      // The chain builds: no blow hits softer than the one before, and the last is the hardest.
+      blows.forEach((m, i) => i > 0 && assert.ok(m.damage >= blows[i - 1]!.damage, `${weapon} ${chain[i]}`));
+      blows.slice(0, -1).forEach(m => assert.equal(m.finish, undefined));
+    }
+    assert.equal(combat.moveFor('light_5', kit).finish, 'knockback', weapon);
+    assert.ok(['knockdown', 'launch'].includes(combat.moveFor('heavy_4', kit).finish ?? ''), weapon);
+    // Heavy blows are slower and harder than light ones.
+    assert.ok(combat.moveFor('heavy_1', kit).damage > combat.moveFor('light_5', kit).damage, weapon);
   }
-  assert.equal(combat.tierAllows('finisher_llh', 3), false);
-  assert.equal(combat.tierAllows('finisher_llh', 4), true);
 });
 
-test('finishers land through the same rules: reach, cooldown and the damage cap', () => {
-  const finisher = mv('finisher_hh');
-  const hit = accepted(input({ moveId: 'finisher_hh' }));
-  assert.equal(hit.damage, finisher.damage);
-  rejects(input({ moveId: 'finisher_hh', target: { ...fighter('AURA'), position: { x: finisher.reach + 1, y: 0, z: 0 } } }), 'out_of_reach');
-  rejects(input({ moveId: 'finisher_hh', now: 0.5, state: hit.state }), 'cooldown');
-  const full = { lastActionAt: 0, cooldowns: {}, damageHistory: [{ at: 0, damage: 100 - finisher.damage + 1 }] };
-  rejects(input({ moveId: 'finisher_hh', state: full }), 'damage_cap');
+test('throw chain: four presses that build, every one leaving the mark', () => {
+  for (const element of ELEMENTS) {
+    const kit = combat.defaultKit(element);
+    const throws = THROWS.map(id => combat.moveFor(id, kit));
+    throws.forEach((m, i) => i > 0 && assert.ok(m.damage > throws[i - 1]!.damage && m.reach >= throws[i - 1]!.reach, `${element} ${THROWS[i]}`));
+    const table = balance.combat.elements[element] as unknown as Record<string, unknown>;
+    const clips = THROWS.map(id => clipOf(table, id));
+    assert.equal(new Set(clips).size, 4, `${element}: each throw its own clip`);
+    for (const id of THROWS) assert.equal(leavesMark(element, id), true, `${element} ${id} marks`);
+    assert.equal(leavesMark(element, 'bend_sweep'), false);
+  }
+});
+
+test('every chain blow lands through the same rules: reach, cooldown and the damage cap', () => {
+  for (const weapon of ['sword', 'spear', 'axe', 'twin', 'staff'] as const) {
+    for (const id of [...LIGHT, ...HEAVY]) {
+      const attacker = { ...fighter(), weapon };
+      const move = combat.moveFor(id, { element: 'IGNIS', weapon });
+      const hit = accepted(input({ attacker, moveId: id }));
+      assert.equal(hit.damage, move.damage, `${weapon} ${id}`);
+      rejects(input({ attacker, moveId: id, target: { ...fighter('AURA'), position: { x: move.reach + 1, y: 0, z: 0 } } }), 'out_of_reach');
+      rejects(input({ attacker, moveId: id, now: move.cooldownSeconds / 2, state: hit.state }), 'cooldown');
+      const full = { lastActionAt: 0, cooldowns: {}, damageHistory: [{ at: 0, damage: 100 - move.damage + 1 }] };
+      rejects(input({ attacker, moveId: id, state: full }), 'damage_cap');
+    }
+  }
+});
+
+test('a whole light chain, lit, fits under the real damage cap; heavy blows fit two to a window', () => {
+  const real = createCombatRules(balance.combat);
+  const cap = balance.combat.rules.maxDamagePerSecond * balance.combat.rules.damageWindowSeconds;
+  const lit = balance.combat.rules.litDamageMultiplier;
+  for (const weapon of ['sword', 'spear', 'axe', 'twin', 'staff'] as const) {
+    const kit = { element: 'IGNIS' as const, weapon };
+    assert.ok(LIGHT.reduce((sum, id) => sum + real.moveFor(id, kit).damage * lit, 0) <= cap, weapon);
+    for (let i = 1; i < HEAVY.length; i++) {
+      assert.ok((real.moveFor(HEAVY[i - 1]!, kit).damage + real.moveFor(HEAVY[i]!, kit).damage) * lit <= cap, `${weapon} ${HEAVY[i]}`);
+    }
+  }
 });
 
 test('burst: only the element\'s burst move on a marked target hits harder, and the cap still holds', () => {

@@ -469,7 +469,7 @@ export class Enemy {
     const isUppercut = moveId === 'uppercut';
     const isGroundPound = moveId === 'ground_pound';
     const isDash = moveId === 'dash_strike' || moveId === 'dash';
-    const isHeavy = moveId.startsWith('heavy') || moveId === 'light_3' || isUppercut || isGroundPound || isDash;
+    const isHeavy = moveId.startsWith('heavy') || moveId === 'light_5' || isUppercut || isGroundPound || isDash;
 
     let hSpeed = 3.2;
     let vSpeed = 0;

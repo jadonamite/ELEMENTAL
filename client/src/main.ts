@@ -59,6 +59,7 @@ import { FixedStepper, HeroController, locomotionForSpeed, movementVelocity, tur
 import { ShoulderCamera } from './camera.js';
 import { GameInput } from './input.js';
 import { Controls } from './controls/index.js';
+import { GripHand, shaftRange } from './anim/grip-hand.js';
 import { Combat, comboWords, finisherOf, strikeKind, type CombatAction, type FightingStyle } from './combat.js';
 import { ComboCount } from './combo-count.js';
 import { loadEnemyTemplate, villainLooks, type EnemyTemplate, type VillainKind } from './enemy.js';
@@ -638,6 +639,12 @@ async function main(): Promise<void> {
     },
     projectileEnded(p) {
       if (p.side === 'hero' && kitElement !== 'IGNIS' && p.end) bending.spawnHitBurst(p.end.at, heroElement);
+      // The last throw of the chain ends in a blast where it lands.
+      if (p.side === 'hero' && p.move === 'bend_palm_4' && p.end) {
+        bending.spawnGroundPound(p.end.at.clone().setY(Math.max(0, p.end.at.y - 1)), heroElement);
+        sound.playGroundPound();
+        shoulderCamera.shake(0.4);
+      }
       if (p.end?.reason === 'world') sound.playImpact(false, true);
     },
     heroDied(killer) {
@@ -1126,7 +1133,7 @@ async function main(): Promise<void> {
   let heldWeapon: string = 'sword';
   /** Gives the fight, the moves and the HUD the hero's element, weapon and role. */
   const applyKit = (): void => {
-    // Offline only, ?weapon= picks the weapon the rules judge by (for trying each weapon's finishers); online the server decides.
+    // Offline only, ?weapon= picks the weapon the rules judge by (for trying each weapon's chains); online the server decides.
     const asked = playingOnline ? undefined : WEAPONS.find(w => w === params.get('weapon'));
     const weapon = asked ?? heroWeaponFor({ element: kitElement, hush: isDim });
     const kit: Kit = { element: kitElement, weapon, hush: isDim };
@@ -1139,6 +1146,7 @@ async function main(): Promise<void> {
     combat.element = kitElement;
     combat.kitWeapon = kit.weapon;
     combat.rootMotion = hero.rootMotion;
+    combat.hitTimes = new Map([...hero.rootMotion].flatMap(([clip, t]) => t.hit === undefined ? [] : [[clip, t.hit] as const]));
     combat.primedBurst = () => !!bend.primedBurst;
     combat.bodyScale = hero.bodyScale;
     bend.setKit(kit);
@@ -1659,6 +1667,12 @@ async function main(): Promise<void> {
     }
     if (move === 'ultimate' && !isLit) setBending(true);
     if (!isLit) { notice('Bending is off (B)'); return { ok: false, strength: 0 }; }
+    // A throw pressed during a throw builds on it: the next, bigger throw plays once this one has left the hand.
+    if (move === 'bend_palm' && combat.current?.startsWith('bend_palm')) {
+      const ok = combat.press(action);
+      if (!ok) actionBuffer = { action, expiresAt: performance.now() + 380 };
+      return { ok, strength: fight.bendStrength };
+    }
     if (combat.current && !isBendMove(combat.current) && !combat.current.startsWith('leg_')) combat.reset();
     const go = bend.begin(move, fight.ready(move, isLit), controller.position);
     if (!go.go) { if (refusals[go.why]) notice(refusals[go.why]); return { ok: false, strength: 0 }; }
@@ -1821,6 +1835,8 @@ async function main(): Promise<void> {
 
   const bladeBase = new Vector3();
   const bladeTip = new Vector3();
+  let gripHand = GripHand.for(hero.model);
+  const gripShaft: { weapon: string; range: readonly [number, number] } = { weapon: '', range: [-0.2, -0.1] };
   const handR = new Vector3();
   const handL = new Vector3();
   const footR = new Vector3();
@@ -2132,7 +2148,7 @@ async function main(): Promise<void> {
     if (!alive) { input.takeActions(); pending = null; }
     if (pending && (sword.armed || fightingStyle !== 'weapon')) { attack(pending); pending = null; }
     if (alive && input.blocking && fightingStyle === 'weapon' && !sword.engaged) { sword.draw(true); heldCalm = false; }
-    combat.blocking = alive && input.blocking && (fightingStyle !== 'weapon' || sword.armed) && !combat.current && !sustain.guardBroken;
+    combat.blocking = alive && input.blocking && (fightingStyle !== 'weapon' || sword.armed) && (!combat.current || combat.cancellable) && !sustain.guardBroken;
     if (combat.blocking) {
       controls?.used('block');
       const threat = lockedEnemy ?? fight.nearestInFront(controller.position, controller.facing, balance.hero.guardTurnRange, Math.PI);
@@ -2417,6 +2433,16 @@ async function main(): Promise<void> {
     hero.sword.updateMatrixWorld(true);
     hero.sword.localToWorld(bladeBase.copy(hero.bladeBase));
     hero.sword.localToWorld(bladeTip.copy(hero.bladeTip));
+    // Two-handed blows close the free hand on the shaft wherever the clip brings it to the weapon.
+    // A new outfit brings a new skeleton: follow it.
+    if (gripHand && gripHand.hand !== hero.handL) gripHand = GripHand.for(hero.model);
+    if (gripHand && fightingStyle === 'weapon' && sword.armed && hero.sword.visible && combat.current && combat.cancellable) {
+      if (gripShaft.weapon !== hero.weaponSlot.id) {
+        gripShaft.weapon = hero.weaponSlot.id;
+        gripShaft.range = shaftRange(hero.sword, hero.bladeBase, hero.bladeTip, hero.weaponSlot.type === 'staff');
+      }
+      if (gripHand.apply(bladeBase, bladeTip, gripShaft.range) > 0) hero.model.updateMatrixWorld(true);
+    }
     hero.getLimbWorldPosition('hand_r', handR);
     hero.getLimbWorldPosition('hand_l', handL);
     hero.getLimbWorldPosition('foot_r', footR);

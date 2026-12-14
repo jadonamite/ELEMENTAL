@@ -12,12 +12,12 @@ test('heroWeaponFor returns staff for AURA Shaper and sword otherwise', () => {
   assert.equal(heroWeaponFor({ element: 'TERRA' }), 'sword');
 });
 
-test('STAFF_WEAPON slot data is configured with reach 3.2, 5 moves, and correct sockets', () => {
+test('STAFF_WEAPON slot data is configured with reach 3.2, five light and four heavy blows, and correct sockets', () => {
   assert.equal(STAFF_WEAPON.type, 'staff');
   assert.equal(STAFF_WEAPON.reach, 3.2);
   assert.equal(STAFF_WEAPON.assetPath, '/assets/weapons/staff.glb');
-  assert.deepEqual(STAFF_WEAPON.moves.light, ['light_1', 'light_2', 'light_3']);
-  assert.deepEqual(STAFF_WEAPON.moves.heavy, ['heavy_1', 'heavy_2']);
+  assert.deepEqual(STAFF_WEAPON.moves.light, ['light_1', 'light_2', 'light_3', 'light_4', 'light_5']);
+  assert.deepEqual(STAFF_WEAPON.moves.heavy, ['heavy_1', 'heavy_2', 'heavy_3', 'heavy_4']);
   assert.deepEqual(STAFF_WEAPON.hitShape, { kind: 'blade_segment', from: 'Grip', to: 'Tip' });
 });
 

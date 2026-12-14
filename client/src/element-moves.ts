@@ -60,13 +60,13 @@ const awayFrom = (hero: Vector3, target: Vector3): Vector3 => {
   return away.normalize();
 };
 
-/** What a weapon finisher does to the body: thrown up, guard broken open, or legs swept out. */
+/** What the last blow of a weapon chain does to the body: thrown back, knocked off its feet, or thrown up. */
 export function finishAffliction(kind: FinishKind, hero: Vector3, target: Vector3): Affliction {
   const away = awayFrom(hero, target);
   switch (kind) {
+    case 'knockback': return { shove: away.multiplyScalar(6).setY(1.2), stunSeconds: 0.6 };
+    case 'knockdown': return { shove: away.multiplyScalar(3.5).setY(2.2), launch: true, stunSeconds: 1.0 };
     case 'launch': return { shove: away.multiplyScalar(1.2).setY(6.5), launch: true, stunSeconds: 0.5 };
-    case 'guard_break': return { parried: true, stunSeconds: 1.1, shove: away.multiplyScalar(2) };
-    case 'sweep': return { shove: away.multiplyScalar(3.5).setY(2.2), launch: true, stunSeconds: 0.9 };
   }
 }
 

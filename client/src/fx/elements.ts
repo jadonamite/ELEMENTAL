@@ -664,7 +664,7 @@ export class ElementEffects {
    * with the projectile and breaks where the projectile ends. A Hush's spark is the same, weaker.
    */
   thrown(element: Element, p: Projectile, strength = 1): void {
-    const s = Math.max(0.55, Math.min(1.4, strength));
+    const s = Math.max(0.4, Math.min(2.4, strength * p.size));
     if (element === 'AQUES' || element === 'AURA') {
       this.onExtinguish?.(p.origin.clone().addScaledVector(p.velocity.clone().setY(0).normalize(), 2.5), 4.2);
     }

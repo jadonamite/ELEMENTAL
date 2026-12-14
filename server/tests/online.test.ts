@@ -302,11 +302,20 @@ test('Mark and burst: a mark runs out, and belongs to the player who left it', (
   assert.equal(r.type === 'hit_result' && r.combo, undefined, 'expired');
 });
 
-test('Finisher: lands through the rules with its own numbers and cooldown, and costs a heavy\'s stamina', () => {
+test('Chain blows: each press the server judges by its own numbers and cooldown', () => {
   const { world, hound } = arena();
-  const first = world.hit('A', hit('finisher_hh', 1, 10), 10.02)[0]!;
+  let hp = hound.hp;
+  // A light chain, one press after another: each blow its own move, each judged on its own.
+  ['light_1', 'light_2', 'light_3', 'light_4', 'light_5'].forEach((move, i) => {
+    const r = world.hit('A', hit(move, i + 1, 10 + i * 0.5), 10.02 + i * 0.5)[0]!;
+    assert.equal(r.type === 'hit_result' && r.ok, true, `${move} ${JSON.stringify(r)}`);
+    const swords = balance.combat.weapons.sword as Record<string, { damage: number }>;
+    assert.equal(hp - hound.hp, swords[move]!.damage, move);
+    hp = hound.hp;
+  });
+  const fresh = arena().world;
+  const first = fresh.hit('A', hit('heavy_4', 1, 10), 10.02)[0]!;
   assert.equal(first.type === 'hit_result' && first.ok, true, JSON.stringify(first));
-  assert.equal(hound.tune.maxHealth - hound.hp, balance.combat.weapons.sword.finisher_hh.damage);
-  const again = world.hit('A', hit('finisher_hh', 2, 10.4), 10.42)[0]!;
+  const again = fresh.hit('A', hit('heavy_4', 2, 10.4), 10.42)[0]!;
   assert.equal(again.type === 'hit_result' && again.reason, 'cooldown');
 });

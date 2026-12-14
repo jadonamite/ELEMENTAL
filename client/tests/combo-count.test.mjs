@@ -22,9 +22,9 @@ test('hits inside the window add up; a quiet spell or a blow taken ends the stri
 test('a named blow shows even on its own and leaves with the string', () => {
   const c = new ComboCount(2);
   c.land();
-  c.name('burst', 'Shatter', 'AQUES');
+  c.name('burst', 'Freeze burst', 'AQUES');
   assert.equal(c.showing, true);
-  assert.equal(c.named.name, 'Shatter');
+  assert.equal(c.named.name, 'Freeze burst');
   c.tick(2.5);
   assert.equal(c.named, null);
 });

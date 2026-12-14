@@ -3,7 +3,11 @@
  * 0.918 m clip rig). The clip itself holds the body over its feet; the game moves the body by this track,
  * so a foot the clip plants stays planted.
  */
-export interface RootTrack { readonly fps: number; readonly forward: readonly number[]; readonly side: readonly number[] }
+export interface RootTrack {
+  readonly fps: number; readonly forward: readonly number[]; readonly side: readonly number[];
+  /** Seconds into the clip its blow lands (the striking hand's fastest moment). */
+  readonly hit?: number;
+}
 export type RootMotion = ReadonlyMap<string, RootTrack>;
 
 /** Where the track's root stands `t` seconds in, from its start. */

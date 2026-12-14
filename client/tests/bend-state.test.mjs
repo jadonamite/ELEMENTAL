@@ -196,7 +196,7 @@ test('a mark primes the burst: it chains for the mark\'s life at half a link, th
   for (let i = 0; i < 13; i++) bend.gain('hit');
   bend.begin('bend_palm', true, here);
   bend.noteMark();
-  assert.deepEqual(bend.primedBurst, { mark: 'Soaked', move: 'Freeze', burst: 'Shatter' });
+  assert.deepEqual(bend.primedBurst, { mark: 'Lash mark', move: 'Freeze', burst: 'Freeze burst' });
   // Past the usual chain window, but inside the mark: Freeze chains anyway and costs half.
   bend.tick(2, here);
   const before = bend.meter;

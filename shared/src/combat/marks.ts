@@ -15,7 +15,9 @@ export const MARK_RULES: Readonly<Record<Element, MarkRule>> = {
   AURA: { by: 'bend_palm', burst: 'uppercut' },
 };
 
-export const leavesMark = (element: Element, move: string): boolean => MARK_RULES[element].by === move;
+/** Every press of the throw chain leaves the mark. */
+export const leavesMark = (element: Element, move: string): boolean =>
+  move === MARK_RULES[element].by || move.startsWith(`${MARK_RULES[element].by}_`);
 export const setsOffMark = (element: Element, move: string): boolean => MARK_RULES[element].burst === move;
 
 /**

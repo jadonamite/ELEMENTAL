@@ -73,7 +73,7 @@ export interface HeroInstance {
   getLimbWorldPosition(limb: Limb, out: Vector3): Vector3;
   /** The hand or foot a clip strikes with, read from the clip itself. */
   strikeLimbOf(clip: string): StrikeLimb | null;
-  /** Clips that carry the body themselves (finishers, bursts), by clip name. */
+  /** Clips that carry the body themselves (chain blows, throws, bursts), by clip name. */
   readonly rootMotion: RootMotion;
   /** The body's size against the clip rig, which scales root motion. */
   readonly bodyScale: number;
@@ -363,9 +363,9 @@ export async function loadHero(loaders: Loaders, initialOutfit?: OutfitId): Prom
     if (clip) subclips.push(AnimationUtils.subclip(clip, name, Math.round(from * 30), Math.round(to * 30), 30));
   }
 
-  // Weapon finishers and element bursts (Mixamo, retargeted with root motion): the body is carried by their track.
-  const finisherClips = markRest(await loaders.model('/assets/characters/finishers.glb'));
-  const rootTracks = await fetch('/assets/characters/finishers.motion.json')
+  // Weapon and throw chains and element bursts (Mixamo, retargeted with root motion): the body is carried by their track.
+  const chainClips = markRest(await loaders.model('/assets/characters/chains.glb'));
+  const rootTracks = await fetch('/assets/characters/chains.motion.json')
     .then(r => r.ok ? r.json() as Promise<Record<string, RootTrack>> : {}).catch(() => ({}));
   const rootMotion: RootMotion = new Map(Object.entries(rootTracks));
 
@@ -374,7 +374,7 @@ export async function loadHero(loaders: Loaders, initialOutfit?: OutfitId): Prom
     ...locomotionClips,
     ...combatClips,
     ...subclips,
-    ...finisherClips,
+    ...chainClips,
   ];
 
   const allClips = await kit.fitClips(config.sex, rawAnimationClips, 'hero', currentOutfit, config.person);

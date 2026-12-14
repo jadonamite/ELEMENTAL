@@ -4,7 +4,7 @@ import { SWORD_WEAPON, type WeaponSlotData } from './weapon.js';
 import { ELEMENT_CLIPS } from './element-moves.js';
 import type { StrikeLimb } from './anim/strike-limb.js';
 import { rootVelocity, type RootMotion } from './anim/root-motion.js';
-import { MARK_RULES, createCombatRules, type CombatBalance, type Kit, type Element, type FinishKind, type FinisherId, type Weapon } from '../../shared/src/index.js';
+import { MARK_RULES, createCombatRules, type CombatBalance, type Kit, type Element, type FinishKind, type Weapon } from '../../shared/src/index.js';
 
 /** Moves every style maps the same way: bending slots, the ultimate and the Hush spark. */
 const sharedOpeners: Partial<Record<CombatAction, string>> = {
@@ -38,20 +38,37 @@ export function strikeKind(move: string | null, style: FightingStyle = 'weapon')
 
 interface MoveSpec { clip: string; next?: string; lunge: number; speed: number }
 
-/** The finisher a heavy press turns into when it follows this weapon move. */
-const FINISHER_AFTER: Readonly<Record<string, FinisherId>> = {
-  light_1: 'finisher_lh', light_2: 'finisher_llh', heavy_1: 'finisher_hh',
-};
 const finishRules = createCombatRules(balance.combat as unknown as CombatBalance);
-const finishTable = balance.combat.weapons as unknown as Record<Weapon, Record<string, { finish?: FinishKind; clip?: string }>>;
-/** What the HUD calls each kind of finisher. Finishers have no names of their own until the lore gives them some. */
-export const FINISH_WORDS: Readonly<Record<FinishKind, string>> = { launch: 'Launcher', guard_break: 'Guard break', sweep: 'Sweep' };
+const weaponTable = balance.combat.weapons as unknown as Record<Weapon, Record<string, { finish?: FinishKind; clip?: string }>>;
+const elementTable = balance.combat.elements as unknown as Record<Element, Record<string, { clip?: string }>>;
+/** What the HUD calls the last blow of a chain. Chain blows have no names of their own until the lore gives them some. */
+export const FINISH_WORDS: Readonly<Record<FinishKind, string>> = { knockback: 'Knockback', knockdown: 'Knockdown', launch: 'Launcher' };
 
-/** What a weapon's finisher does, its words on screen and its own clip, or null for any other move. */
-export function finisherOf(move: string | null, weapon: Weapon): { kind: FinishKind; name: string; clip: string | null } | null {
-  if (!move?.startsWith('finisher_')) return null;
-  const spec = finishTable[weapon]?.[move];
-  return spec?.finish ? { kind: spec.finish, name: FINISH_WORDS[spec.finish], clip: spec.clip ?? null } : null;
+/** The presses of each chain, in order. */
+export const LIGHT_CHAIN = ['light_1', 'light_2', 'light_3', 'light_4', 'light_5'] as const;
+export const HEAVY_CHAIN = ['heavy_1', 'heavy_2', 'heavy_3', 'heavy_4'] as const;
+export const THROW_CHAIN = ['bend_palm', 'bend_palm_2', 'bend_palm_3', 'bend_palm_4'] as const;
+
+/** Which press of its chain a move is (1-based), or 0 when it is in no chain. */
+export function pressOf(move: string | null): number {
+  if (!move) return 0;
+  for (const chain of [LIGHT_CHAIN, HEAVY_CHAIN, THROW_CHAIN] as readonly (readonly string[])[]) {
+    const i = chain.indexOf(move);
+    if (i >= 0) return i + 1;
+  }
+  return 0;
+}
+
+/** What the last blow of a weapon chain does and its words on screen, or null for any other blow. */
+export function finisherOf(move: string | null, weapon: Weapon): { kind: FinishKind; name: string } | null {
+  if (!move) return null;
+  const kind = weaponTable[weapon]?.[move]?.finish;
+  return kind ? { kind, name: FINISH_WORDS[kind] } : null;
+}
+
+/** The clip a weapon or throw press plays for this weapon and element, or null when the move has none of its own. */
+export function chainClip(move: string, weapon: Weapon, element: Element): string | null {
+  return weaponTable[weapon]?.[move]?.clip ?? (move.startsWith('bend_palm') ? elementTable[element]?.[move]?.clip ?? null : null);
 }
 
 /** On-screen words for a mark or burst, made of the element's own move names (marks and bursts have none of their own). */
@@ -90,6 +107,8 @@ export class Combat {
   primedBurst: () => boolean = () => false;
   /** Clips that carry the body themselves, and the body's size against the clip rig. */
   rootMotion: RootMotion = new Map();
+  /** Seconds into each clip its blow lands; the next press of a chain may start just after. */
+  hitTimes: ReadonlyMap<string, number> = new Map();
   bodyScale = 1;
   private guarding = false;
   private guardSince = 0;
@@ -114,6 +133,8 @@ export class Combat {
   get blocking(): boolean { return this.guarding; }
   set blocking(on: boolean) {
     if (on && !this.guarding) this.guardSince = this.clock;
+    // Raising the guard cancels a blow at any point, and with it the chain.
+    if (on && this.cancellable) { this.move = null; this.clip = null; this.queued = null; }
     this.guarding = on;
   }
   /** Seconds the guard has been up, or Infinity when it is down. */
@@ -140,6 +161,9 @@ export class Combat {
     return this.clip && this.limbOf(this.clip) === 'hand_l' ? 'hand_l' : 'hand_r';
   }
 
+  /** Whether the current move is a blow the guard or a dodge may cut short (not a flinch, a fall or a dodge). */
+  get cancellable(): boolean { return !!this.move && this.move !== 'hit' && this.move !== 'death' && this.move !== 'dodge'; }
+
   /** The move playing now, or null while the hero is free to walk. */
   get current(): string | null { return this.move; }
 
@@ -149,6 +173,12 @@ export class Combat {
   /** True while the blade or limb can connect. */
   get striking(): boolean {
     if (!this.move || this.move === 'dodge' || this.move === 'hit' || this.move === 'death') return false;
+    // A clip that knows when its blow lands is live around that moment; any other, over the usual share of the move.
+    const hit = this.clip ? this.hitTimes.get(this.clip) : undefined;
+    if (hit !== undefined) {
+      const at = hit / moves[this.move]!.speed;
+      return this.elapsed >= at - tuning.hitLead && this.elapsed <= at + tuning.chainAfterHit;
+    }
     const [start, end] = tuning.activeWindow as [number, number];
     return this.progress >= start && this.progress <= end;
   }
@@ -230,62 +260,44 @@ export class Combat {
       this.start(openerMove);
       return true;
     }
-    // One press per window: a second never overwrites the move already queued; the caller buffers it for the next.
+    // One buffered press: it may come any time during the blow and plays once the blow has landed.
     if (this.queued) return false;
-    const spec = moves[this.move]!;
-    const inWindow = this.elapsed >= this.length * (1 - tuning.comboWindow);
-    if (inWindow) {
-      if (this.style === 'weapon') {
-        if (action === 'light') {
-          const list = this.weapon.moves.light;
-          const idx = list.indexOf(this.move);
-          if (idx >= 0 && idx + 1 < list.length) {
-            this.queued = list[idx + 1]!;
-            return true;
-          }
-        } else if (action === 'heavy') {
-          // A heavy press after a light or the first heavy ends the string in the weapon's finisher, once the tier opens it.
-          const finisher = FINISHER_AFTER[this.move];
-          if (finisher && this.ready(finisher)) { this.queued = finisher; return true; }
-          const list = this.weapon.moves.heavy;
-          const idx = list.indexOf(this.move);
-          if (idx >= 0 && idx + 1 < list.length) {
-            this.queued = list[idx + 1]!;
-            return true;
-          }
-        }
-      } else if (this.style === 'bare_hands') {
-        const bareLight = ['bare_light_1', 'bare_light_2', 'bare_light_3'];
-        if (action === 'light') {
-          const idx = bareLight.indexOf(this.move);
-          if (idx >= 0 && idx + 1 < bareLight.length) {
-            this.queued = bareLight[idx + 1]!;
-            return true;
-          }
-        }
-      } else if (this.style === 'legs') {
-        const legLight = ['leg_light_1', 'leg_light_2'];
-        if (action === 'light') {
-          const idx = legLight.indexOf(this.move);
-          if (idx >= 0 && idx + 1 < legLight.length) {
-            this.queued = legLight[idx + 1]!;
-            return true;
-          } else if (this.move === 'leg_light_2') {
-            this.queued = 'leg_heavy_1';
-            return true;
-          }
-        } else if (action === 'heavy') {
-          if (this.move === 'leg_light_1' || this.move === 'leg_light_2') {
-            this.queued = 'leg_heavy_1';
-            return true;
-          }
-        }
-      }
-      const chains = (action === 'light' && this.move.includes('light')) ||
-        (action === 'heavy' && this.move.includes('heavy'));
-      if (chains && spec.next) { this.queued = spec.next; return true; }
-    }
+    const next = this.chainNext(action);
+    if (next && this.ready(next)) { this.queued = next; return true; }
     return false;
+  }
+
+  /**
+   * The move a press of `action` leads to from the current one: the next blow of the same chain, or the first blow of
+   * the other button's chain. Null when the chain is spent or the press does not chain from here.
+   */
+  private chainNext(action: CombatAction): string | null {
+    const move = this.move!;
+    const follow = (chain: readonly string[]): string | null => {
+      const i = chain.indexOf(move);
+      return i >= 0 ? chain[i + 1] ?? null : null;
+    };
+    if (this.style === 'weapon') {
+      const light = this.weapon.moves.light, heavy = this.weapon.moves.heavy;
+      if (action === 'light') return light.includes(move) ? follow(light) : heavy.includes(move) ? light[0] ?? null : null;
+      if (action === 'heavy') return heavy.includes(move) ? follow(heavy) : light.includes(move) ? heavy[0] ?? null : null;
+      return null;
+    }
+    if (this.style === 'bending') return action === 'light' ? follow(THROW_CHAIN) : null;
+    if (this.style === 'bare_hands') return action === 'light' ? follow(['bare_light_1', 'bare_light_2', 'bare_light_3']) : null;
+    if (this.style === 'legs') {
+      if (action === 'light') return move === 'leg_light_2' ? 'leg_heavy_1' : follow(['leg_light_1', 'leg_light_2']);
+      if (action === 'heavy') return move === 'leg_light_1' || move === 'leg_light_2' ? 'leg_heavy_1' : null;
+    }
+    return null;
+  }
+
+  /** Seconds into the current move when a buffered press may cut in: just after its blow lands. */
+  private get opensAt(): number {
+    const hit = this.clip ? this.hitTimes.get(this.clip) : undefined;
+    const speed = this.move ? moves[this.move]!.speed : 1;
+    if (hit !== undefined) return Math.min(this.length, (hit + tuning.chainAfterHit) / speed);
+    return this.length * (1 - tuning.comboWindow);
   }
 
   /** Advance the current move; returns true on the frame a move starts. */
@@ -293,6 +305,8 @@ export class Combat {
     this.clock += delta;
     if (!this.move) return false;
     this.elapsed += delta;
+    // A buffered chain press cuts in once the blow has landed, skipping the recovery.
+    if (this.queued && this.elapsed >= this.opensAt && this.ready(this.queued)) { this.start(this.queued); return true; }
     // Death holds its last pose until the hero respawns.
     if (this.elapsed < this.length || this.move === 'death') return false;
     const next = this.queued;
@@ -311,9 +325,9 @@ export class Combat {
     // Bending moves play the element's own clips; without a weapon the shared moves use unarmed ones.
     const own = name.startsWith('bend_') || name === 'dash_strike' || name === 'ultimate' || this.style !== 'weapon'
       ? ELEMENT_CLIPS[this.element][name] : undefined;
-    const finish = finisherOf(name, this.kitWeapon);
+    const chained = this.style === 'weapon' || name.startsWith('bend_palm') ? chainClip(name, this.kitWeapon, this.element) : null;
     const burst = this.style !== 'weapon' && MARK_RULES[this.element].burst === name && this.primedBurst();
-    const wanted = finish?.clip ?? (burst ? burstClip(this.element) : own ?? (this.style !== 'weapon' ? (bareClips[name] ?? spec.clip) : spec.clip));
+    const wanted = chained ?? (burst ? burstClip(this.element) : own ?? (this.style !== 'weapon' ? (bareClips[name] ?? spec.clip) : spec.clip));
     const clip = this.anim.hasClip(wanted) ? wanted : spec.clip;
     this.move = name;
     this.clip = clip;

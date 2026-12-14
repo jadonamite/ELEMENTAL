@@ -205,7 +205,7 @@ export class OnlineSession {
       if (r.ok && move && e) {
         const at = e.model.position.clone().setY(e.model.position.y + 1);
         if (r.combo) game.onMyCombo?.(r.combo, move, at);
-        if (move.startsWith('finisher_')) game.onMyCombo?.('finisher', move, at);
+        if (move === 'light_5' || move === 'heavy_4') game.onMyCombo?.('finisher', move, at);
       }
       if (this.verdicts.length > 50) this.verdicts.shift();
     });

@@ -171,8 +171,8 @@ test('weapon slot is completely data-driven with sword as first entry', () => {
   assert.equal(SWORD_WEAPON.carry.mount, 'back');
   assert.equal(SWORD_WEAPON.hitShape.kind, 'blade_segment');
   assert.ok(SWORD_WEAPON.reach > 0);
-  assert.deepEqual(SWORD_WEAPON.moves.light, ['light_1', 'light_2', 'light_3']);
-  assert.deepEqual(SWORD_WEAPON.moves.heavy, ['heavy_1', 'heavy_2']);
+  assert.deepEqual(SWORD_WEAPON.moves.light, ['light_1', 'light_2', 'light_3', 'light_4', 'light_5']);
+  assert.deepEqual(SWORD_WEAPON.moves.heavy, ['heavy_1', 'heavy_2', 'heavy_3', 'heavy_4']);
 
   // Adding a new weapon (e.g. Battle Axe or Spear) requires only defining a new data structure
   const BATTLE_AXE_WEAPON = {

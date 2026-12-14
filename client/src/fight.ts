@@ -4,7 +4,10 @@ import { type Object3D, type Scene, Vector3 } from 'three';
 const dodgeFrom = new Vector3(), dodgeTo = new Vector3();
 import balance from '../../shared/balance.json';
 import { createCombatRules, isBendMove, MARK_RULES, MarkBook, type ActionState, type CombatBalance, type Combatant, type Element, type Health, type Kit, type MoveId } from '../../shared/src/index.js';
-import { comboWords, finisherOf, type Combat } from './combat.js';
+import { comboWords, finisherOf, pressOf, type Combat } from './combat.js';
+
+/** How big each press of the throw chain throws, against the first. */
+const THROW_SIZE: Readonly<Record<number, number>> = { 1: 0.7, 2: 1, 3: 1.35, 4: 1.8 };
 import { Enemy, type EnemyTemplate, type VillainCast, type VillainKind } from './enemy.js';
 import { bladeTouches, inFront, limbTouchesCapsule } from './hits.js';
 import { CombatSpace, chest } from './attacks/space.js';
@@ -328,6 +331,8 @@ export class Fight {
 
   /** Set before pressing a bending move: its strength from the meter and tier, and whether it is a chain link. */
   setBend(scale: number, chained: boolean): void { this.bend = { scale, chained }; }
+  /** The bending strength the current move carries. */
+  get bendStrength(): number { return this.bend.scale; }
 
   /** Restores hero health, never above the maximum. */
   healHero(amount: number): void { if (this.heroAlive) this.heroHealth = rules.heal(this.heroHealth, amount); }
@@ -743,8 +748,10 @@ export class Fight {
       // Bending leaves from the throwing hand; without a hand to read, from in front of the chest.
       const hand = combat.castingHand === 'hand_l' ? hero.handL : hero.handR;
       const origin = hand ? hand.clone().addScaledVector(forward, 0.15) : chest(hero.position).addScaledVector(forward, 0.7);
+      // Each press of the throw chain throws bigger: the last is the blast.
+      const size = THROW_SIZE[pressOf(move)] ?? 1;
       this.throw(launch({ side: 'hero', element: this.kit.element, move, damage: 0, origin, direction: forward,
-        speed: 16, radius: 0.35, range: reach, swingAt: Math.min(combat.swingAt, this.clock),
+        speed: 16, radius: 0.35 * size, range: reach, size, swingAt: Math.min(combat.swingAt, this.clock),
         scale: this.bend.scale, chained: this.bend.chained, lit: isLit }));
       return;
     }

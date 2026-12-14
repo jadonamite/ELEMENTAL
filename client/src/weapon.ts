@@ -40,8 +40,8 @@ export function heroWeaponFor(kit: { element: string; hush?: boolean }): 'staff'
 
 const hitShape = { kind: 'blade_segment', from: 'Grip', to: 'Tip' } as const;
 const moves = {
-  light: ['light_1', 'light_2', 'light_3'],
-  heavy: ['heavy_1', 'heavy_2'],
+  light: ['light_1', 'light_2', 'light_3', 'light_4', 'light_5'],
+  heavy: ['heavy_1', 'heavy_2', 'heavy_3', 'heavy_4'],
   uppercut: 'uppercut', ground_pound: 'ground_pound', dash: 'dash_strike',
 };
 export const SWORD_WEAPON: WeaponSlotData = {

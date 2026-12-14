@@ -19,6 +19,8 @@ export interface Projectile {
   /** Game time of the throw, and the bending strength it carried. */
   readonly swingAt: number;
   readonly scale: number;
+  /** How big it is drawn, against an ordinary throw. */
+  readonly size: number;
   readonly chained: boolean;
   readonly lit: boolean;
   /** Seconds left before it falls apart in the air. */
@@ -41,7 +43,7 @@ const top = new Vector3();
 export interface Throw {
   side: Projectile['side']; element: Element; move: string; damage: number;
   origin: Vector3; direction: Vector3; speed: number; radius: number; range: number;
-  swingAt?: number; scale?: number; chained?: boolean; lit?: boolean;
+  swingAt?: number; scale?: number; chained?: boolean; lit?: boolean; size?: number;
   shooter?: { id?: string; kind: string };
 }
 
@@ -51,7 +53,7 @@ export function launch(t: Throw): Projectile {
     id: nextId++, side, element, move, damage, radius,
     position: t.origin.clone(), origin: t.origin.clone(),
     velocity: t.direction.clone().normalize().multiplyScalar(speed),
-    swingAt: t.swingAt ?? 0, scale: t.scale ?? 1, chained: t.chained ?? false, lit: t.lit ?? false,
+    swingAt: t.swingAt ?? 0, scale: t.scale ?? 1, size: t.size ?? 1, chained: t.chained ?? false, lit: t.lit ?? false,
     life: range / speed, done: false, struck: new Set(),
     shooter: t.shooter,
   };

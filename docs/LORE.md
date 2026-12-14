@@ -236,26 +236,21 @@ Each nation favours a weapon (IGNIS the sword, AQUES the spear or glaive, TERRA 
 - AURA bends with a weapon only if it is a staff, war fans or a glider. Any other weapon goes away while bending, as for AQUES and TERRA.
 
 ### Combos (14 Dec)
-Combos open at the fourth tier, Nexus, with the meter chains.
+Pressing the same button again plays the next blow of a chain. Each weapon has its own chains; the blows have no names of their own yet.
 
-**Weapon finishers.** Three strings end in a finisher, and each weapon gives each string its own: one throws the foe up (launcher), one breaks the guard open (guard break), one takes the legs (sweep).
+- **Light:** up to five blows. The first three are quick, the fourth steps in or spins, the fifth is the big one and knocks the foe back.
+- **Heavy:** four slower, harder blows. The last knocks the foe down or throws them up, by weapon.
+- **Throw:** an element's throw builds over four presses, from a small first throw to a blast at the end.
+- Longer chains open with the tiers: two light blows at the first; the third light, the first two heavy and the second throw at the second; one more of each at the third; the fifth light, the fourth heavy and the fourth throw at the fourth tier, Nexus.
 
-| Weapon | Light, light, heavy | Light, heavy | Heavy, heavy |
-| --- | --- | --- | --- |
-| Sword | Rising Edge (launcher) | Pommel Break (guard break) | Reaping Arc (sweep) |
-| Spear | Legreaver (sweep) | Vault Lift (launcher) | Run Through (guard break) |
-| Axe | Shieldsplitter (guard break) | Hamstring (sweep) | Skyfell (launcher) |
-| Staff | Crane Rise (launcher) | Reed Sweep (sweep) | Temple Strike (guard break) |
-| Twin blades | Scissor Rise (launcher) | Hook and Wrench (guard break) | Whirl (sweep) |
+**Mark and burst.** Every throw leaves a mark on the one it hits for a few seconds; the element's burst move sets it off for more damage. Marks belong to the one who left them.
 
-**Mark and burst.** Each element's bend shot leaves a mark on the one it hits for a few seconds; the element's burst move sets it off for more damage. Marks belong to the one who left them.
-
-| Element | Shot | Mark | Burst move | Burst |
-| --- | --- | --- | --- | --- |
-| AQUES | Lash | Soaked | Freeze | Shatter: the water freezes and breaks, holding the foe |
-| IGNIS | Cinder | Heated | Fire Slam | Ignite: the foe catches and burns |
-| TERRA | Stone Shot | Crusted | Spire | Upheave: the crust heaves the foe skyward |
-| AURA | Air Blade | Scored | Updraft | Lift: the wind takes the foe high |
+| Element | Throw | Burst move |
+| --- | --- | --- |
+| AQUES | Lash | Freeze |
+| IGNIS | Cinder | Fire Slam |
+| TERRA | Stone Shot | Spire |
+| AURA | Air Blade | Updraft |
 
 ### Hands and legs
 Bare-handed fighting uses fists and kicks as equal styles: faster and closer than a weapon, shorter reach. A Lit player bends more strongly bare-handed than with a weapon in hand.

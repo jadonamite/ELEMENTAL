@@ -14,18 +14,18 @@ function fakeAnim() {
   };
 }
 
-test('light presses chain only inside the combo window', () => {
+test('an early press is held and plays once the blow has landed, cutting the recovery', () => {
   const anim = fakeAnim();
   const combat = new Combat(anim);
+  combat.hitTimes = new Map(Object.values(balance.combat.weapons.sword).map(m => [m.clip, 0.3]));
   assert.ok(combat.press('light'));
-  assert.equal(combat.current, 'light_1');
-  combat.update(0.1);
-  assert.equal(combat.press('light'), false, 'too early to chain');
-  combat.update(0.6);
-  assert.ok(combat.press('light'));
-  combat.update(0.4);
-  assert.equal(combat.current, 'light_2');
-  assert.deepEqual(anim.played, ['light_1', 'light_2']);
+  combat.update(0.05);
+  assert.ok(combat.press('light'), 'pressed before the hit: held');
+  combat.update(0.2);
+  assert.equal(combat.current, 'light_1', 'still swinging: the blow has not landed');
+  combat.update(0.2);
+  assert.equal(combat.current, 'light_2', 'just after the hit, the next blow starts');
+  assert.deepEqual(anim.played, ['chain_sword_light_1', 'chain_sword_light_2']);
 });
 
 test('a move ends back in free movement, and dodge cancels a recovery', () => {
@@ -66,56 +66,87 @@ test('dodge starts at once from an attack, a flinch or the guard, and never stac
   assert.ok(combat.invulnerable, 'early roll frames are invulnerable');
 });
 
-/** Presses `action` in the combo window of the move playing, then lets the next one start. */
+/** Presses `action` during the move playing, then lets the next one start. */
 function chain(combat, action) {
-  combat.update(0.7);
+  combat.update(0.3);
   assert.ok(combat.press(action), `${action} chains from ${combat.current}`);
-  combat.update(0.5);
+  combat.update(0.7);
 }
 
-test('finishers: light-light-heavy, light-heavy and heavy-heavy each end in their own finisher', () => {
-  for (const [presses, finisher] of [[['light', 'light', 'heavy'], 'finisher_llh'], [['light', 'heavy'], 'finisher_lh'], [['heavy', 'heavy'], 'finisher_hh']]) {
-    const combat = new Combat(fakeAnim());
-    assert.ok(combat.press(presses[0]));
-    for (const p of presses.slice(1)) chain(combat, p);
-    assert.equal(combat.current, finisher, presses.join('-'));
+test('chains: each press of one button plays the next, different blow, five light and four heavy, for every weapon', () => {
+  for (const weapon of ['sword', 'spear', 'axe', 'twin', 'staff']) {
+    for (const [action, count] of [['light', 5], ['heavy', 4]]) {
+      const anim = fakeAnim();
+      const combat = new Combat(anim);
+      combat.kitWeapon = weapon;
+      assert.ok(combat.press(action));
+      for (let i = 1; i < count; i++) chain(combat, action);
+      assert.equal(combat.current, `${action}_${count}`, `${weapon} ${action}`);
+      assert.deepEqual(anim.played, Array.from({ length: count }, (_, i) => balance.combat.weapons[weapon][`${action}_${i + 1}`].clip));
+      combat.update(0.3);
+      assert.equal(combat.press(action), false, 'the chain is spent after its last blow');
+    }
   }
-});
-
-test('finishers play the motion of what they do, by weapon', () => {
-  const anim = fakeAnim();
-  const combat = new Combat(anim);
-  combat.kitWeapon = 'axe';
-  combat.press('heavy');
-  chain(combat, 'heavy');
-  // The axe's heavy-heavy throws the foe up: the rising cut.
-  assert.equal(combat.current, 'finisher_hh');
-  assert.equal(anim.played.at(-1), balance.combat.finishClips[balance.combat.weapons.axe.finisher_hh.finish]);
-  assert.equal(finisherOf('finisher_hh', 'axe').name, balance.combat.weapons.axe.finisher_hh.name);
+  assert.equal(finisherOf('light_5', 'axe').kind, 'knockback');
+  assert.equal(finisherOf('heavy_4', 'axe').kind, balance.combat.weapons.axe.heavy_4.finish);
   assert.equal(finisherOf('light_1', 'axe'), null);
 });
 
-test('a finisher the tier or cooldown refuses falls back to the old string', () => {
-  const combat = new Combat(fakeAnim(), (move) => !move.startsWith('finisher_'));
-  combat.press('heavy');
-  chain(combat, 'heavy');
-  assert.equal(combat.current, 'heavy_2');
-  const light = new Combat(fakeAnim(), (move) => !move.startsWith('finisher_'));
-  light.press('light');
-  light.update(0.7);
-  assert.equal(light.press('heavy'), false, 'light-heavy has no string without its finisher');
-});
-
-test('a second press in the same window waits its turn instead of replacing the first', () => {
+test('stopping resets the chain to its first press', () => {
   const combat = new Combat(fakeAnim());
   combat.press('light');
-  combat.update(0.7);
+  chain(combat, 'light');
+  combat.update(2);
+  assert.equal(combat.current, null);
+  combat.press('light');
+  assert.equal(combat.current, 'light_1');
+});
+
+test('the guard cancels a blow at any point, and with it the chain', () => {
+  const combat = new Combat(fakeAnim());
+  combat.press('heavy');
+  combat.update(0.1);
+  combat.press('heavy');
+  combat.blocking = true;
+  assert.equal(combat.current, null);
+  combat.update(1);
+  assert.equal(combat.current, null, 'the held press went with it');
+});
+
+test('a blow the tier or cooldown refuses ends the chain there', () => {
+  const combat = new Combat(fakeAnim(), (move) => move !== 'light_4');
+  combat.press('light');
+  chain(combat, 'light');
+  chain(combat, 'light');
+  assert.equal(combat.current, 'light_3');
+  combat.update(0.3);
+  assert.equal(combat.press('light'), false);
+});
+
+test('a second press during one blow waits its turn instead of replacing the first', () => {
+  const combat = new Combat(fakeAnim());
+  combat.press('light');
+  combat.update(0.3);
   assert.ok(combat.press('light'));
-  assert.equal(combat.press('heavy'), false, 'light_2 is already queued');
-  combat.update(0.5);
-  assert.equal(combat.current, 'light_2');
+  assert.equal(combat.press('heavy'), false, 'light_2 is already held');
   combat.update(0.7);
-  assert.ok(combat.press('heavy'));
-  combat.update(0.5);
-  assert.equal(combat.current, 'finisher_llh');
+  assert.equal(combat.current, 'light_2');
+  combat.update(0.3);
+  assert.ok(combat.press('heavy'), 'the other button starts its own chain after this blow');
+  combat.update(0.7);
+  assert.equal(combat.current, 'heavy_1');
+});
+
+test('throw chain: repeated bending presses build from the first throw to the blast, each its own clip', () => {
+  for (const element of ['IGNIS', 'AQUES', 'TERRA', 'AURA']) {
+    const anim = fakeAnim();
+    const combat = new Combat(anim);
+    combat.setStyle('bending');
+    combat.element = element;
+    combat.press('light');
+    for (let i = 1; i < 4; i++) chain(combat, 'light');
+    assert.equal(combat.current, 'bend_palm_4', element);
+    const t = balance.combat.elements[element];
+    assert.deepEqual(anim.played, [t.bend_palm.clip, t.bend_palm_2.clip, t.bend_palm_3.clip, t.bend_palm_4.clip]);
+  }
 });

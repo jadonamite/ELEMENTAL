@@ -118,6 +118,8 @@
   "combat": {
     "fade": 0.08,
     "comboWindow": 0.4,
+    "chainAfterHit": 0.1,
+    "hitLead": 0.22,
     "lungeFraction": 0.45,
     "blockMoveScale": 0,
     "moves": {
@@ -135,19 +137,21 @@
       },
       "light_3": {
         "clip": "light_3",
-        "lunge": 2.5,
+        "next": "light_4",
+        "lunge": 2.0,
         "speed": 1.0
       },
       "heavy_1": {
         "clip": "heavy_1",
         "next": "heavy_2",
         "lunge": 1.5,
-        "speed": 0.9
+        "speed": 0.95
       },
       "heavy_2": {
         "clip": "heavy_2",
+        "next": "heavy_3",
         "lunge": 1.5,
-        "speed": 0.9
+        "speed": 0.95
       },
       "uppercut": {
         "clip": "uppercut",
@@ -204,7 +208,8 @@
       "bend_palm": {
         "clip": "cast",
         "lunge": 0.4,
-        "speed": 1.2
+        "speed": 1.2,
+        "next": "bend_palm_2"
       },
       "bend_sweep": {
         "clip": "ground_pound",
@@ -238,20 +243,44 @@
         "lunge": 0.3,
         "speed": 1.2
       },
-      "finisher_llh": {
+      "light_4": {
+        "clip": "light_3",
+        "next": "light_5",
+        "lunge": 2.5,
+        "speed": 1.0
+      },
+      "light_5": {
         "clip": "heavy_2",
         "lunge": 2.5,
+        "speed": 1.0
+      },
+      "heavy_3": {
+        "clip": "heavy_1",
+        "next": "heavy_4",
+        "lunge": 1.5,
         "speed": 0.95
       },
-      "finisher_lh": {
+      "heavy_4": {
         "clip": "heavy_2",
-        "lunge": 2.0,
-        "speed": 0.95
+        "lunge": 1.5,
+        "speed": 0.9
       },
-      "finisher_hh": {
-        "clip": "heavy_2",
-        "lunge": 2.0,
-        "speed": 0.85
+      "bend_palm_2": {
+        "clip": "cast",
+        "next": "bend_palm_3",
+        "lunge": 0.3,
+        "speed": 1.2
+      },
+      "bend_palm_3": {
+        "clip": "cast",
+        "next": "bend_palm_4",
+        "lunge": 0.3,
+        "speed": 1.1
+      },
+      "bend_palm_4": {
+        "clip": "cast",
+        "lunge": 0,
+        "speed": 1.0
       }
     },
     "burn": {
@@ -354,55 +383,66 @@
           "kind": "attack",
           "damage": 12,
           "reach": 2.5,
-          "cooldownSeconds": 0.45
+          "cooldownSeconds": 0.45,
+          "clip": "chain_sword_light_1"
         },
         "light_2": {
           "kind": "attack",
-          "damage": 15,
+          "damage": 13,
           "reach": 2.5,
-          "cooldownSeconds": 0.5
+          "cooldownSeconds": 0.45,
+          "clip": "chain_sword_light_2"
         },
         "light_3": {
           "kind": "attack",
-          "damage": 20,
-          "reach": 3,
-          "cooldownSeconds": 0.65
+          "damage": 15,
+          "reach": 2.6,
+          "cooldownSeconds": 0.5,
+          "clip": "chain_sword_light_3"
+        },
+        "light_4": {
+          "kind": "attack",
+          "damage": 18,
+          "reach": 3.0,
+          "cooldownSeconds": 0.6,
+          "clip": "chain_sword_light_4"
+        },
+        "light_5": {
+          "kind": "attack",
+          "damage": 26,
+          "reach": 3.0,
+          "cooldownSeconds": 0.9,
+          "clip": "chain_sword_light_5",
+          "finish": "knockback"
         },
         "heavy_1": {
           "kind": "attack",
-          "damage": 32,
+          "damage": 30,
           "reach": 3,
-          "cooldownSeconds": 1.2
+          "cooldownSeconds": 1.2,
+          "clip": "chain_sword_heavy_1"
         },
         "heavy_2": {
           "kind": "attack",
-          "damage": 38,
+          "damage": 34,
           "reach": 3,
-          "cooldownSeconds": 1.2
+          "cooldownSeconds": 1.2,
+          "clip": "chain_sword_heavy_2"
         },
-        "finisher_llh": {
+        "heavy_3": {
           "kind": "attack",
-          "damage": 30,
-          "reach": 3.0,
-          "cooldownSeconds": 1.6,
-          "finish": "launch",
-          "clip": "fin_sword_launch"
+          "damage": 38,
+          "reach": 3.1,
+          "cooldownSeconds": 1.3,
+          "clip": "chain_sword_heavy_3"
         },
-        "finisher_lh": {
-          "kind": "attack",
-          "damage": 26,
-          "reach": 2.6,
-          "cooldownSeconds": 1.4,
-          "finish": "guard_break",
-          "clip": "fin_sword_guard_break"
-        },
-        "finisher_hh": {
+        "heavy_4": {
           "kind": "attack",
           "damage": 44,
           "reach": 3.2,
-          "cooldownSeconds": 2.0,
-          "finish": "sweep",
-          "clip": "fin_sword_sweep"
+          "cooldownSeconds": 1.6,
+          "clip": "chain_sword_heavy_4",
+          "finish": "launch"
         }
       },
       "spear": {
@@ -410,55 +450,66 @@
           "kind": "attack",
           "damage": 10,
           "reach": 3.4,
-          "cooldownSeconds": 0.5
+          "cooldownSeconds": 0.5,
+          "clip": "chain_spear_light_1"
         },
         "light_2": {
           "kind": "attack",
-          "damage": 13,
+          "damage": 11,
           "reach": 3.4,
-          "cooldownSeconds": 0.55
+          "cooldownSeconds": 0.5,
+          "clip": "chain_spear_light_2"
         },
         "light_3": {
           "kind": "attack",
-          "damage": 17,
-          "reach": 3.8,
-          "cooldownSeconds": 0.7
+          "damage": 13,
+          "reach": 3.6,
+          "cooldownSeconds": 0.55,
+          "clip": "chain_spear_light_3"
+        },
+        "light_4": {
+          "kind": "attack",
+          "damage": 15,
+          "reach": 3.9,
+          "cooldownSeconds": 0.65,
+          "clip": "chain_spear_light_4"
+        },
+        "light_5": {
+          "kind": "attack",
+          "damage": 22,
+          "reach": 4.0,
+          "cooldownSeconds": 0.9,
+          "clip": "chain_spear_light_5",
+          "finish": "knockback"
         },
         "heavy_1": {
           "kind": "attack",
-          "damage": 30,
+          "damage": 28,
           "reach": 4,
-          "cooldownSeconds": 1.3
+          "cooldownSeconds": 1.3,
+          "clip": "chain_spear_heavy_1"
         },
         "heavy_2": {
           "kind": "attack",
-          "damage": 36,
+          "damage": 32,
           "reach": 4,
-          "cooldownSeconds": 1.3
+          "cooldownSeconds": 1.3,
+          "clip": "chain_spear_heavy_2"
         },
-        "finisher_llh": {
+        "heavy_3": {
           "kind": "attack",
-          "damage": 27,
-          "reach": 3.8,
-          "cooldownSeconds": 1.6,
-          "finish": "sweep",
-          "clip": "fin_spear_sweep"
-        },
-        "finisher_lh": {
-          "kind": "attack",
-          "damage": 25,
-          "reach": 3.6,
+          "damage": 36,
+          "reach": 4.1,
           "cooldownSeconds": 1.4,
-          "finish": "launch",
-          "clip": "fin_spear_launch"
+          "clip": "chain_spear_heavy_3"
         },
-        "finisher_hh": {
+        "heavy_4": {
           "kind": "attack",
           "damage": 42,
           "reach": 4.2,
-          "cooldownSeconds": 2.0,
-          "finish": "guard_break",
-          "clip": "fin_spear_guard_break"
+          "cooldownSeconds": 1.7,
+          "clip": "chain_spear_heavy_4",
+          "finish": "knockdown"
         }
       },
       "axe": {
@@ -466,55 +517,66 @@
           "kind": "attack",
           "damage": 15,
           "reach": 2.6,
-          "cooldownSeconds": 0.6
+          "cooldownSeconds": 0.6,
+          "clip": "chain_axe_light_1"
         },
         "light_2": {
           "kind": "attack",
-          "damage": 18,
+          "damage": 16,
           "reach": 2.6,
-          "cooldownSeconds": 0.65
+          "cooldownSeconds": 0.6,
+          "clip": "chain_axe_light_2"
         },
         "light_3": {
           "kind": "attack",
-          "damage": 24,
-          "reach": 3,
-          "cooldownSeconds": 0.8
+          "damage": 19,
+          "reach": 2.8,
+          "cooldownSeconds": 0.65,
+          "clip": "chain_axe_light_3"
+        },
+        "light_4": {
+          "kind": "attack",
+          "damage": 22,
+          "reach": 3.0,
+          "cooldownSeconds": 0.8,
+          "clip": "chain_axe_light_4"
+        },
+        "light_5": {
+          "kind": "attack",
+          "damage": 32,
+          "reach": 3.0,
+          "cooldownSeconds": 1.1,
+          "clip": "chain_axe_light_5",
+          "finish": "knockback"
         },
         "heavy_1": {
           "kind": "attack",
           "damage": 40,
           "reach": 3.2,
-          "cooldownSeconds": 1.6
+          "cooldownSeconds": 1.6,
+          "clip": "chain_axe_heavy_1"
         },
         "heavy_2": {
           "kind": "attack",
+          "damage": 44,
+          "reach": 3.2,
+          "cooldownSeconds": 1.6,
+          "clip": "chain_axe_heavy_2"
+        },
+        "heavy_3": {
+          "kind": "attack",
           "damage": 48,
           "reach": 3.2,
-          "cooldownSeconds": 1.6
-        },
-        "finisher_llh": {
-          "kind": "attack",
-          "damage": 36,
-          "reach": 3.0,
-          "cooldownSeconds": 1.8,
-          "finish": "guard_break",
-          "clip": "fin_axe_guard_break"
-        },
-        "finisher_lh": {
-          "kind": "attack",
-          "damage": 32,
-          "reach": 3.0,
           "cooldownSeconds": 1.7,
-          "finish": "sweep",
-          "clip": "fin_axe_sweep"
+          "clip": "chain_axe_heavy_3"
         },
-        "finisher_hh": {
+        "heavy_4": {
           "kind": "attack",
-          "damage": 54,
-          "reach": 3.2,
-          "cooldownSeconds": 2.2,
-          "finish": "launch",
-          "clip": "fin_axe_launch"
+          "damage": 56,
+          "reach": 3.3,
+          "cooldownSeconds": 2.0,
+          "clip": "chain_axe_heavy_4",
+          "finish": "knockdown"
         }
       },
       "twin": {
@@ -522,55 +584,66 @@
           "kind": "attack",
           "damage": 8,
           "reach": 2.1,
-          "cooldownSeconds": 0.32
+          "cooldownSeconds": 0.32,
+          "clip": "chain_twin_light_1"
         },
         "light_2": {
           "kind": "attack",
-          "damage": 10,
+          "damage": 9,
           "reach": 2.1,
-          "cooldownSeconds": 0.36
+          "cooldownSeconds": 0.32,
+          "clip": "chain_twin_light_2"
         },
         "light_3": {
           "kind": "attack",
-          "damage": 13,
+          "damage": 10,
+          "reach": 2.2,
+          "cooldownSeconds": 0.36,
+          "clip": "chain_twin_light_3"
+        },
+        "light_4": {
+          "kind": "attack",
+          "damage": 12,
           "reach": 2.4,
-          "cooldownSeconds": 0.45
+          "cooldownSeconds": 0.45,
+          "clip": "chain_twin_light_4"
+        },
+        "light_5": {
+          "kind": "attack",
+          "damage": 18,
+          "reach": 2.4,
+          "cooldownSeconds": 0.7,
+          "clip": "chain_twin_light_5",
+          "finish": "knockback"
         },
         "heavy_1": {
           "kind": "attack",
-          "damage": 26,
+          "damage": 24,
           "reach": 2.6,
-          "cooldownSeconds": 0.95
+          "cooldownSeconds": 0.95,
+          "clip": "chain_twin_heavy_1"
         },
         "heavy_2": {
           "kind": "attack",
-          "damage": 30,
+          "damage": 26,
           "reach": 2.6,
-          "cooldownSeconds": 0.95
+          "cooldownSeconds": 0.95,
+          "clip": "chain_twin_heavy_2"
         },
-        "finisher_llh": {
+        "heavy_3": {
           "kind": "attack",
-          "damage": 22,
-          "reach": 2.4,
-          "cooldownSeconds": 1.2,
-          "finish": "launch",
-          "clip": "fin_twin_launch"
-        },
-        "finisher_lh": {
-          "kind": "attack",
-          "damage": 20,
-          "reach": 2.2,
-          "cooldownSeconds": 1.1,
-          "finish": "guard_break",
-          "clip": "fin_twin_guard_break"
-        },
-        "finisher_hh": {
-          "kind": "attack",
-          "damage": 32,
+          "damage": 28,
           "reach": 2.6,
-          "cooldownSeconds": 1.6,
-          "finish": "sweep",
-          "clip": "fin_twin_sweep"
+          "cooldownSeconds": 1.0,
+          "clip": "chain_twin_heavy_3"
+        },
+        "heavy_4": {
+          "kind": "attack",
+          "damage": 34,
+          "reach": 2.7,
+          "cooldownSeconds": 1.3,
+          "clip": "chain_twin_heavy_4",
+          "finish": "knockdown"
         }
       },
       "staff": {
@@ -578,55 +651,66 @@
           "kind": "attack",
           "damage": 10,
           "reach": 2.8,
-          "cooldownSeconds": 0.38
+          "cooldownSeconds": 0.38,
+          "clip": "chain_staff_light_1"
         },
         "light_2": {
           "kind": "attack",
-          "damage": 13,
+          "damage": 11,
           "reach": 2.8,
-          "cooldownSeconds": 0.42
+          "cooldownSeconds": 0.38,
+          "clip": "chain_staff_light_2"
         },
         "light_3": {
           "kind": "attack",
-          "damage": 17,
-          "reach": 3.2,
-          "cooldownSeconds": 0.55
+          "damage": 13,
+          "reach": 3.0,
+          "cooldownSeconds": 0.42,
+          "clip": "chain_staff_light_3"
         },
-        "heavy_1": {
+        "light_4": {
           "kind": "attack",
-          "damage": 28,
+          "damage": 15,
           "reach": 3.2,
-          "cooldownSeconds": 1.05
+          "cooldownSeconds": 0.5,
+          "clip": "chain_staff_light_4"
         },
-        "heavy_2": {
-          "kind": "attack",
-          "damage": 34,
-          "reach": 3.2,
-          "cooldownSeconds": 1.05
-        },
-        "finisher_llh": {
-          "kind": "attack",
-          "damage": 24,
-          "reach": 3.2,
-          "cooldownSeconds": 1.4,
-          "finish": "launch",
-          "clip": "fin_staff_launch"
-        },
-        "finisher_lh": {
+        "light_5": {
           "kind": "attack",
           "damage": 22,
           "reach": 3.2,
-          "cooldownSeconds": 1.3,
-          "finish": "sweep",
-          "clip": "fin_staff_sweep"
+          "cooldownSeconds": 0.8,
+          "clip": "chain_staff_light_5",
+          "finish": "knockback"
         },
-        "finisher_hh": {
+        "heavy_1": {
           "kind": "attack",
-          "damage": 38,
+          "damage": 26,
+          "reach": 3.2,
+          "cooldownSeconds": 1.05,
+          "clip": "chain_staff_heavy_1"
+        },
+        "heavy_2": {
+          "kind": "attack",
+          "damage": 30,
+          "reach": 3.2,
+          "cooldownSeconds": 1.05,
+          "clip": "chain_staff_heavy_2"
+        },
+        "heavy_3": {
+          "kind": "attack",
+          "damage": 34,
+          "reach": 3.3,
+          "cooldownSeconds": 1.1,
+          "clip": "chain_staff_heavy_3"
+        },
+        "heavy_4": {
+          "kind": "attack",
+          "damage": 40,
           "reach": 3.4,
-          "cooldownSeconds": 1.8,
-          "finish": "guard_break",
-          "clip": "fin_staff_guard_break"
+          "cooldownSeconds": 1.4,
+          "clip": "chain_staff_heavy_4",
+          "finish": "launch"
         }
       }
     },
@@ -653,7 +737,29 @@
           "damage": 20,
           "reach": 7,
           "cooldownSeconds": 0.8,
-          "name": "Cinder"
+          "name": "Cinder",
+          "clip": "throw_IGNIS_1"
+        },
+        "bend_palm_2": {
+          "kind": "attack",
+          "damage": 23,
+          "reach": 7.0,
+          "cooldownSeconds": 0.5,
+          "clip": "throw_IGNIS_2"
+        },
+        "bend_palm_3": {
+          "kind": "attack",
+          "damage": 28,
+          "reach": 7.7,
+          "cooldownSeconds": 0.6,
+          "clip": "throw_IGNIS_3"
+        },
+        "bend_palm_4": {
+          "kind": "attack",
+          "damage": 40,
+          "reach": 8.4,
+          "cooldownSeconds": 2.5,
+          "clip": "throw_IGNIS_4"
         },
         "bend_sweep": {
           "kind": "attack",
@@ -699,6 +805,31 @@
           "reach": 6,
           "cooldownSeconds": 0.8,
           "name": "Lash",
+          "pull": 1.5,
+          "clip": "throw_AQUES_1"
+        },
+        "bend_palm_2": {
+          "kind": "attack",
+          "damage": 18,
+          "reach": 6.0,
+          "cooldownSeconds": 0.5,
+          "clip": "throw_AQUES_2",
+          "pull": 1.5
+        },
+        "bend_palm_3": {
+          "kind": "attack",
+          "damage": 22,
+          "reach": 6.6,
+          "cooldownSeconds": 0.6,
+          "clip": "throw_AQUES_3",
+          "pull": 1.5
+        },
+        "bend_palm_4": {
+          "kind": "attack",
+          "damage": 32,
+          "reach": 7.2,
+          "cooldownSeconds": 2.5,
+          "clip": "throw_AQUES_4",
           "pull": 1.5
         },
         "bend_sweep": {
@@ -751,7 +882,29 @@
           "damage": 24,
           "reach": 8,
           "cooldownSeconds": 1.0,
-          "name": "Stone Shot"
+          "name": "Stone Shot",
+          "clip": "throw_TERRA_1"
+        },
+        "bend_palm_2": {
+          "kind": "attack",
+          "damage": 28,
+          "reach": 8.0,
+          "cooldownSeconds": 0.5,
+          "clip": "throw_TERRA_2"
+        },
+        "bend_palm_3": {
+          "kind": "attack",
+          "damage": 34,
+          "reach": 8.8,
+          "cooldownSeconds": 0.6,
+          "clip": "throw_TERRA_3"
+        },
+        "bend_palm_4": {
+          "kind": "attack",
+          "damage": 48,
+          "reach": 9.6,
+          "cooldownSeconds": 2.5,
+          "clip": "throw_TERRA_4"
         },
         "bend_sweep": {
           "kind": "attack",
@@ -799,6 +952,31 @@
           "reach": 10,
           "cooldownSeconds": 0.6,
           "name": "Air Blade",
+          "pierce": true,
+          "clip": "throw_AURA_1"
+        },
+        "bend_palm_2": {
+          "kind": "attack",
+          "damage": 18,
+          "reach": 10.0,
+          "cooldownSeconds": 0.5,
+          "clip": "throw_AURA_2",
+          "pierce": true
+        },
+        "bend_palm_3": {
+          "kind": "attack",
+          "damage": 22,
+          "reach": 11.0,
+          "cooldownSeconds": 0.6,
+          "clip": "throw_AURA_3",
+          "pierce": true
+        },
+        "bend_palm_4": {
+          "kind": "attack",
+          "damage": 32,
+          "reach": 12.0,
+          "cooldownSeconds": 2.5,
+          "clip": "throw_AURA_4",
           "pierce": true
         },
         "bend_sweep": {
@@ -856,6 +1034,9 @@
       "chainBonus": 0.15,
       "costs": {
         "bend_palm": 0,
+        "bend_palm_2": 0,
+        "bend_palm_3": 0,
+        "bend_palm_4": 0,
         "bend_sweep": 10,
         "dash_strike": 15,
         "uppercut": 25,
@@ -929,15 +1110,19 @@
         "uppercut": 2,
         "ground_pound": 2,
         "dash_strike": 2,
-        "light_3": 4,
-        "heavy_2": 4,
         "bare_light_3": 4,
         "leg_light_2": 4,
         "chain": 4,
         "ultimate": 5,
-        "finisher_llh": 4,
-        "finisher_lh": 4,
-        "finisher_hh": 4
+        "light_3": 2,
+        "light_4": 3,
+        "light_5": 4,
+        "heavy_2": 2,
+        "heavy_3": 3,
+        "heavy_4": 4,
+        "bend_palm_2": 2,
+        "bend_palm_3": 3,
+        "bend_palm_4": 4
       },
       "bendScale": {
         "6": 1.25,

@@ -196,6 +196,8 @@ interface FireballProjectile {
   follow?: Projectile | undefined;
   /** Where the last trail puff was left. */
   trailFrom: Vector3;
+  /** Drawn size against an ordinary fireball: embers early in the throw chain, a big ball at its end. */
+  size: number;
 }
 
 const POOL_SPARKS = 220;
@@ -538,7 +540,7 @@ export class BendingEffects {
     }
 
     for (let i = 0; i < 6; i++) {
-      this.fireballs.push({ active: false, position: new Vector3(), velocity: new Vector3(), trailFrom: new Vector3(), element: 'IGNIS', duration: 0, elapsed: 0, hostile: false });
+      this.fireballs.push({ active: false, position: new Vector3(), velocity: new Vector3(), trailFrom: new Vector3(), element: 'IGNIS', duration: 0, elapsed: 0, hostile: false, size: 1 });
     }
   }
 
@@ -782,6 +784,7 @@ export class BendingEffects {
     const dir = p.velocity.clone().normalize();
     fb.active = true;
     fb.follow = p;
+    fb.size = p.size;
     fb.position.copy(p.position);
     fb.trailFrom.copy(p.position);
     fb.velocity.copy(p.velocity);
@@ -1171,7 +1174,7 @@ export class BendingEffects {
         // The head: the burst's young, white-hot ball, rocked back and forth through those frames so it roils.
         for (let k = 0; k < 2; k++) {
           const life = 0.075 + 0.04 * (0.5 + 0.5 * Math.sin(fb.elapsed * 11 + k * 2.1));
-          const h = 0.85 - k * 0.2;
+          const h = (0.85 - k * 0.2) * fb.size;
           this.field.draw(p.x, p.y - h * 0.5, p.z, h, h, life, 0.15 + k * 0.6, k ? 0.45 : 0.8, mode, 0, 1);
         }
         // The tail: fire the head leaves where it has been, one puff every TRAIL_STEP of the real path,
@@ -1180,7 +1183,7 @@ export class BendingEffects {
         const n = Math.floor(gap / TRAIL_STEP);
         for (let i = 1; i <= n; i++) {
           tmpVec.lerpVectors(fb.trailFrom, p, (i * TRAIL_STEP) / gap);
-          const s = 0.38 + Math.random() * 0.2;
+          const s = (0.38 + Math.random() * 0.2) * fb.size;
           this.field.emit({
             x: tmpVec.x + (Math.random() - 0.5) * 0.08, y: tmpVec.y - s * 0.45, z: tmpVec.z + (Math.random() - 0.5) * 0.08,
             vx: fb.velocity.x * 0.06 + (Math.random() - 0.5) * 0.3, vy: 0.5 + Math.random() * 0.5,
@@ -1190,7 +1193,7 @@ export class BendingEffects {
         }
         if (n > 0) fb.trailFrom.lerp(p, (n * TRAIL_STEP) / gap);
       } else {
-        this.field.draw(p.x, p.y - 0.5, p.z, 1.15, 1.15, 0.14 + (fb.elapsed % 0.1), 0.31, 1, mode, 0, 1, fb.velocity.x, fb.velocity.z);
+        this.field.draw(p.x, p.y - 0.5 * fb.size, p.z, 1.15 * fb.size, 1.15 * fb.size, 0.14 + (fb.elapsed % 0.1), 0.31, 1, mode, 0, 1, fb.velocity.x, fb.velocity.z);
         this.field.draw(p.x, p.y - 0.3, p.z, 0.7, 0.9, 0.3, 0.77, 1, mode);
         this.field.emit({ x: p.x, y: p.y - 0.2, z: p.z, vy: 0.5, life: 0.25, w0: 0.35, h0: 0.5, w1: 0.2, h1: 0.4, mode, alpha: 0.85 });
         if (Math.random() < 0.3) this.field.emit({ x: p.x, y: p.y, z: p.z, vy: 0.4, life: 0.9, w0: 0.3, h0: 0.3, w1: 0.8, h1: 0.8, mode: smokeMode(fb.element), alpha: 0.45 });
