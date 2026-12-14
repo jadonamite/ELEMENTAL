@@ -3,7 +3,8 @@ import type { AnimationPlayer } from './anim/index.js';
 import { SWORD_WEAPON, type WeaponSlotData } from './weapon.js';
 import { ELEMENT_CLIPS } from './element-moves.js';
 import type { StrikeLimb } from './anim/strike-limb.js';
-import type { Element, FinishKind, FinisherId, Weapon } from '../../shared/src/index.js';
+import { rootVelocity, type RootMotion } from './anim/root-motion.js';
+import { MARK_RULES, createCombatRules, type CombatBalance, type Kit, type Element, type FinishKind, type FinisherId, type Weapon } from '../../shared/src/index.js';
 
 /** Moves every style maps the same way: bending slots, the ultimate and the Hush spark. */
 const sharedOpeners: Partial<Record<CombatAction, string>> = {
@@ -41,15 +42,26 @@ interface MoveSpec { clip: string; next?: string; lunge: number; speed: number }
 const FINISHER_AFTER: Readonly<Record<string, FinisherId>> = {
   light_1: 'finisher_lh', light_2: 'finisher_llh', heavy_1: 'finisher_hh',
 };
-const finishTable = balance.combat.weapons as unknown as Record<Weapon, Record<string, { finish?: FinishKind; name?: string }>>;
-const finishClips = balance.combat.finishClips as Record<FinishKind, string>;
+const finishRules = createCombatRules(balance.combat as unknown as CombatBalance);
+const finishTable = balance.combat.weapons as unknown as Record<Weapon, Record<string, { finish?: FinishKind; clip?: string }>>;
+/** What the HUD calls each kind of finisher. Finishers have no names of their own until the lore gives them some. */
+export const FINISH_WORDS: Readonly<Record<FinishKind, string>> = { launch: 'Launcher', guard_break: 'Guard break', sweep: 'Sweep' };
 
-/** What a weapon's finisher does, and its name, or null for any other move. */
-export function finisherOf(move: string | null, weapon: Weapon): { kind: FinishKind; name: string } | null {
+/** What a weapon's finisher does, its words on screen and its own clip, or null for any other move. */
+export function finisherOf(move: string | null, weapon: Weapon): { kind: FinishKind; name: string; clip: string | null } | null {
   if (!move?.startsWith('finisher_')) return null;
   const spec = finishTable[weapon]?.[move];
-  return spec?.finish ? { kind: spec.finish, name: spec.name ?? move } : null;
+  return spec?.finish ? { kind: spec.finish, name: FINISH_WORDS[spec.finish], clip: spec.clip ?? null } : null;
 }
+
+/** On-screen words for a mark or burst, made of the element's own move names (marks and bursts have none of their own). */
+export function comboWords(kind: 'marked' | 'burst', rule: { by: string; burst: string }, kit: Kit): string {
+  const name = (move: string) => (finishRules.moveFor(move as never, kit).name as string | undefined) ?? move;
+  return kind === 'burst' ? `${name(rule.burst)} burst` : `${name(rule.by)} mark`;
+}
+
+/** The clip an element's burst plays when its burst move sets off a live mark. */
+export const burstClip = (element: Element): string => `burst_${element}`;
 /** Unarmed clips for the moves both styles share. */
 const bareClips: Record<string, string> = { uppercut: 'punch_uppercut', dash_strike: 'punch_combo', ground_pound: 'ground_pound' };
 const tuning = balance.combat;
@@ -74,6 +86,11 @@ export class Combat {
   element: Element = 'IGNIS';
   /** The weapon the rules judge the hero by; it picks each finisher's motion. */
   kitWeapon: Weapon = 'sword';
+  /** Whether a live mark waits for this element's burst move: then the move plays the burst's own clip. */
+  primedBurst: () => boolean = () => false;
+  /** Clips that carry the body themselves, and the body's size against the clip rig. */
+  rootMotion: RootMotion = new Map();
+  bodyScale = 1;
   private guarding = false;
   private guardSince = 0;
   /** Counts swings, so each one can strike a given target at most once. */
@@ -150,9 +167,22 @@ export class Combat {
   /** Interrupt whatever is playing with a reaction such as `hit` or `death`. */
   react(name: 'hit' | 'death'): void { this.start(name); }
 
+  /**
+   * How the current clip carries the body (m/s along its facing and to its left), or null when the clip has no
+   * root motion and the move's lunge applies instead.
+   */
+  drive(delta: number): { forward: number; side: number } | null {
+    const track = this.clip ? this.rootMotion.get(this.clip) : undefined;
+    if (!track || !this.move) return null;
+    const speed = moves[this.move]!.speed;
+    const t = this.elapsed * speed;
+    return rootVelocity(track, t, t + delta * speed, this.bodyScale * speed);
+  }
+
   /** Forward speed in m/s the current move carries the hero, or 0. */
   get lunge(): number {
     if (!this.move) return 0;
+    if (this.clip && this.rootMotion.has(this.clip)) return 0;
     // Lunges only during the first part of a move, so recoveries stay planted.
     if (this.elapsed >= this.length * tuning.lungeFraction) return 0;
     const lunge = moves[this.move]!.lunge;
@@ -282,7 +312,8 @@ export class Combat {
     const own = name.startsWith('bend_') || name === 'dash_strike' || name === 'ultimate' || this.style !== 'weapon'
       ? ELEMENT_CLIPS[this.element][name] : undefined;
     const finish = finisherOf(name, this.kitWeapon);
-    const wanted = finish ? finishClips[finish.kind] : own ?? (this.style !== 'weapon' ? (bareClips[name] ?? spec.clip) : spec.clip);
+    const burst = this.style !== 'weapon' && MARK_RULES[this.element].burst === name && this.primedBurst();
+    const wanted = finish?.clip ?? (burst ? burstClip(this.element) : own ?? (this.style !== 'weapon' ? (bareClips[name] ?? spec.clip) : spec.clip));
     const clip = this.anim.hasClip(wanted) ? wanted : spec.clip;
     this.move = name;
     this.clip = clip;

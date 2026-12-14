@@ -127,7 +127,9 @@ export class BendState {
   get primedBurst(): { mark: string; move: string; burst: string } | null {
     if (this.primed <= 0 || this.kit.hush) return null;
     const rule = MARK_RULES[this.kit.element];
-    return { mark: rule.mark, move: rules.moveFor(rule.burst, this.kit).name ?? rule.burst, burst: rule.burstName };
+    const shot = rules.moveFor(rule.by, this.kit).name ?? rule.by;
+    const move = rules.moveFor(rule.burst, this.kit).name ?? rule.burst;
+    return { mark: `${shot} mark`, move, burst: `${move} burst` };
   }
 
   /**

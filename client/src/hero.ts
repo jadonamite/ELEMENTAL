@@ -24,6 +24,7 @@ import { getDefaultCharacterConfig, getStoredCharacter, type CharacterConfig } f
 import type { Loaders } from './assets/loaders.js';
 import { AnimationPlayer } from './anim/index.js';
 import { StrikeLimbs, type StrikeLimb } from './anim/strike-limb.js';
+import type { RootMotion, RootTrack } from './anim/root-motion.js';
 import { STAFF_WEAPON, SWORD_WEAPON, heroWeaponFor, type WeaponSlotData } from './weapon.js';
 import { fitBaldric, removeBaldric } from './baldric.js';
 import { AIR_CLIPS, levelAirborneHips } from './anim/airborne.js';
@@ -72,6 +73,10 @@ export interface HeroInstance {
   getLimbWorldPosition(limb: Limb, out: Vector3): Vector3;
   /** The hand or foot a clip strikes with, read from the clip itself. */
   strikeLimbOf(clip: string): StrikeLimb | null;
+  /** Clips that carry the body themselves (finishers, bursts), by clip name. */
+  readonly rootMotion: RootMotion;
+  /** The body's size against the clip rig, which scales root motion. */
+  readonly bodyScale: number;
   /** Ignites or extinguishes elemental bending mode (Lit vs Unlit). */
   setElemental(lit: boolean, element?: string): void;
   readonly elemental: boolean;
@@ -358,11 +363,18 @@ export async function loadHero(loaders: Loaders, initialOutfit?: OutfitId): Prom
     if (clip) subclips.push(AnimationUtils.subclip(clip, name, Math.round(from * 30), Math.round(to * 30), 30));
   }
 
+  // Weapon finishers and element bursts (Mixamo, retargeted with root motion): the body is carried by their track.
+  const finisherClips = markRest(await loaders.model('/assets/characters/finishers.glb'));
+  const rootTracks = await fetch('/assets/characters/finishers.motion.json')
+    .then(r => r.ok ? r.json() as Promise<Record<string, RootTrack>> : {}).catch(() => ({}));
+  const rootMotion: RootMotion = new Map(Object.entries(rootTracks));
+
   const rawAnimationClips: readonly AnimationClip[] = [
     ...bodyClips,
     ...locomotionClips,
     ...combatClips,
     ...subclips,
+    ...finisherClips,
   ];
 
   const allClips = await kit.fitClips(config.sex, rawAnimationClips, 'hero', currentOutfit, config.person);
@@ -453,6 +465,11 @@ export async function loadHero(loaders: Loaders, initialOutfit?: OutfitId): Prom
     equipWeapon,
     getLimbWorldPosition,
     strikeLimbOf: (clip: string) => strikeLimbs.of(clip),
+    rootMotion,
+    get bodyScale(): number {
+      const pelvis = heroModel.getObjectByName('pelvis');
+      return pelvis ? pelvis.position.length() / 0.918 : 1;
+    },
     setElemental,
     get elemental(): boolean { return elemental; },
     get outfit(): OutfitId { return currentOutfit; },

@@ -4,7 +4,7 @@ import { type Object3D, type Scene, Vector3 } from 'three';
 const dodgeFrom = new Vector3(), dodgeTo = new Vector3();
 import balance from '../../shared/balance.json';
 import { createCombatRules, isBendMove, MARK_RULES, MarkBook, type ActionState, type CombatBalance, type Combatant, type Element, type Health, type Kit, type MoveId } from '../../shared/src/index.js';
-import { finisherOf, type Combat } from './combat.js';
+import { comboWords, finisherOf, type Combat } from './combat.js';
 import { Enemy, type EnemyTemplate, type VillainCast, type VillainKind } from './enemy.js';
 import { bladeTouches, inFront, limbTouchesCapsule } from './hits.js';
 import { CombatSpace, chest } from './attacks/space.js';
@@ -801,8 +801,7 @@ export class Fight {
     const at = hitPos ?? enemy.controller.position.clone().setY(enemy.controller.position.y + 1);
     const combo = this.kit.hush ? null : this.marks.landed(enemy, element, move, this.clock, result.burst);
     const finish = finisherOf(move, this.kit.weapon);
-    if (combo === 'burst') this.events.comboLanded?.('burst', MARK_RULES[element].burstName, at, element);
-    else if (combo === 'marked') this.events.comboLanded?.('marked', MARK_RULES[element].mark, at, element);
+    if (combo === 'burst' || combo === 'marked') this.events.comboLanded?.(combo, comboWords(combo, MARK_RULES[element], this.kit), at, element);
     if (finish) this.events.comboLanded?.('finisher', finish.name, at, finish.kind);
     const elemental = isBendMove(move) || (isLit && (move.startsWith('leg_') || move.startsWith('bare_')));
     if (isMonster(enemy)) {

@@ -385,24 +385,24 @@
           "damage": 30,
           "reach": 3.0,
           "cooldownSeconds": 1.6,
-          "name": "Rising Edge",
-          "finish": "launch"
+          "finish": "launch",
+          "clip": "fin_sword_launch"
         },
         "finisher_lh": {
           "kind": "attack",
           "damage": 26,
           "reach": 2.6,
           "cooldownSeconds": 1.4,
-          "name": "Pommel Break",
-          "finish": "guard_break"
+          "finish": "guard_break",
+          "clip": "fin_sword_guard_break"
         },
         "finisher_hh": {
           "kind": "attack",
           "damage": 44,
           "reach": 3.2,
           "cooldownSeconds": 2.0,
-          "name": "Reaping Arc",
-          "finish": "sweep"
+          "finish": "sweep",
+          "clip": "fin_sword_sweep"
         }
       },
       "spear": {
@@ -441,24 +441,24 @@
           "damage": 27,
           "reach": 3.8,
           "cooldownSeconds": 1.6,
-          "name": "Legreaver",
-          "finish": "sweep"
+          "finish": "sweep",
+          "clip": "fin_spear_sweep"
         },
         "finisher_lh": {
           "kind": "attack",
           "damage": 25,
           "reach": 3.6,
           "cooldownSeconds": 1.4,
-          "name": "Vault Lift",
-          "finish": "launch"
+          "finish": "launch",
+          "clip": "fin_spear_launch"
         },
         "finisher_hh": {
           "kind": "attack",
           "damage": 42,
           "reach": 4.2,
           "cooldownSeconds": 2.0,
-          "name": "Run Through",
-          "finish": "guard_break"
+          "finish": "guard_break",
+          "clip": "fin_spear_guard_break"
         }
       },
       "axe": {
@@ -497,24 +497,24 @@
           "damage": 36,
           "reach": 3.0,
           "cooldownSeconds": 1.8,
-          "name": "Shieldsplitter",
-          "finish": "guard_break"
+          "finish": "guard_break",
+          "clip": "fin_axe_guard_break"
         },
         "finisher_lh": {
           "kind": "attack",
           "damage": 32,
           "reach": 3.0,
           "cooldownSeconds": 1.7,
-          "name": "Hamstring",
-          "finish": "sweep"
+          "finish": "sweep",
+          "clip": "fin_axe_sweep"
         },
         "finisher_hh": {
           "kind": "attack",
           "damage": 54,
           "reach": 3.2,
           "cooldownSeconds": 2.2,
-          "name": "Skyfell",
-          "finish": "launch"
+          "finish": "launch",
+          "clip": "fin_axe_launch"
         }
       },
       "twin": {
@@ -553,24 +553,24 @@
           "damage": 22,
           "reach": 2.4,
           "cooldownSeconds": 1.2,
-          "name": "Scissor Rise",
-          "finish": "launch"
+          "finish": "launch",
+          "clip": "fin_twin_launch"
         },
         "finisher_lh": {
           "kind": "attack",
           "damage": 20,
           "reach": 2.2,
           "cooldownSeconds": 1.1,
-          "name": "Hook and Wrench",
-          "finish": "guard_break"
+          "finish": "guard_break",
+          "clip": "fin_twin_guard_break"
         },
         "finisher_hh": {
           "kind": "attack",
           "damage": 32,
           "reach": 2.6,
           "cooldownSeconds": 1.6,
-          "name": "Whirl",
-          "finish": "sweep"
+          "finish": "sweep",
+          "clip": "fin_twin_sweep"
         }
       },
       "staff": {
@@ -609,24 +609,24 @@
           "damage": 24,
           "reach": 3.2,
           "cooldownSeconds": 1.4,
-          "name": "Crane Rise",
-          "finish": "launch"
+          "finish": "launch",
+          "clip": "fin_staff_launch"
         },
         "finisher_lh": {
           "kind": "attack",
           "damage": 22,
           "reach": 3.2,
           "cooldownSeconds": 1.3,
-          "name": "Reed Sweep",
-          "finish": "sweep"
+          "finish": "sweep",
+          "clip": "fin_staff_sweep"
         },
         "finisher_hh": {
           "kind": "attack",
           "damage": 38,
           "reach": 3.4,
           "cooldownSeconds": 1.8,
-          "name": "Temple Strike",
-          "finish": "guard_break"
+          "finish": "guard_break",
+          "clip": "fin_staff_guard_break"
         }
       }
     },
@@ -1027,11 +1027,6 @@
           ]
         }
       }
-    },
-    "finishClips": {
-      "launch": "heavy_2",
-      "guard_break": "light_3",
-      "sweep": "heavy_1"
     },
     "marks": {
       "seconds": 4,

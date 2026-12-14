@@ -1,22 +1,18 @@
 import type { BendMoveId, Element } from './types.js';
 
-/** What each element's bend shot leaves on a target, and the move that sets it off. */
+/** What each element's bend shot leaves on a target, and the move that sets it off. Marks and bursts carry no names of their own. */
 export interface MarkRule {
-  /** The state the target is left in. */
-  readonly mark: string;
   /** The move that leaves it: every element's bend shot. */
   readonly by: BendMoveId;
   /** The move that sets it off. */
   readonly burst: BendMoveId;
-  /** What the burst is called on screen. */
-  readonly burstName: string;
 }
 
 export const MARK_RULES: Readonly<Record<Element, MarkRule>> = {
-  AQUES: { mark: 'Soaked', by: 'bend_palm', burst: 'ground_pound', burstName: 'Shatter' },
-  IGNIS: { mark: 'Heated', by: 'bend_palm', burst: 'ground_pound', burstName: 'Ignite' },
-  TERRA: { mark: 'Crusted', by: 'bend_palm', burst: 'uppercut', burstName: 'Upheave' },
-  AURA: { mark: 'Scored', by: 'bend_palm', burst: 'uppercut', burstName: 'Lift' },
+  AQUES: { by: 'bend_palm', burst: 'ground_pound' },
+  IGNIS: { by: 'bend_palm', burst: 'ground_pound' },
+  TERRA: { by: 'bend_palm', burst: 'uppercut' },
+  AURA: { by: 'bend_palm', burst: 'uppercut' },
 };
 
 export const leavesMark = (element: Element, move: string): boolean => MARK_RULES[element].by === move;

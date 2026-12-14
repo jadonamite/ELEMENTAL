@@ -59,7 +59,7 @@ import { FixedStepper, HeroController, locomotionForSpeed, movementVelocity, tur
 import { ShoulderCamera } from './camera.js';
 import { GameInput } from './input.js';
 import { Controls } from './controls/index.js';
-import { Combat, finisherOf, strikeKind, type CombatAction, type FightingStyle } from './combat.js';
+import { Combat, comboWords, finisherOf, strikeKind, type CombatAction, type FightingStyle } from './combat.js';
 import { ComboCount } from './combo-count.js';
 import { loadEnemyTemplate, villainLooks, type EnemyTemplate, type VillainKind } from './enemy.js';
 import { Fight, type HeroView } from './fight.js';
@@ -1138,6 +1138,9 @@ async function main(): Promise<void> {
     bend.hasWaterEnvironment = kitElement === 'AQUES';
     combat.element = kitElement;
     combat.kitWeapon = kit.weapon;
+    combat.rootMotion = hero.rootMotion;
+    combat.primedBurst = () => !!bend.primedBurst;
+    combat.bodyScale = hero.bodyScale;
     bend.setKit(kit);
     fightHud.setElement(isDim ? 'hush' : kitElement);
     fightHud.setElementArt(kitElement);
@@ -1872,7 +1875,7 @@ async function main(): Promise<void> {
         if (kind === 'finisher') {
           const finish = finisherOf(move, fight.kit.weapon);
           if (finish) nameCombo('finisher', finish.name, at, finish.kind);
-        } else nameCombo(kind, kind === 'burst' ? rule.burstName : rule.mark, at, kitElement);
+        } else nameCombo(kind, comboWords(kind, rule, fight.kit), at, kitElement);
       },
       onMyHit(at, damage, killed) {
         bend.gain('hit');
@@ -2263,10 +2266,13 @@ async function main(): Promise<void> {
       const stopAt = fightingStyle === 'weapon' ? balance.combat.lungeStopDistance : balance.combat.bareLungeStopDistance;
       const stop = combat.current !== 'dodge' && fight.nearestDistance(controller.position) < stopAt;
       const lunge = stop ? 0 : combat.lunge;
+      // A clip that carries the body itself never walks it into the foe it is striking.
+      const drive = combat.drive(balance.controller.fixedStep);
+      if (drive && stop) drive.forward = Math.min(0, drive.forward);
       // A shove from the boss carries the hero for a moment, whatever they are doing.
       const shoved = bossFight?.impulseFor(balance.controller.fixedStep);
       if (groundReady && !onlineSession?.crossing) controller.step(wish, shoulderCamera.yaw, shoved ? 0 : lunge, speedMultiplier,
-        shoved, rooted ? undefined : facingLock);
+        shoved, rooted ? undefined : facingLock, shoved ? undefined : drive ?? undefined);
       if (!picking) fight.step(heroView, combat, isLit);
       // Every body has moved for this tick; the world steps once.
       physics.step();
@@ -2453,7 +2459,7 @@ async function main(): Promise<void> {
     const baseSupply = isDim ? `${bend.shards} ${kitElement.toLowerCase()} shards`
       : kitElement === 'AQUES' ? `Waterskin ${bend.hasWaterEnvironment || bend.nearWater(controller.position) ? '∞ (reusable)' : `${bend.waterskin}/${balance.combat.waterskin.charges}`}${bend.healingQuality(controller.position) === 'wellspring' ? ' · Wellspring water Oasis' : bend.nearWater(controller.position) ? ' · Water source' : ''}${bend.isFullMoon ? ' · Full Moon (+50%)' : ''}` : null;
     const primed = bend.primedBurst;
-    const supply = primed ? [baseSupply, `${primed.mark}: ${primed.move} to ${primed.burst.toLowerCase()}`].filter(Boolean).join(' · ') : baseSupply;
+    const supply = primed ? [baseSupply, `${primed.mark}: ${primed.move} to burst`].filter(Boolean).join(' · ') : baseSupply;
     fightHud.setBending(bend.meter, bend.max, bend.weakBelow, supply);
     comboCount.tick(delta);
     fightHud.setCombo(comboCount.count, comboCount.named, comboCount.showing);
