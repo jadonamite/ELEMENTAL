@@ -35,7 +35,8 @@ export type StaminaAct = 'dodge' | 'jump' | 'super_jump';
 export function moveStaminaCost(move: string, t: StaminaTuning): number {
   if (move === 'dodge') return t.dodge;
   if (move.startsWith('bare_heavy') || move.startsWith('leg_heavy')) return t.heavyBody;
-  if (move.startsWith('heavy')) return t.heavyWeapon;
+  // A finisher ends on a heavy press, so it costs what a heavy does.
+  if (move.startsWith('heavy') || move.startsWith('finisher_')) return t.heavyWeapon;
   return 0;
 }
 

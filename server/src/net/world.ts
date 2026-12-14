@@ -1,5 +1,5 @@
 import { townPosition } from '../story/missionEncounter.js';
-import { FIRST_SHRINE, wakeShrine, withinLocalBounds } from '@elements/shared';
+import { FIRST_SHRINE, MarkBook, wakeShrine, withinLocalBounds } from '@elements/shared';
 import { withinWorld } from './walk.js';
 import { ServerBoss } from './boss.js';
 import type { ActionState, Element, Weapon } from '@elements/shared';
@@ -98,6 +98,7 @@ export class ServerPlayer implements Attacker {
   action: ActionState = rules.createActionState();
   swings = new Map<number, { at: number; move: string; struck: Set<string> }>();
   lastSwing = -1;
+  readonly marks = new MarkBook<string>(rules.marks.seconds);
   /** Move reports refused for covering too much ground. */
   refusedMoves = 0;
   /** The server's own count of this player's stamina, from the actions it sees. */
@@ -354,7 +355,7 @@ export class ServerPlayer implements Attacker {
 }
 
 export type WorldEvent =
-  | { type: 'hit_result'; to: string; e: string; sw: number; ok: boolean; reason?: string; damage?: number }
+  | { type: 'hit_result'; to: string; e: string; sw: number; ok: boolean; reason?: string; damage?: number; combo?: 'burst' | 'marked' }
   | { type: 'enemy_hit'; e: string; d: number; hp: number; by: string }
   | { type: 'enemy_died'; e: string; by: string; x: number; z: number }
   | { type: 'hurt'; to: string; by: string; d: number; hp: number; max: number }
@@ -439,7 +440,7 @@ export class ZoneWorld {
     if (enemy instanceof ServerBoss && this.onBossHit) {
       const { dealt, events: more } = this.onBossHit(p, enemy, damage, claim.m);
       const out: WorldEvent[] = [
-        { type: 'hit_result', to: id, e: enemy.id, sw: claim.sw, ok: true, damage: dealt },
+        { type: 'hit_result', to: id, e: enemy.id, sw: claim.sw, ok: true, damage: dealt, ...(verdict.combo ? { combo: verdict.combo } : {}) },
         { type: 'enemy_hit', e: enemy.id, d: dealt, hp: enemy.hp, by: id },
       ];
       if (p.relicLanded()) out.push({ type: 'kit_wear', to: id, part: 'relic' });
@@ -450,7 +451,7 @@ export class ZoneWorld {
     tally.set(p.accountId, (tally.get(p.accountId) ?? 0) + damage);
     this.damageBy.set(enemy.id, tally);
     const events: WorldEvent[] = [
-      { type: 'hit_result', to: id, e: enemy.id, sw: claim.sw, ok: true, damage: damage },
+      { type: 'hit_result', to: id, e: enemy.id, sw: claim.sw, ok: true, damage: damage, ...(verdict.combo ? { combo: verdict.combo } : {}) },
       { type: 'enemy_hit', e: enemy.id, d: damage, hp: enemy.hp, by: id },
     ];
     if (p.relicLanded()) events.push({ type: 'kit_wear', to: id, part: 'relic' });

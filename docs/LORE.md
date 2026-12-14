@@ -235,6 +235,28 @@ Each nation favours a weapon (IGNIS the sword, AQUES the spear or glaive, TERRA 
 - AQUES and TERRA can't hold a weapon while bending. Turning bending on puts the weapon away and they bend bare-handed; drawing the weapon turns bending off.
 - AURA bends with a weapon only if it is a staff, war fans or a glider. Any other weapon goes away while bending, as for AQUES and TERRA.
 
+### Combos (14 Dec)
+Combos open at the fourth tier, Nexus, with the meter chains.
+
+**Weapon finishers.** Three strings end in a finisher, and each weapon gives each string its own: one throws the foe up (launcher), one breaks the guard open (guard break), one takes the legs (sweep).
+
+| Weapon | Light, light, heavy | Light, heavy | Heavy, heavy |
+| --- | --- | --- | --- |
+| Sword | Rising Edge (launcher) | Pommel Break (guard break) | Reaping Arc (sweep) |
+| Spear | Legreaver (sweep) | Vault Lift (launcher) | Run Through (guard break) |
+| Axe | Shieldsplitter (guard break) | Hamstring (sweep) | Skyfell (launcher) |
+| Staff | Crane Rise (launcher) | Reed Sweep (sweep) | Temple Strike (guard break) |
+| Twin blades | Scissor Rise (launcher) | Hook and Wrench (guard break) | Whirl (sweep) |
+
+**Mark and burst.** Each element's bend shot leaves a mark on the one it hits for a few seconds; the element's burst move sets it off for more damage. Marks belong to the one who left them.
+
+| Element | Shot | Mark | Burst move | Burst |
+| --- | --- | --- | --- | --- |
+| AQUES | Lash | Soaked | Freeze | Shatter: the water freezes and breaks, holding the foe |
+| IGNIS | Cinder | Heated | Fire Slam | Ignite: the foe catches and burns |
+| TERRA | Stone Shot | Crusted | Spire | Upheave: the crust heaves the foe skyward |
+| AURA | Air Blade | Scored | Updraft | Lift: the wind takes the foe high |
+
 ### Hands and legs
 Bare-handed fighting uses fists and kicks as equal styles: faster and closer than a weapon, shorter reach. A Lit player bends more strongly bare-handed than with a weapon in hand.
 

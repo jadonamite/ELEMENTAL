@@ -71,7 +71,8 @@ export interface OutfitMsg {
   error?: string;
 }
 
-export interface HitResultMsg { e: string; sw: number; ok: boolean; reason?: string; damage?: number }
+/** `combo` says the blow left a mark or set one off, judged from the server's own record of marks. */
+export interface HitResultMsg { e: string; sw: number; ok: boolean; reason?: string; damage?: number; combo?: 'burst' | 'marked' }
 export interface EnemyHitMsg { e: string; d: number; hp: number; by: string }
 export interface EnemyDiedMsg { e: string; by: string; x: number; z: number }
 export interface HurtMsg { by: string; d: number; hp: number; max: number }

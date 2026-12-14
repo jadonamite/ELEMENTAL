@@ -190,3 +190,22 @@ test('feet bending: leg kicks when Lit map to elemental bending moves and apply 
 });
 
 
+
+test('a mark primes the burst: it chains for the mark\'s life at half a link, then lapses', () => {
+  const bend = new BendState({ element: 'AQUES', weapon: 'spear' }, 7, () => [new Vector3()]);
+  for (let i = 0; i < 13; i++) bend.gain('hit');
+  bend.begin('bend_palm', true, here);
+  bend.noteMark();
+  assert.deepEqual(bend.primedBurst, { mark: 'Soaked', move: 'Freeze', burst: 'Shatter' });
+  // Past the usual chain window, but inside the mark: Freeze chains anyway and costs half.
+  bend.tick(2, here);
+  const before = bend.meter;
+  const go = bend.begin('ground_pound', false, here);
+  assert.equal(go.go && go.chained, true);
+  assert.equal(before - bend.meter, balance.combat.meter.chainCost / 2);
+  bend.spendMark();
+  assert.equal(bend.primedBurst, null);
+  bend.noteMark();
+  bend.tick(balance.combat.marks.seconds + 0.1, here);
+  assert.equal(bend.primedBurst, null);
+});

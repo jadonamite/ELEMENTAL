@@ -261,3 +261,52 @@ test('Forged hit: a move above the player\'s tier is refused; a move within it l
   const light = world.hit('T', hit('light_1', 2, now + 0.1), now + 0.15)[0]!;
   assert.equal(light.type === 'hit_result' && light.ok, true, JSON.stringify(light));
 });
+
+test('Mark and burst: the server keeps the mark, and only a real mark makes Fire Slam a burst', () => {
+  // Fire Slam alone, as a baseline.
+  const plain = arena();
+  const p1 = plain.world.hit('A', hit('ground_pound', 1, 10), 10.02)[0]!;
+  assert.equal(p1.type === 'hit_result' && p1.ok, true, JSON.stringify(p1));
+  const slam = plain.hound.tune.maxHealth - plain.hound.hp;
+
+  // A claim cannot make itself a burst: extra fields are ignored.
+  const forged = arena();
+  const f1 = forged.world.hit('A', hit('ground_pound', 1, 10, { combo: 'burst', marked: true }), 10.02)[0]!;
+  assert.equal(f1.type === 'hit_result' && f1.combo, undefined);
+  assert.equal(forged.hound.tune.maxHealth - forged.hound.hp, slam);
+
+  // Cinder marks; Fire Slam then sets the mark off for more.
+  const { world, hound } = arena();
+  const mark = world.hit('A', hit('bend_palm', 1, 10), 10.02)[0]!;
+  assert.equal(mark.type === 'hit_result' && mark.combo, 'marked', JSON.stringify(mark));
+  const before = hound.hp;
+  const burst = world.hit('A', hit('ground_pound', 2, 10.5), 10.52)[0]!;
+  assert.equal(burst.type === 'hit_result' && burst.combo, 'burst', JSON.stringify(burst));
+  const dealt = before - hound.hp;
+  assert.ok(dealt > slam, `burst ${dealt} beats plain ${slam}`);
+  assert.ok(Math.abs(dealt - Math.round(slam * balance.combat.marks.burstScale)) <= 1);
+});
+
+test('Mark and burst: a mark runs out, and belongs to the player who left it', () => {
+  const { world, hound } = arena();
+  world.hit('A', hit('bend_palm', 1, 10), 10.02);
+  world.join('B', other, 10);
+  world.move('B', { t: 10, x: 0, y: 0, z: 6, vx: 0, vz: 0, f: 0, a: 'idle', r: 1 }, 10);
+  const theirs = world.hit('B', hit('uppercut', 1, 10.3), 10.32)[0]!;
+  assert.equal(theirs.type === 'hit_result' && theirs.combo, undefined, 'B cannot set off A\'s mark');
+  const late = 10 + balance.combat.marks.seconds + 0.5;
+  world.move('A', { t: late, x: 0, y: 0, z: 6, vx: 0, vz: 0, f: 0, a: 'idle', r: 1 }, late);
+  hound.history.push(late, hound.x, hound.z, Math.PI);
+  const r = world.hit('A', hit('ground_pound', 2, late), late + 0.02)[0]!;
+  assert.equal(r.type === 'hit_result' && r.ok, true, JSON.stringify(r));
+  assert.equal(r.type === 'hit_result' && r.combo, undefined, 'expired');
+});
+
+test('Finisher: lands through the rules with its own numbers and cooldown, and costs a heavy\'s stamina', () => {
+  const { world, hound } = arena();
+  const first = world.hit('A', hit('finisher_hh', 1, 10), 10.02)[0]!;
+  assert.equal(first.type === 'hit_result' && first.ok, true, JSON.stringify(first));
+  assert.equal(hound.tune.maxHealth - hound.hp, balance.combat.weapons.sword.finisher_hh.damage);
+  const again = world.hit('A', hit('finisher_hh', 2, 10.4), 10.42)[0]!;
+  assert.equal(again.type === 'hit_result' && again.reason, 'cooldown');
+});

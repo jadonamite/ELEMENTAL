@@ -351,6 +351,47 @@ button.purse-coin:hover { filter: brightness(1.2); }
   width: 1px;
   background: rgb(246 238 226 / 0.6);
 }
+/* The hit string: a count right of centre, the last named blow under it. */
+.combo-count {
+  position: absolute;
+  right: max(var(--space-16), env(safe-area-inset-right));
+  top: 34%;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  color: rgb(246 238 226);
+  text-shadow: 0 2px 8px rgb(0 0 0 / 0.85);
+  text-align: right;
+}
+.combo-count[hidden] { display: none; }
+.combo-hits { font: var(--font-weight-bold) 48px/1 var(--font-family-display); font-variant-numeric: tabular-nums; }
+.combo-label {
+  font: var(--font-size-xs)/1 var(--font-family-body);
+  letter-spacing: var(--letter-spacing-widest);
+  text-transform: uppercase;
+  color: rgb(214 200 180);
+}
+.combo-count.single .combo-hits, .combo-count.single .combo-label { visibility: hidden; }
+.combo-name {
+  grid-column: 1 / -1;
+  margin-top: var(--space-1);
+  font: var(--font-weight-bold) var(--font-size-lg)/1 var(--font-family-display);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+  color: var(--meter-colour, rgb(246 238 226));
+}
+.combo-name:empty { display: none; }
+.combo-name[data-kind="finisher"] { color: rgb(246 222 170); }
+.combo-name[data-kind="marked"] { font-size: var(--font-size-sm); opacity: 0.85; }
+.combo-name[data-kind="burst"] { font-size: var(--font-size-2xl); }
+.combo-name[data-detail="aques"] { color: var(--color-aques-glow-bright); }
+.combo-name[data-detail="ignis"] { color: var(--color-ignis-glow); }
+.combo-name[data-detail="terra"] { color: var(--color-terra-glow); }
+.combo-name[data-detail="aura"] { color: var(--color-aura-glow, rgb(232 236 240)); }
+.combo-count.bump .combo-hits { animation: combo-bump 180ms ease-out; }
+@keyframes combo-bump { from { transform: scale(1.25); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .combo-count.bump .combo-hits { animation: none; } }
 #fight-hud[data-element="ignis"] { --meter-colour: var(--color-ignis-glow); }
 #fight-hud[data-element="aques"] { --meter-colour: var(--color-aques-glow-bright); }
 #fight-hud[data-element="terra"] { --meter-colour: var(--color-terra-glow); }

@@ -1,7 +1,9 @@
 import { BEND_MOVE_IDS, ELEMENTS, MOVE_IDS, STARTER_MOVE_IDS, WEAPONS, WEAPON_MOVE_IDS } from './types.js';
+import { setsOffMark } from './marks.js';
 import type { ActionState, BendMoveId, CombatBalance, CombatSituation, Combatant, Element, Health, HitInput, HitResult, Kit, MoveDefinition, MoveId, MoveStartResult, Position, RejectionReason, Weapon, WeaponMoveId } from './types.js';
 export * from './types.js';
 export * from './stamina.js';
+export * from './marks.js';
 
 // Mathematical identities, not adjustable combat tuning.
 const ZERO = 0;
@@ -62,6 +64,8 @@ export function createCombatRules(balance: CombatBalance) {
   const tiers = { names: [...balance.tiers.names], required: { ...balance.tiers.required }, bendScale: { ...balance.tiers.bendScale } };
   const bendWithWeapon = balance.bendWithWeapon ? { ...balance.bendWithWeapon } : undefined;
   const situationalCounters = balance.situationalCounters ? { ...balance.situationalCounters } : undefined;
+  const marks = { ...balance.marks };
+  if (!positive(marks.seconds) || !positive(marks.burstScale)) invalid();
   if (!ELEMENTS.every(e => isWeapon(nationWeapon[e])) || !positive(meter.max) || !nonnegative(meter.chainCost) ||
       !positive(meter.weakScale) || !nonnegative(meter.chainBonus) || !positive(parry.window) || !positive(parry.hushWindow) ||
       !positive(spark.damageScale) || !positive(spark.cooldownSeconds) || tiers.names.length === ZERO) invalid();
@@ -154,7 +158,7 @@ export function createCombatRules(balance: CombatBalance) {
     return { accepted: true, state: recordAction(state, moveId, now, undefined, now) };
   }
   /** Commit target and state together, serially, in the server's attacker/target records. */
-  function checkHit({ attacker, target, moveId, now, state, swingAt: named, isLit = false, bendScale: scale = ONE, chained = false, situation }: HitInput): HitResult {
+  function checkHit({ attacker, target, moveId, now, state, swingAt: named, isLit = false, bendScale: scale = ONE, chained = false, marked = false, situation }: HitInput): HitResult {
     const swingAt = named ?? now;
     if (!validCombatant(attacker) || !validCombatant(target) || !nonnegative(now) || !validState(state) ||
         !nonnegative(swingAt) || swingAt > now || !positive(scale)) return { accepted: false, reason: 'invalid_input' };
@@ -174,12 +178,14 @@ export function createCombatRules(balance: CombatBalance) {
     if (!sameSwing && !(chained && isBendMove(moveId)) && lastUse !== undefined && swingAt - lastUse < cooldownDuration) return { accepted: false, reason: 'cooldown' };
     const situationMult = calculateSituationalMultiplier(attacker.element, target.element, situation);
     const fullMoonMult = (attacker.element === 'AQUES' && (situation?.isFullMoon || situation?.lunarPhase === 'full_moon')) ? 4 : ONE;
-    const grossDamage = move.damage * (isLit ? litDamageMultiplier : ONE) * (isBendMove(moveId) ? scale : ONE) * situationMult * fullMoonMult;
+    const burst = marked && setsOffMark(kit.element, moveId) && !kit.hush;
+    const grossDamage = move.damage * (isLit ? litDamageMultiplier : ONE) * (isBendMove(moveId) ? scale : ONE) * situationMult * fullMoonMult *
+      (burst ? marks.burstScale : ONE);
     const spent = state.damageHistory.reduce((sum, hit) => now - hit.at < rules.damageWindowSeconds ? sum + hit.damage : sum, ZERO);
     if (!nonnegative(grossDamage) || !nonnegative(spent)) return { accepted: false, reason: 'invalid_input' };
     if (spent + grossDamage > rules.maxDamagePerSecond * rules.damageWindowSeconds) return { accepted: false, reason: 'damage_cap' };
     const health = applyDamage(target.health, calculateDamage(grossDamage, target.armour));
-    return { accepted: true, damage: target.health.current - health.current,
+    return { accepted: true, damage: target.health.current - health.current, burst,
       target: { ...target, health }, state: recordAction(state, moveId, now, grossDamage, swingAt) };
   }
   /** Dodge only consumes its cooldown here; invulnerability belongs to the fight simulation. */
@@ -253,10 +259,14 @@ export function createCombatRules(balance: CombatBalance) {
     const weak = value < meter.weakBelow || value < cost;
     return { meter: weak ? Math.max(ZERO, value - cost) : value - cost, strength: weak ? meter.weakScale : ONE };
   }
-  /** A bending move chained straight from another; null when the meter or tier can't pay for it. */
-  function chainBend(value: number, link: number, tier: number): { meter: number; damageScale: number } | null {
-    if (!tierAllows('chain', tier) || value < meter.chainCost) return null;
-    return { meter: value - meter.chainCost, damageScale: (ONE + meter.chainBonus) ** link };
+  /**
+   * A bending move chained straight from another; null when the meter or tier can't pay for it.
+   * A burst chained into a live mark pays half a link.
+   */
+  function chainBend(value: number, link: number, tier: number, burst = false): { meter: number; damageScale: number } | null {
+    const cost = burst ? meter.chainCost / 2 : meter.chainCost;
+    if (!tierAllows('chain', tier) || value < cost) return null;
+    return { meter: value - cost, damageScale: (ONE + meter.chainBonus) ** link };
   }
 
   function parryWindow(hush = false): number { return hush ? parry.hushWindow : parry.window; }
@@ -305,5 +315,6 @@ export function createCombatRules(balance: CombatBalance) {
     litCooldownMultiplier,
     calculateSituationalMultiplier,
     situationalCounters,
+    marks,
   };
 }

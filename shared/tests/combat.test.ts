@@ -432,3 +432,75 @@ test('scars cap healing: inflictScars adds scars and heal cannot exceed maximum 
   assert.equal(overHealed.current, 70);
 });
 
+
+test('finishers: every weapon ends each string in its own named finisher, one of each kind', () => {
+  for (const weapon of ['sword', 'spear', 'axe', 'twin', 'staff'] as const) {
+    const kit = { element: 'IGNIS' as const, weapon };
+    const kinds = (['finisher_llh', 'finisher_lh', 'finisher_hh'] as const).map(id => combat.moveFor(id, kit));
+    assert.deepEqual(kinds.map(m => m.finish).sort(), ['guard_break', 'launch', 'sweep'], weapon);
+    for (const m of kinds) assert.ok(m.name && m.name.length > 2, `${weapon} finisher is named`);
+    // A finisher thrown on its own never out-damages the heavy it replaces, so skipping the string buys nothing.
+    const heavy = combat.moveFor('heavy_1', kit);
+    for (const m of kinds) assert.ok(m.damage / m.cooldownSeconds <= heavy.damage / heavy.cooldownSeconds, `${weapon} ${m.name}`);
+  }
+  assert.equal(combat.tierAllows('finisher_llh', 3), false);
+  assert.equal(combat.tierAllows('finisher_llh', 4), true);
+});
+
+test('finishers land through the same rules: reach, cooldown and the damage cap', () => {
+  const finisher = mv('finisher_hh');
+  const hit = accepted(input({ moveId: 'finisher_hh' }));
+  assert.equal(hit.damage, finisher.damage);
+  rejects(input({ moveId: 'finisher_hh', target: { ...fighter('AURA'), position: { x: finisher.reach + 1, y: 0, z: 0 } } }), 'out_of_reach');
+  rejects(input({ moveId: 'finisher_hh', now: 0.5, state: hit.state }), 'cooldown');
+  const full = { lastActionAt: 0, cooldowns: {}, damageHistory: [{ at: 0, damage: 100 - finisher.damage + 1 }] };
+  rejects(input({ moveId: 'finisher_hh', state: full }), 'damage_cap');
+});
+
+test('burst: only the element\'s burst move on a marked target hits harder, and the cap still holds', () => {
+  const ignis = combat.defaultKit('IGNIS');
+  const slam = combat.moveFor('ground_pound', ignis).damage;
+  const plain = accepted(input({ moveId: 'ground_pound' }));
+  assert.equal(plain.burst, false);
+  const burst = accepted(input({ moveId: 'ground_pound', marked: true }));
+  assert.equal(burst.burst, true);
+  // Pinned cap of 100 a second: the burst is clipped by health, not the cap, at this size.
+  assert.equal(burst.damage, Math.min(100, slam * balance.combat.marks.burstScale));
+  // A mark set off by the wrong move does nothing extra.
+  const sweep = accepted(input({ moveId: 'bend_sweep', marked: true }));
+  assert.equal(sweep.burst, false);
+  // TERRA and AURA set theirs off with the rising move.
+  assert.equal(accepted(input({ attacker: fighter('TERRA'), moveId: 'uppercut', marked: true })).burst, true);
+  assert.equal(accepted(input({ attacker: fighter('AURA'), moveId: 'ground_pound', marked: true })).burst, false);
+  // The cap counts the burst's full size.
+  const nearCap = { lastActionAt: 0, cooldowns: {}, damageHistory: [{ at: 0, damage: 100 - slam }] };
+  assert.equal(combat.checkHit(input({ moveId: 'ground_pound', state: nearCap })).accepted, true);
+  rejects(input({ moveId: 'ground_pound', state: nearCap, marked: true }), 'damage_cap');
+  // The Hush never bend, so never burst.
+  assert.equal(combat.checkHit(input({ attacker: { ...fighter(), hush: true }, moveId: 'ground_pound', marked: true })).accepted, false);
+});
+
+test('chainBend: a burst chained into a live mark pays half a link', () => {
+  const full = combat.chainBend(100, 1, 7)!;
+  const burst = combat.chainBend(100, 1, 7, true)!;
+  assert.equal(100 - burst.meter, (100 - full.meter) / 2);
+  assert.equal(burst.damageScale, full.damageScale);
+  assert.equal(combat.chainBend(balance.combat.meter.chainCost / 2, 1, 7), null);
+  assert.ok(combat.chainBend(balance.combat.meter.chainCost / 2, 1, 7, true));
+});
+
+test('MarkBook: a bend shot marks, the burst spends it, and marks run out', async () => {
+  const { MarkBook } = await import('../src/index.js');
+  const book = new MarkBook<string>(4);
+  assert.equal(book.armed('a', 'AQUES', 'ground_pound', 0), false);
+  assert.equal(book.landed('a', 'AQUES', 'bend_palm', 0, false), 'marked');
+  assert.equal(book.on('a', 1), 'AQUES');
+  assert.equal(book.armed('a', 'AQUES', 'ground_pound', 3.9), true);
+  assert.equal(book.armed('a', 'AQUES', 'uppercut', 1), false, 'Freeze shatters a soak; nothing else does');
+  assert.equal(book.armed('b', 'AQUES', 'ground_pound', 1), false, 'marks belong to their target');
+  assert.equal(book.armed('a', 'AQUES', 'ground_pound', 4.1), false, 'expired');
+  book.landed('a', 'AQUES', 'bend_palm', 5, false);
+  assert.equal(book.landed('a', 'AQUES', 'ground_pound', 6, true), 'burst');
+  assert.equal(book.armed('a', 'AQUES', 'ground_pound', 6.1), false, 'one burst per mark');
+  assert.equal(book.landed('a', 'AQUES', 'light_1', 7, false), null);
+});

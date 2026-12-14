@@ -59,7 +59,8 @@ import { FixedStepper, HeroController, locomotionForSpeed, movementVelocity, tur
 import { ShoulderCamera } from './camera.js';
 import { GameInput } from './input.js';
 import { Controls } from './controls/index.js';
-import { Combat, strikeKind, type CombatAction, type FightingStyle } from './combat.js';
+import { Combat, finisherOf, strikeKind, type CombatAction, type FightingStyle } from './combat.js';
+import { ComboCount } from './combo-count.js';
 import { loadEnemyTemplate, villainLooks, type EnemyTemplate, type VillainKind } from './enemy.js';
 import { Fight, type HeroView } from './fight.js';
 import { inFront } from './hits.js';
@@ -72,7 +73,7 @@ import { BendingEffects, type BendingType } from './bending-fx.js';
 import { OpeningFlow, getStoredDrawing, type DrawingResult } from './opening.js';
 import type { CharacterConfig } from './creator/index.js';
 import type { Enemy } from './enemy.js';
-import { createCombatRules, ELEMENTS, isBendMove, NIGHT_FROM, SINDR_STREET_BOUNDS, sindrSentryDistance, sindrStreet, type BendMoveId, type CombatBalance, type Element, type Kit, type MoveId } from '../../shared/src/index.js';
+import { createCombatRules, ELEMENTS, isBendMove, MARK_RULES, WEAPONS, NIGHT_FROM, SINDR_STREET_BOUNDS, sindrSentryDistance, sindrStreet, type BendMoveId, type CombatBalance, type Element, type Kit, type MoveId } from '../../shared/src/index.js';
 import { BendState, type BendRefusal } from './bend-state.js';
 import { ElementEffects } from './fx/elements.js';
 import { FighterSelect, lastFighter, type FighterChoice } from './ui/fighter-select.js';
@@ -579,9 +580,27 @@ async function main(): Promise<void> {
   const TURN_IN_PLACE_ANGLE = Math.PI / 3;
   const TURN_IN_PLACE_SECONDS = 0.6;
 
+  const comboCount = new ComboCount();
+  /** A named combo blow: the HUD names it, a burst also flares the element and slows the moment. */
+  const nameCombo = (kind: 'finisher' | 'marked' | 'burst', name: string, at: Vector3, detail: string): void => {
+    comboCount.name(kind, name, detail);
+    if (kind === 'marked') { bend.noteMark(); return; }
+    if (kind === 'burst') {
+      bend.spendMark();
+      bending.spawnHitBurst(at, heroElement);
+      bending.spawnHitBurst(at.clone().setY(at.y + 0.6), heroElement);
+      hitStop = Math.max(hitStop, 0.14);
+      shoulderCamera.shake(0.32);
+      return;
+    }
+    hitStop = Math.max(hitStop, 0.11);
+    shoulderCamera.shake(0.26);
+  };
   const fight = new Fight(zone ? null : await villains, physics.world, scene, {
+    comboLanded: nameCombo,
     heroHit(blocked) {
       hurtAt = performance.now();
+      if (!blocked) comboCount.broken();
       if (blocked) bend.gain('blocked');
       else mending.left = 0;
       shoulderCamera.shake(blocked ? 0.15 : 0.25);
@@ -641,6 +660,7 @@ async function main(): Promise<void> {
     },
     enemyHit(_enemy, killed, damage = 35, hitPos, isCrit = false, elemental = false) {
       bend.gain('hit');
+      comboCount.land();
       const isHeavy = isCrit || combat.current?.startsWith('heavy') || combat.current === 'uppercut' || combat.current === 'ground_pound';
       hitStop = killed ? 0.12 : isHeavy ? 0.09 : 0.06;
       shoulderCamera.shake(killed ? 0.35 : isHeavy ? 0.24 : 0.14);
@@ -660,6 +680,7 @@ async function main(): Promise<void> {
     },
     monsterHit(hound, killed, damage, at, weakSpot, elemental) {
       bend.gain('hit');
+      comboCount.land();
       hitStop = killed ? 0.12 : 0.06;
       shoulderCamera.shake(killed ? 0.35 : 0.14);
       sound.playImpact(killed, false);
@@ -1105,15 +1126,18 @@ async function main(): Promise<void> {
   let heldWeapon: string = 'sword';
   /** Gives the fight, the moves and the HUD the hero's element, weapon and role. */
   const applyKit = (): void => {
-    const weapon = heroWeaponFor({ element: kitElement, hush: isDim });
+    // Offline only, ?weapon= picks the weapon the rules judge by (for trying each weapon's finishers); online the server decides.
+    const asked = playingOnline ? undefined : WEAPONS.find(w => w === params.get('weapon'));
+    const weapon = asked ?? heroWeaponFor({ element: kitElement, hush: isDim });
     const kit: Kit = { element: kitElement, weapon, hush: isDim };
-    // AURA carries the staff; everyone else the sword.
+    // AURA carries the staff; everyone else the sword (there is no spear or axe model yet).
     if (weapon !== heldWeapon) { heldWeapon = weapon; void hero.equipWeapon(weapon === 'staff' ? STAFF_WEAPON : SWORD_WEAPON); }
     fight.kit = kit;
     fight.isFullMoon = isFullMoon;
     bend.isFullMoon = fight.isFullMoon;
     bend.hasWaterEnvironment = kitElement === 'AQUES';
     combat.element = kitElement;
+    combat.kitWeapon = kit.weapon;
     bend.setKit(kit);
     fightHud.setElement(isDim ? 'hush' : kitElement);
     fightHud.setElementArt(kitElement);
@@ -1843,8 +1867,16 @@ async function main(): Promise<void> {
       loadAvatar: (outfit) => loadHero(assets, outfit),
       loadHound: () => loadHoundTemplate(assets),
       villains,
+      onMyCombo(kind, move, at) {
+        const rule = MARK_RULES[kitElement];
+        if (kind === 'finisher') {
+          const finish = finisherOf(move, fight.kit.weapon);
+          if (finish) nameCombo('finisher', finish.name, at, finish.kind);
+        } else nameCombo(kind, kind === 'burst' ? rule.burstName : rule.mark, at, kitElement);
+      },
       onMyHit(at, damage, killed) {
         bend.gain('hit');
+        comboCount.land();
         hitStop = killed ? 0.12 : 0.06;
         if (killed) markKill(false);
         shoulderCamera.shake(killed ? 0.35 : 0.14);
@@ -2420,7 +2452,11 @@ async function main(): Promise<void> {
     fightHud.setStamina(sustain.stamina.share, shoulderCamera.fight > 0, sustain.flashing, sustain.stamina.winded);
     const baseSupply = isDim ? `${bend.shards} ${kitElement.toLowerCase()} shards`
       : kitElement === 'AQUES' ? `Waterskin ${bend.hasWaterEnvironment || bend.nearWater(controller.position) ? '∞ (reusable)' : `${bend.waterskin}/${balance.combat.waterskin.charges}`}${bend.healingQuality(controller.position) === 'wellspring' ? ' · Wellspring water Oasis' : bend.nearWater(controller.position) ? ' · Water source' : ''}${bend.isFullMoon ? ' · Full Moon (+50%)' : ''}` : null;
-    fightHud.setBending(bend.meter, bend.max, bend.weakBelow, baseSupply);
+    const primed = bend.primedBurst;
+    const supply = primed ? [baseSupply, `${primed.mark}: ${primed.move} to ${primed.burst.toLowerCase()}`].filter(Boolean).join(' · ') : baseSupply;
+    fightHud.setBending(bend.meter, bend.max, bend.weakBelow, supply);
+    comboCount.tick(delta);
+    fightHud.setCombo(comboCount.count, comboCount.named, comboCount.showing);
     fightHud.setPurse(zone ? (forcedCarry ?? townEconomy?.carried?.chroma ?? null) : null);
     shoulderCamera.update(drawn, delta, reducedMotion.matches);
     nationIntro?.applyCamera(camera, delta, reducedMotion.matches);

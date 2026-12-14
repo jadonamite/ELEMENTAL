@@ -3,7 +3,7 @@ import type { AnimationPlayer } from './anim/index.js';
 import { SWORD_WEAPON, type WeaponSlotData } from './weapon.js';
 import { ELEMENT_CLIPS } from './element-moves.js';
 import type { StrikeLimb } from './anim/strike-limb.js';
-import type { Element } from '../../shared/src/index.js';
+import type { Element, FinishKind, FinisherId, Weapon } from '../../shared/src/index.js';
 
 /** Moves every style maps the same way: bending slots, the ultimate and the Hush spark. */
 const sharedOpeners: Partial<Record<CombatAction, string>> = {
@@ -36,6 +36,20 @@ export function strikeKind(move: string | null, style: FightingStyle = 'weapon')
 }
 
 interface MoveSpec { clip: string; next?: string; lunge: number; speed: number }
+
+/** The finisher a heavy press turns into when it follows this weapon move. */
+const FINISHER_AFTER: Readonly<Record<string, FinisherId>> = {
+  light_1: 'finisher_lh', light_2: 'finisher_llh', heavy_1: 'finisher_hh',
+};
+const finishTable = balance.combat.weapons as unknown as Record<Weapon, Record<string, { finish?: FinishKind; name?: string }>>;
+const finishClips = balance.combat.finishClips as Record<FinishKind, string>;
+
+/** What a weapon's finisher does, and its name, or null for any other move. */
+export function finisherOf(move: string | null, weapon: Weapon): { kind: FinishKind; name: string } | null {
+  if (!move?.startsWith('finisher_')) return null;
+  const spec = finishTable[weapon]?.[move];
+  return spec?.finish ? { kind: spec.finish, name: spec.name ?? move } : null;
+}
 /** Unarmed clips for the moves both styles share. */
 const bareClips: Record<string, string> = { uppercut: 'punch_uppercut', dash_strike: 'punch_combo', ground_pound: 'ground_pound' };
 const tuning = balance.combat;
@@ -58,6 +72,8 @@ export class Combat {
   private weapon: WeaponSlotData = SWORD_WEAPON;
   /** Picks the element's own clips for its bending moves. */
   element: Element = 'IGNIS';
+  /** The weapon the rules judge the hero by; it picks each finisher's motion. */
+  kitWeapon: Weapon = 'sword';
   private guarding = false;
   private guardSince = 0;
   /** Counts swings, so each one can strike a given target at most once. */
@@ -184,6 +200,8 @@ export class Combat {
       this.start(openerMove);
       return true;
     }
+    // One press per window: a second never overwrites the move already queued; the caller buffers it for the next.
+    if (this.queued) return false;
     const spec = moves[this.move]!;
     const inWindow = this.elapsed >= this.length * (1 - tuning.comboWindow);
     if (inWindow) {
@@ -196,6 +214,9 @@ export class Combat {
             return true;
           }
         } else if (action === 'heavy') {
+          // A heavy press after a light or the first heavy ends the string in the weapon's finisher, once the tier opens it.
+          const finisher = FINISHER_AFTER[this.move];
+          if (finisher && this.ready(finisher)) { this.queued = finisher; return true; }
           const list = this.weapon.moves.heavy;
           const idx = list.indexOf(this.move);
           if (idx >= 0 && idx + 1 < list.length) {
@@ -260,7 +281,8 @@ export class Combat {
     // Bending moves play the element's own clips; without a weapon the shared moves use unarmed ones.
     const own = name.startsWith('bend_') || name === 'dash_strike' || name === 'ultimate' || this.style !== 'weapon'
       ? ELEMENT_CLIPS[this.element][name] : undefined;
-    const wanted = own ?? (this.style !== 'weapon' ? (bareClips[name] ?? spec.clip) : spec.clip);
+    const finish = finisherOf(name, this.kitWeapon);
+    const wanted = finish ? finishClips[finish.kind] : own ?? (this.style !== 'weapon' ? (bareClips[name] ?? spec.clip) : spec.clip);
     const clip = this.anim.hasClip(wanted) ? wanted : spec.clip;
     this.move = name;
     this.clip = clip;
