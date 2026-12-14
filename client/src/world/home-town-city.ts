@@ -62,10 +62,10 @@ const STYLES: Record<HomeNation, Style> = {
   },
   AURA: {
     wall: 'pale_stone', band: 'lime_plaster', cap: 'pale_stone', cloth: 'aura_cloth', timber: 'raw_timber',
-    heart: 'pale_stone', ground: 'pale_stone', tile: 'roof_tile_charcoal', ranks: ['merchant', 'common', 'guild', 'merchant', 'common', 'noble'],
-    street: [{ w: 1.4, surface: 'pale_stone' }, { w: 0.9, surface: 'river_cobbles' }, { w: 5.4, surface: 'pale_stone' },
-      { w: 0.9, surface: 'river_cobbles' }, { w: 1.4, surface: 'pale_stone' }],
-    lane: [{ w: 0.8, surface: 'river_cobbles' }, { w: 2.4, surface: 'pale_stone' }, { w: 0.8, surface: 'river_cobbles' }],
+    heart: 'limestone_flags', ground: 'limestone_flags', tile: 'roof_tile_charcoal', ranks: ['merchant', 'common', 'guild', 'merchant', 'common', 'noble'],
+    street: [{ w: 1.4, surface: 'limestone_flags' }, { w: 0.9, surface: 'river_cobbles' }, { w: 5.4, surface: 'limestone_flags' },
+      { w: 0.9, surface: 'river_cobbles' }, { w: 1.4, surface: 'limestone_flags' }],
+    lane: [{ w: 0.8, surface: 'river_cobbles' }, { w: 2.4, surface: 'limestone_flags' }, { w: 0.8, surface: 'river_cobbles' }],
     wet: 0.2,
   },
 };

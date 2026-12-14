@@ -43,7 +43,7 @@ export function paveStreet(b: WorldBuilder, s: StreetSpec, rand: () => number): 
   for (const k of s.strips) {
     const cx = x - k.w / 2;
     b.box(k.surface, cx, -T / 2 + 0.005, L / 2, k.w, T, L);
-    if (k.surface === 'worn_flagstones') flags.push([cx, k.w]);
+    if (k.surface === 'worn_flagstones' || k.surface === 'limestone_flags') flags.push([cx, k.w]);
     x -= k.w;
   }
   const clear = (a: number, pad: number): boolean => (s.keepClear ?? []).every(([c0, c1]) => a < c0 - pad || a > c1 + pad);

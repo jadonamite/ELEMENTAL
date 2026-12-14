@@ -95,7 +95,7 @@ const VIEWS = [
     ['hjall', 'main-east', '18,0,1.57', '16,2.6,-2,60,1.6,0'],
   ].map(([town, tag, view, cam]) => ({ town, name: `cmp-${town}-${tag}`, view, extra: { cam } })),
 ];
-const HOURS = [{ tag: 'day', night: 0 }, { tag: 'dusk', night: 0.5 }].filter((h) => !process.env.SHOTS_HOURS || process.env.SHOTS_HOURS.split(',').includes(h.tag));
+const HOURS = [{ tag: 'day', night: 0 }, { tag: 'dusk', night: 0.5 }, { tag: 'night', night: 1 }].filter((h) => !process.env.SHOTS_HOURS || process.env.SHOTS_HOURS.split(',').includes(h.tag));
 const out = outDir ? join(root, outDir) : join(root, 'screens');
 
 async function up() {

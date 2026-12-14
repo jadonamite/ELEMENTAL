@@ -24,7 +24,7 @@ export type Surface =
   | 'moss' | 'terracotta'
   | 'worn_flagstones' | 'ash_plaster' | 'dirt_verge' | 'indigo_cloth' | 'raw_timber' | 'river_cobbles'
   | 'ochre_stone' | 'ochre_cloth' | 'sail_cloth' | 'ochre_rock' | 'pale_rock' | 'sand_plaster' | 'ochre_dirt'
-  | 'aura_cloth' | 'sky_cloth';
+  | 'aura_cloth' | 'sky_cloth' | 'limestone_flags';
 
 /** Maps surface aliases into a consolidated canonical material to minimize draw calls. */
 export function resolveSurface(surface: Surface, low = false): Surface {
@@ -38,7 +38,7 @@ export function resolveSurface(surface: Surface, low = false): Surface {
   // TERRA's ochre canvas and AURA's pale sailcloth are the indigo cloth's weave, coloured per vertex.
   if (surface === 'ochre_cloth' || surface === 'sail_cloth' || surface === 'aura_cloth' || surface === 'sky_cloth') surface = 'indigo_cloth';
   if (low) {
-    if (surface === 'worn_flagstones' || surface === 'river_cobbles') return 'basalt_cobblestone';
+    if (surface === 'worn_flagstones' || surface === 'river_cobbles' || surface === 'limestone_flags') return 'basalt_cobblestone';
     if (surface === 'pale_stone') return 'ashlar_stone_blocks';
     if (surface === 'cooled_lava_crust' || surface === 'dirt_verge' || surface === 'packed_dirt_road' || surface === 'moss') return 'ash_cinder_ground';
     if (surface === 'lime_plaster' || surface === 'ash_plaster' || surface === 'terracotta' || surface === 'indigo_cloth') return 'sooted_plaster';
@@ -116,6 +116,9 @@ export const LOOKS: Record<Surface, SurfaceLook> = {
   // Rauk's houses: lime plaster washed with the canyon's sand; its streets' dust, warm and fine.
   sand_plaster: { tile: 3.5, tint: 0xdcb88e, scan: 0.246, albedo: 0.3, normalScale: 0.8, source: 'clean_plaster' },
   ochre_dirt: { tile: 4, tint: 0xb48c66, scan: 0.046, albedo: 0.15, source: 'packed_dirt_road' },
+  // Hjall's streets: the flagstone scan cut from the heights' limestone, pale but as dark underfoot as any paving,
+  // so the street sits below its walls by day and takes the night like Sindr's does.
+  limestone_flags: { tile: 7, tint: 0xd2cabb, scan: 0.276, albedo: 0.19, normalScale: 0.65, source: 'worn_flagstones' },
   sail_cloth: { tile: 1.6, tint: 0xe4ddca, scan: 0.246, albedo: 0.42, normalScale: 0.4, source: 'clean_plaster' },
   // AURA's own awning cloth: bleached linen, cooler and whiter than sailcloth (AURA's colour is pale white), and the
   // pale sky-blue it is edged with, so a white awning still reads against Hjall's white limestone and plaster.
