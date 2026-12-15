@@ -117,6 +117,7 @@
   },
   "combat": {
     "fade": 0.08,
+    "chainFade": 0.16,
     "comboWindow": 0.4,
     "chainAfterHit": 0.1,
     "hitLead": 0.22,
@@ -127,31 +128,31 @@
         "clip": "light_1",
         "next": "light_2",
         "lunge": 2.0,
-        "speed": 1.0
+        "speed": 1.6
       },
       "light_2": {
         "clip": "light_2",
         "next": "light_3",
         "lunge": 2.0,
-        "speed": 1.0
+        "speed": 1.6
       },
       "light_3": {
         "clip": "light_3",
         "next": "light_4",
         "lunge": 2.0,
-        "speed": 1.0
+        "speed": 1.6
       },
       "heavy_1": {
         "clip": "heavy_1",
         "next": "heavy_2",
         "lunge": 1.5,
-        "speed": 0.95
+        "speed": 1.35
       },
       "heavy_2": {
         "clip": "heavy_2",
         "next": "heavy_3",
         "lunge": 1.5,
-        "speed": 0.95
+        "speed": 1.35
       },
       "uppercut": {
         "clip": "uppercut",
@@ -166,7 +167,7 @@
       "dash_strike": {
         "clip": "dash_strike",
         "lunge": 8.0,
-        "speed": 1.2
+        "speed": 1.35
       },
       "dodge": {
         "clip": "dodge",
@@ -241,35 +242,35 @@
       "shard_spark": {
         "clip": "cast_shoot",
         "lunge": 0.3,
-        "speed": 1.2
+        "speed": 1.35
       },
       "light_4": {
         "clip": "light_3",
         "next": "light_5",
         "lunge": 2.5,
-        "speed": 1.0
+        "speed": 1.6
       },
       "light_5": {
         "clip": "heavy_2",
         "lunge": 2.5,
-        "speed": 1.0
+        "speed": 1.6
       },
       "heavy_3": {
         "clip": "heavy_1",
         "next": "heavy_4",
         "lunge": 1.5,
-        "speed": 0.95
+        "speed": 1.35
       },
       "heavy_4": {
         "clip": "heavy_2",
         "lunge": 1.5,
-        "speed": 0.9
+        "speed": 1.35
       },
       "bend_palm_2": {
         "clip": "cast",
         "next": "bend_palm_3",
         "lunge": 0.3,
-        "speed": 1.2
+        "speed": 1.35
       },
       "bend_palm_3": {
         "clip": "cast",

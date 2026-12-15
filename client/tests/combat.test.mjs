@@ -21,9 +21,11 @@ test('an early press is held and plays once the blow has landed, cutting the rec
   assert.ok(combat.press('light'));
   combat.update(0.05);
   assert.ok(combat.press('light'), 'pressed before the hit: held');
-  combat.update(0.2);
+  // The held press opens just after the hit, in real seconds at the move's playback speed.
+  const opens = (0.3 + balance.combat.chainAfterHit) / balance.combat.moves.light_1.speed;
+  combat.update(opens - 0.05 - 0.02);
   assert.equal(combat.current, 'light_1', 'still swinging: the blow has not landed');
-  combat.update(0.2);
+  combat.update(0.04);
   assert.equal(combat.current, 'light_2', 'just after the hit, the next blow starts');
   assert.deepEqual(anim.played, ['chain_sword_light_1', 'chain_sword_light_2']);
 });

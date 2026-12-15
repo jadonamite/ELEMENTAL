@@ -303,6 +303,16 @@ export class Combat {
     return null;
   }
 
+  /** Whether `next` is the blow right after `move` in one of the weapon's chains (the pair the clips are joined for). */
+  private follows(move: string, next: string): boolean {
+    if (this.style !== 'weapon') return false;
+    for (const chain of [this.weapon.moves.light, this.weapon.moves.heavy]) {
+      const i = chain.indexOf(move);
+      if (i >= 0 && chain[i + 1] === next) return true;
+    }
+    return false;
+  }
+
   /** How far the current clip's blow lands off the body's facing (radians); 0 for any clip that strikes straight ahead. */
   get aim(): number { return (this.clipName && this.rootMotion.get(this.clipName)?.aim) || 0; }
 
@@ -313,6 +323,9 @@ export class Combat {
   private get opensAt(): number {
     const hit = this.clipName ? this.hitTimes.get(this.clipName) : undefined;
     const speed = this.move ? moves[this.move]!.speed : 1;
+    // The next blow of the same chain leaves at the frame measured to meet its entry pose.
+    const exit = this.queued && this.follows(this.move!, this.queued) && this.clipName ? this.rootMotion.get(this.clipName)?.exitAt : undefined;
+    if (exit !== undefined) return Math.min(this.length, exit / speed);
     if (hit !== undefined) return Math.min(this.length, (hit + tuning.chainAfterHit) / speed);
     return this.length * (1 - tuning.comboWindow);
   }
@@ -327,10 +340,10 @@ export class Combat {
     // Death holds its last pose until the hero respawns.
     if (this.elapsed < this.length || this.move === 'death') return false;
     const next = this.queued;
+    if (next && this.ready(next)) { this.start(next); return true; }
     this.move = null;
     this.clipName = null;
     this.queued = null;
-    if (next && this.ready(next)) { this.start(next); return true; }
     return false;
   }
 
@@ -346,14 +359,18 @@ export class Combat {
     const burst = this.style !== 'weapon' && MARK_RULES[this.element].burst === name && this.primedBurst();
     const wanted = chained ?? (burst ? burstClip(this.element) : own ?? (this.style !== 'weapon' ? (bareClips[name] ?? spec.clip) : spec.clip));
     const clip = this.anim.hasClip(wanted) ? wanted : spec.clip;
+    // A blow chained from the one before enters its clip where its pose meets the last one's, skipping its own windup.
+    const joined = chained && this.move && this.follows(this.move, name) ? this.rootMotion.get(clip)?.enterAt : undefined;
+    const from = joined ?? 0;
     this.move = name;
     this.clipName = clip;
-    this.elapsed = 0;
+    // Elapsed counts from the clip's start, so hit times and root motion read the clip's own seconds.
+    this.elapsed = from / spec.speed;
     this.queued = null;
     this.swing++;
     this.swingAt = this.clock;
     this.length = this.anim.duration(clip) / spec.speed;
-    this.anim.playOnce(clip, tuning.fade);
+    this.anim.playOnce(clip, joined !== undefined ? tuning.chainFade : tuning.fade, from);
     this.anim.setSpeed(clip, spec.speed);
     this.onStart?.(name, this.swingAt);
   }
