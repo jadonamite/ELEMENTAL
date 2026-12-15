@@ -7,6 +7,7 @@ import {
   standClear,
   standOff,
   STREET_CHALLENGE,
+  gangEntryBearing,
 } from '@elements/shared';
 import { getDatabase } from '../db.js';
 import { ServerEnemy } from './enemies.js';
@@ -219,8 +220,7 @@ export class ServerStreetChallenges {
 
   private spawnChallenger(player: ServerPlayer, world: ZoneWorld): void {
     const posInSindr = toSindrLocal(world.zone, player);
-    const facing = player.facing + Math.PI;
-    const rawPos = standOff(posInSindr, facing, this.options.approachDistance);
+    const rawPos = standOff(posInSindr, gangEntryBearing(player.facing, 0), this.options.approachDistance);
     const clearPos = standClear(rawPos.x, rawPos.z);
     const roomPos = fromSindrLocal(world.zone, clearPos);
 
@@ -244,8 +244,7 @@ export class ServerStreetChallenges {
   private spawnGangMates(player: ServerPlayer, world: ZoneWorld): void {
     const posInSindr = toSindrLocal(world.zone, player);
     for (let i = 0; i < this.options.gangMatesCount; i++) {
-      const angle = player.facing + Math.PI + (i - 0.5) * 0.9;
-      const rawPos = standOff(posInSindr, angle, this.options.approachDistance);
+      const rawPos = standOff(posInSindr, gangEntryBearing(player.facing, i + 1), this.options.approachDistance);
       const clearPos = standClear(rawPos.x, rawPos.z);
       const roomPos = fromSindrLocal(world.zone, clearPos);
 
