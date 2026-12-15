@@ -1,4 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
+import type { Strike } from './enemy.js';
 import { type Object3D, type Scene, Vector3 } from 'three';
 
 const dodgeFrom = new Vector3(), dodgeTo = new Vector3();
@@ -50,6 +51,9 @@ export interface HeroView {
   /** World-space blade ends this frame. */
   bladeBase: Vector3;
   bladeTip: Vector3;
+  /** The left-hand blade of a pair, when the hero holds two. */
+  offBase?: Vector3 | undefined;
+  offTip?: Vector3 | undefined;
   handR?: Vector3;
   handL?: Vector3;
   footR?: Vector3;
@@ -778,7 +782,8 @@ export class Fight {
         connects = !!path && (limbTouchesCapsule(path[0], size, body.feet, body.height, body.radius, path[1])
           || (!!knee && limbTouchesCapsule(knee, size, body.feet, body.height, body.radius, path[1])));
       } else if (limb === 'blade') {
-        connects = bladeTouches(hero.bladeBase, hero.bladeTip, body.feet, body.height, body.radius);
+        connects = bladeTouches(hero.bladeBase, hero.bladeTip, body.feet, body.height, body.radius)
+          || (!!hero.offBase && !!hero.offTip && bladeTouches(hero.offBase, hero.offTip, body.feet, body.height, body.radius));
       } else if (limb === 'area') {
         let reach = 2.8;
         try { reach = rules.moveFor(move as MoveId, this.kit).reach; } catch { /* not a rules move */ }
@@ -796,6 +801,9 @@ export class Fight {
         contact instanceof Vector3 ? contact : undefined);
     }
   }
+
+  /** Where the blow now landing meets the foe (side and height), read off the hero's clip; set by the game. */
+  strikeOf?: (move: string) => Strike | undefined;
 
   /** The rules judge a hero move that reached a villain, then the villain takes it. */
   private landHeroMove(enemy: Enemy | Monster, move: string, from: Vector3, isLit: boolean, swingAt: number,
@@ -836,7 +844,7 @@ export class Fight {
       else this.villainBurns.set(enemy, { burnRemaining: seconds, tickAccumulator: 0 });
     }
     const prevHp = enemy.health.current;
-    const killed = enemy.hurt(result.target.health, move, from, isLit);
+    const killed = enemy.hurt(result.target.health, move, from, isLit, this.strikeOf?.(move), hitPos);
     const damageDealt = Math.max(1, Math.round(prevHp - result.target.health.current));
     const isCrit = isLit || result.burst || !!finish || move.startsWith('heavy') || move === 'uppercut' || move === 'ground_pound' || move === 'ultimate';
     if (killed) {

@@ -11,6 +11,14 @@ export interface RootTrack {
   readonly aim?: number;
   /** How far from where the blow began its weapon lands at the hit (metres); the body closes to it before striking. */
   readonly reach?: number;
+  /** Which side of the foe a weapon blow comes into (from the foe's view), from the blade's sweep at the hit. */
+  readonly hitSide?: 'left' | 'right' | 'front';
+  /** How high the blow lands on a standing foe. */
+  readonly hitHeight?: 'head' | 'body' | 'legs';
+  /** Clip seconds a chained blow starts at: where its pose best meets the blow before it as that one is cut short. */
+  readonly enterAt?: number;
+  /** Clip seconds this blow hands over to the next one of its chain, when chained. */
+  readonly exitAt?: number;
 }
 export type RootMotion = ReadonlyMap<string, RootTrack>;
 

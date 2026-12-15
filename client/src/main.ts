@@ -78,7 +78,7 @@ import { createCombatRules, ELEMENTS, isBendMove, MARK_RULES, WEAPONS, NIGHT_FRO
 import { BendState, type BendRefusal } from './bend-state.js';
 import { ElementEffects } from './fx/elements.js';
 import { FighterSelect, lastFighter, type FighterChoice } from './ui/fighter-select.js';
-import { heroWeaponFor, STAFF_WEAPON, SWORD_WEAPON } from './weapon.js';
+import { heroWeaponFor, weaponSlotFor } from './weapon.js';
 import { TownEconomy } from './economy/town-economy.js';
 import { talkToAgent } from './economy/api.js';
 import { ContextAction } from './ui/context-action.js';
@@ -1141,9 +1141,12 @@ async function main(): Promise<void> {
     const asked = playingOnline ? undefined : WEAPONS.find(w => w === params.get('weapon'));
     const weapon = asked ?? heroWeaponFor({ element: kitElement, hush: isDim });
     const kit: Kit = { element: kitElement, weapon, hush: isDim };
-    // AURA carries the staff; everyone else the sword (there is no spear or axe model yet).
-    if (weapon !== heldWeapon) { heldWeapon = weapon; void hero.equipWeapon(weapon === 'staff' ? STAFF_WEAPON : SWORD_WEAPON); }
+    if (weapon !== heldWeapon) { heldWeapon = weapon; void hero.equipWeapon(weaponSlotFor(weapon)); }
     fight.kit = kit;
+    fight.strikeOf = (move) => {
+      const track = combat.current === move ? hero.rootMotion.get(combat.clip ?? '') : undefined;
+      return track?.hitSide ? { side: track.hitSide, height: track.hitHeight } : undefined;
+    };
     fight.isFullMoon = isFullMoon;
     bend.isFullMoon = fight.isFullMoon;
     bend.hasWaterEnvironment = kitElement === 'AQUES';
@@ -1388,7 +1391,7 @@ async function main(): Promise<void> {
   }
   /** The nation's master and their training: in Sindr, or in a home town, where the first walk ends at the post coach. */
   const buildIntro = (life: SindrLifeSystem, opts: Pick<NationIntroOptions, 'onTrainingComplete' | 'beforeUnlock' | 'home'>): NationIntroFlow => {
-    const starter = heroWeaponFor({ element: kitElement, hush: isDim }) === 'staff' ? STAFF_WEAPON : SWORD_WEAPON;
+    const starter = weaponSlotFor(heroWeaponFor({ element: kitElement, hush: isDim }));
     return new NationIntroFlow({
       scene, loaders: assets, nation: kitElement, isDim: () => isDim,
       controller, shoulderCamera, input, combat, fight, sound,
@@ -1644,7 +1647,7 @@ async function main(): Promise<void> {
       set armedWith(val: 'weapon' | 'hands' | 'legs') { armedWith = val; applyStyle(); },
       get armedWith() { return armedWith; },
       triggerAttack(act: CombatAction) { attack(act); },
-      blade: () => ({ base: bladeBase, tip: bladeTip }),
+      blade: () => ({ base: bladeBase, tip: bladeTip, offBase: hero.offHand ? offBase : null, offTip: hero.offHand ? offTip : null }),
     });
   }
 
@@ -1845,12 +1848,21 @@ async function main(): Promise<void> {
   const gripBase = new Vector3();
   const staffAxis = new Vector3();
   /** The weapon's striking segment in world space: grip to tip, and for a staff, which strikes with both ends, butt to tip. */
+  const offBase = new Vector3();
+  const offTip = new Vector3();
   const placeBlade = (): void => {
     hero.sword.localToWorld(bladeBase.copy(hero.bladeBase));
     hero.sword.localToWorld(bladeTip.copy(hero.bladeTip));
+    const off = hero.offHand;
+    if (off) { off.localToWorld(offBase.copy(hero.offBladeBase)); off.localToWorld(offTip.copy(hero.offBladeTip)); }
+    heroView.offBase = off ? offBase : undefined;
+    heroView.offTip = off ? offTip : undefined;
     if (gripShaft.weapon !== hero.weaponSlot.id) {
       gripShaft.weapon = hero.weaponSlot.id;
-      gripShaft.range = shaftRange(hero.sword, hero.bladeBase, hero.bladeTip, hero.weaponSlot.type === 'staff');
+      const type = hero.weaponSlot.type;
+      gripShaft.range = shaftRange(hero.sword, hero.bladeBase, hero.bladeTip, type === 'staff' || type === 'spear');
+      // A spear is held along its shaft, never on its head.
+      if (type === 'spear') gripShaft.range = [gripShaft.range[0], Math.min(gripShaft.range[1], hero.bladeTip.distanceTo(hero.bladeBase) - 0.3)];
     }
     if (hero.weaponSlot.type === 'staff') bladeBase.addScaledVector(staffAxis.subVectors(bladeTip, bladeBase).normalize(), gripShaft.range[0]);
   };
@@ -2451,7 +2463,7 @@ async function main(): Promise<void> {
     // Two-handed blows close the free hand on the shaft wherever the clip brings it to the weapon.
     // A new outfit brings a new skeleton: follow it.
     if (gripHand && gripHand.hand !== hero.handL) gripHand = GripHand.for(hero.model);
-    if (gripHand && fightingStyle === 'weapon' && sword.armed && hero.sword.visible && combat.current && combat.cancellable) {
+    if (gripHand && !hero.offHand && fightingStyle === 'weapon' && sword.armed && hero.sword.visible && combat.current && combat.cancellable) {
       hero.sword.localToWorld(gripBase.copy(hero.bladeBase));
       if (gripHand.apply(gripBase, bladeTip, gripShaft.range) > 0) hero.model.updateMatrixWorld(true);
     }

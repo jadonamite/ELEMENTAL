@@ -27,6 +27,12 @@ const AIR_GRAVITY = 2.4;
 const FLIGHT_CLIP_SPEED = 1.8;
 const { height, radius } = balance.controller;
 
+/** Where a blow meets the foe, from the foe's own view: the side it comes from and the height it lands at. */
+export interface Strike { side?: 'left' | 'right' | 'front' | undefined; height?: 'head' | 'body' | 'legs' | undefined }
+
+/** A reaction starts on the frame the blow lands: the blend in is this short. */
+const REACT_FADE = 0.05;
+
 type EnemyState = 'spawn' | 'challenge' | 'chase' | 'circle' | 'attack' | 'cast' | 'stagger' | 'standing' | 'flee' | 'dead';
 
 /**
@@ -106,7 +112,7 @@ function huskClips(clips: AnimationClip[]): AnimationClip[] {
 /** `oneAFrame` (after play) fetches every file side by side, then builds the variants in turn (one a frame). */
 export async function loadEnemyTemplate(loaders: Loaders, oneAFrame = false): Promise<EnemyTemplate> {
   const load = (path: string) => loaders.model(path);
-  const [body, huskSet, mixamo, combat, unarmedA, unarmedB, street, ...weaponAssets] = await Promise.all([
+  const [body, huskSet, mixamo, combat, unarmedA, unarmedB, street, reactions, ...weaponAssets] = await Promise.all([
     load('/assets/characters/hero.glb'),
     load('/assets/characters/enemy.glb'),
     load('/assets/characters/mixamo.glb').catch(() => null),
@@ -114,15 +120,17 @@ export async function loadEnemyTemplate(loaders: Loaders, oneAFrame = false): Pr
     load('/assets/characters/unarmed_a.glb'),
     load('/assets/characters/unarmed_b.glb'),
     load('/assets/characters/townsfolk_mixamo.glb').catch(() => null),
+    load('/assets/characters/reactions.glb').catch(() => null),
     ...[SWORD_WEAPON, KNIFE_WEAPON, DESERTER_WEAPON, CLUB_WEAPON].map(slot => load(slot.assetPath)),
   ]);
   // Walking, hits and death come from the hero's own clips; mixamo adds flying death and standing recovery.
-  for (const pack of [body, huskSet, mixamo, combat, unarmedA, unarmedB, street]) if (pack) markRest(pack);
+  for (const pack of [body, huskSet, mixamo, combat, unarmedA, unarmedB, street, reactions]) if (pack) markRest(pack);
   const own = body.animations.filter(c => ['idle', 'walk', 'run', 'hit', 'death', 'cast'].includes(c.name));
   const clips = [
     ...own, ...combat.animations, ...unarmedA.animations, ...unarmedB.animations,
     ...huskClips(huskSet.animations), ...(mixamo?.animations ?? []),
     ...(street?.animations.filter(c => c.name === 'challenge_idle') ?? []),
+    ...(reactions?.animations ?? []),
   ];
 
   const kit = bodyKit(loaders);
@@ -196,6 +204,8 @@ export class Enemy {
   private castCooldown = 0;
   private thrown: VillainCast | null = null;
   private slowScale = 1;
+  /** A knockdown in progress gets up when it ends. */
+  private getUpNext = false;
   private slowLeft = 0;
 
   constructor(
@@ -355,7 +365,13 @@ export class Enemy {
       case 'spawn':
       case 'stagger':
       case 'standing':
-        if (this.timer >= this.length) this.state = 'chase';
+        if (this.timer >= this.length) {
+          if (this.getUpNext && this.anim.hasClip('react_getup')) {
+            this.getUpNext = false;
+            this.state = 'standing';
+            this.once('react_getup', 1.5, 0.2);
+          } else this.state = 'chase';
+        }
         break;
       case 'chase':
       case 'circle': {
@@ -451,7 +467,7 @@ export class Enemy {
    * Take a hit already accepted by the rules.
    * Plays stagger or flying knockback depending on attack weight. Returns true if it killed.
    */
-  hurt(health: Health, moveId = 'light_1', attackerPos?: Vector3, isLit = false): boolean {
+  hurt(health: Health, moveId = 'light_1', attackerPos?: Vector3, isLit = false, strike?: Strike, hitPos?: Vector3): boolean {
     const here = this.controller.position;
     const dir = new Vector3();
     if (attackerPos) {
@@ -547,9 +563,14 @@ export class Enemy {
     this.health = health;
     this.flash = 0.08;
 
+    // The answer to the stroke: which side it came from, where it landed and how hard it was.
+    const answer = this.reactionTo(moveId, isHeavy, isChainHeavy, isFlying, strike, hitPos);
+    if (answer) { clip = answer.clip; animSpeed = answer.speed; }
+    this.getUpNext = answer?.clip === 'react_knockdown';
+
     if (health.current > 0) {
       this.state = 'stagger';
-      this.once(clip, animSpeed);
+      this.once(clip, animSpeed, answer ? REACT_FADE : 0.12);
       return false;
     }
 
@@ -568,6 +589,39 @@ export class Enemy {
     // The body stops blocking the hero as soon as it falls.
     this.controller.collider.setEnabled(false);
     return true;
+  }
+
+  /**
+   * The reaction clip for a blow, or null to keep the generic one: light presses flinch by side and height, the third and
+   * fourth rock the head harder, chain heavies stagger the foe on the spot, and a chain's last blow knocks them down.
+   */
+  private reactionTo(moveId: string, finisher: boolean, chainHeavy: boolean, flying: boolean, strike?: Strike, hitPos?: Vector3): { clip: string; speed: number } | null {
+    if (flying) return null;
+    const side = strike?.side ?? this.sideOf(hitPos);
+    const height = strike?.height ?? this.heightOf(hitPos);
+    const s = side === 'left' ? 'l' : side === 'right' ? 'r' : 'f';
+    const pick = (clip: string, speed: number) => this.anim.hasClip(clip) ? { clip, speed } : null;
+    if (finisher) return pick('react_knockdown', 1.25);
+    if (chainHeavy) return pick(`react_heavy_${s}`, 1.35);
+    const mid = moveId === 'light_3' || moveId === 'light_4';
+    if (height === 'legs') return pick('react_legs', 1.3);
+    if (height === 'head') return pick(mid ? `react_mid_${s}` : `react_head_${s}`, mid ? 1.15 : 1.25);
+    return pick(`react_body_${s}`, mid ? 1.1 : 1.3);
+  }
+
+  /** The side of the body a contact point is on, from the foe's view, once it faces the attacker. */
+  private sideOf(at?: Vector3): Strike['side'] {
+    if (!at) return 'front';
+    const f = this.controller.facing, p = this.controller.position;
+    const left = (at.x - p.x) * Math.cos(f) - (at.z - p.z) * Math.sin(f);
+    return left > 0.15 ? 'left' : left < -0.15 ? 'right' : 'front';
+  }
+
+  /** Head, body or legs, by how high above the feet a contact point is. */
+  private heightOf(at?: Vector3): Strike['height'] {
+    if (!at) return 'body';
+    const up = at.y - this.controller.position.y;
+    return up > 1.42 ? 'head' : up < 0.72 ? 'legs' : 'body';
   }
 
   /** Per drawn frame: animation, position between physics steps, flash and sinking. */
@@ -621,10 +675,10 @@ export class Enemy {
     this.model.removeFromParent();
   }
 
-  private once(clip: string, speed: number): void {
+  private once(clip: string, speed: number, fade = 0.12): void {
     this.timer = 0;
     this.length = this.anim.duration(clip) / speed;
-    this.anim.playOnce(clip, 0.12);
+    this.anim.playOnce(clip, fade);
     this.anim.setSpeed(clip, speed);
   }
 
