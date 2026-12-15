@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { STREET_CHALLENGE } from '@elements/shared';
+import { STREET_CHALLENGE, gangEntryBearing } from '@elements/shared';
 import type { CombatSpace } from '../attacks/space.js';
 import type { Enemy } from '../enemy.js';
 import type { ContextOffer } from '../ui/context-action.js';
@@ -7,13 +7,15 @@ import type { ContextOffer } from '../ui/context-action.js';
 /** Quiet seconds in the streets before the first challenge, and between challenges. */
 const FIRST_CHALLENGE = STREET_CHALLENGE.firstWait;
 const BETWEEN_CHALLENGES = STREET_CHALLENGE.betweenWait;
-/** A challenger comes from out of sight, this far away. */
+/** The gang walks in from this far down the street. */
 const APPROACH_FROM = STREET_CHALLENGE.approachDistance;
 /** Walk this far from a challenger and the challenge is refused. */
 const REFUSE_DISTANCE = STREET_CHALLENGE.refuseDistance;
 /** Seconds into an accepted fight before the challenger's gang mates arrive, and how many come. */
 const GANG_ARRIVES = STREET_CHALLENGE.gangArrivesSeconds;
 const GANG_MATES = STREET_CHALLENGE.gangMatesCount;
+/** How far above or below the hero's street a gang member may start, metres (a kerb or a few steps). */
+const LEVEL = 0.8;
 /** A guard sees a brawl inside this distance with a clear line. */
 const GUARD_SIGHT = STREET_CHALLENGE.guardSightRange;
 
@@ -93,7 +95,7 @@ export class StreetChallenges {
       this.fightTime += dt;
       if (!this.gangCalled && this.fightTime >= GANG_ARRIVES) {
         this.gangCalled = true;
-        for (let i = 0; i < GANG_MATES; i++) this.fighters.push(this.o.spawnVillain(this.outOfSight(hero, heroFacing, i)));
+        for (let i = 0; i < GANG_MATES; i++) this.fighters.push(this.o.spawnVillain(this.entry(hero, heroFacing, i + 1)));
         this.o.notice('The rest of the gang runs in.');
         const caller = this.challenger?.alive ? this.challenger : this.fighters[this.fighters.length - 1];
         if (caller) this.o.say(caller, 'gang_arrives');
@@ -110,7 +112,7 @@ export class StreetChallenges {
   }
 
   private offer(hero: Vector3, heroFacing: number): void {
-    const challenger = this.o.spawnVillain(this.outOfSight(hero, heroFacing, 0));
+    const challenger = this.o.spawnVillain(this.entry(hero, heroFacing, 0));
     challenger.challenge();
     this.challenger = challenger;
     this.fighters = [challenger];
@@ -131,9 +133,20 @@ export class StreetChallenges {
     if (answered && this.challenger) this.o.say(this.challenger, 'challenge_accepted');
   }
 
-  /** A spot behind the hero that the world lets someone walk out of, as far back as it allows. */
-  private outOfSight(hero: Vector3, heroFacing: number, i: number): Vector3 {
-    return this.o.space.standOff(hero, heroFacing + Math.PI + (i - 0.5) * 0.9, APPROACH_FROM, new Vector3());
+  /**
+   * Where gang member `i` walks in from: down the street along its lane, as far as the street lets someone walk out
+   * of, and no further than the street stays level with the hero's (never at the foot of a drop they can't climb).
+   */
+  private entry(hero: Vector3, heroFacing: number, i: number): Vector3 {
+    const bearing = gangEntryBearing(heroFacing, i);
+    const out = this.o.space.standOff(hero, bearing, APPROACH_FROM, new Vector3());
+    const sx = Math.sin(bearing), sz = Math.cos(bearing);
+    for (let d = Math.hypot(out.x - hero.x, out.z - hero.z); d > 1; d -= 1) {
+      const x = hero.x + sx * d, z = hero.z + sz * d;
+      const floor = this.o.space.floor(x, hero.y + LEVEL, z, 2 * LEVEL);
+      if (floor !== null && Math.abs(floor - hero.y) <= LEVEL) return out.set(x, floor, z);
+    }
+    return out.copy(hero);
   }
 
   private guardSees(hero: Vector3): boolean {

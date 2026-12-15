@@ -234,9 +234,23 @@ export const STREET_CHALLENGE = {
   approachDistance: 16,
   refuseDistance: 22,
   gangArrivesSeconds: 4,
-  gangMatesCount: 2,
+  gangMatesCount: 5,
+  /** Radians between neighbouring lanes the gang walks in along, at either end of the street. */
+  gangLaneSpread: 0.35,
   guardSightRange: 25,
 };
+
+/**
+ * The bearing a member of a street gang walks in from. The challenger (0) comes straight down the street ahead
+ * of the hero, where he can be seen; mates alternate behind and ahead, each end of the street filling its lanes
+ * from the middle outwards.
+ */
+export function gangEntryBearing(heroFacing: number, index: number): number {
+  const behind = index % 2 === 1;
+  const lane = behind ? (index + 1) / 2 : index / 2 + 1;
+  const offset = (lane % 2 === 0 ? -1 : 1) * Math.floor(lane / 2) * STREET_CHALLENGE.gangLaneSpread;
+  return heroFacing + (behind ? Math.PI : 0) + offset;
+}
 
 /** Sindr Master's Sparring Yard location, triggers, and spawns. */
 export const SINDR_SPARRING_YARD = {

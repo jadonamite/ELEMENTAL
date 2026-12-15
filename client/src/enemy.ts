@@ -21,6 +21,8 @@ import { CLUB_WEAPON, DESERTER_WEAPON, KNIFE_WEAPON, SWORD_WEAPON } from './weap
 import { gripAligned, palmSocket, snapToSocket } from './weapon-mount.js';
 
 const tuning = balance.enemy;
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+const feintWait = (): number => tuning.feintEvery[0]! + Math.random() * (tuning.feintEvery[1]! - tuning.feintEvery[0]!);
 /** Gravity multiplier while launched, so bodies arc up and drop instead of drifting. */
 const AIR_GRAVITY = 2.4;
 /** The flying-death clip has its own 0.87 s flight; played faster it lands with the physics. */
@@ -33,7 +35,7 @@ export interface Strike { side?: 'left' | 'right' | 'front' | undefined; height?
 /** A reaction starts on the frame the blow lands: the blend in is this short. */
 const REACT_FADE = 0.05;
 
-type EnemyState = 'spawn' | 'challenge' | 'chase' | 'circle' | 'attack' | 'cast' | 'stagger' | 'standing' | 'flee' | 'dead';
+type EnemyState = 'spawn' | 'challenge' | 'chase' | 'circle' | 'feint' | 'attack' | 'cast' | 'stagger' | 'standing' | 'flee' | 'dead';
 
 /**
  * How a villain fights. Brawlers use fists, the armed carry a sword or club, benders throw
@@ -195,7 +197,14 @@ export class Enemy {
   private length = 0;
   private struck = false;
   private cooldown = 0;
-  private orbit = Math.random() < 0.5 ? 1 : -1;
+  /** A street corner to make for first when the hero cannot be reached in a straight line, set by the fight. */
+  via: Vector3 | null = null;
+  /** The place on the ring around the hero this foe holds while it waits for a turn (a bearing), set by the fight. */
+  ringSlot: number | null = null;
+  /** Where in its slow sway across its ring place this foe is, as a phase. */
+  private swayAt = Math.random() * Math.PI * 2;
+  /** Seconds settled in its ring place before the next fake swing. */
+  private feintIn = feintWait();
   private readonly materials: MeshStandardMaterial[] = [];
   private readonly knockbackVelocity = new Vector3();
   private isAirborne = false;
@@ -306,14 +315,21 @@ export class Enemy {
   /** Spawning villains (husks still climbing out) can't be hit yet. */
   get hittable(): boolean { return this.state !== 'dead' && this.state !== 'spawn'; }
   get attacking(): boolean { return this.state === 'attack' || this.state === 'cast'; }
+  /** In the fight: neither walking up to talk, running off, climbing out of the ground nor dead. */
+  get fighting(): boolean { return this.state !== 'spawn' && this.state !== 'challenge' && this.state !== 'flee' && this.state !== 'dead'; }
+  /** Within this distance of the hero a foe is at its place in the fight and may be given a turn. */
+  get reach(): number { return (this.fit.keepDistance ?? tuning.circleRadius) + 1.5; }
+  /** Could start an attack now if given a turn. */
+  get ready(): boolean {
+    return (this.state === 'chase' || this.state === 'circle') && this.cooldown === 0 && (this.fit.cast === undefined || this.castCooldown === 0);
+  }
   /** Feet that landed since last asked, for step sounds. */
   get steps(): number | undefined { return this.anim.takeLanded(); }
   /** Seconds since death, for sinking and removal. */
   get deadFor(): number { return this.state === 'dead' ? this.timer : 0; }
 
   /**
-   * One physics step. `mayAttack` is the director's permission, so only one
-   * villain swings or casts at a time. Returns true on the step its melee swing lands; casts are taken with takeCast().
+   * One physics step. `mayAttack` is the director's permission: only foes holding a turn swing or cast. Returns true on the step its melee swing lands; casts are taken with takeCast().
    */
   step(quarry: Quarry, mayAttack: boolean): boolean {
     const dt = balance.controller.fixedStep;
@@ -394,18 +410,45 @@ export class Enemy {
           this.once(fit.cast!, fit.castSpeed ?? 1);
           break;
         }
-        // Waiting villains hold a ring around the hero instead of crowding in; benders hold further out.
+        // Waiting villains hold their place on the ring around the hero instead of crowding in; benders hold further out.
         const circleAt = fit.keepDistance ?? tuning.circleRadius;
         this.state = fit.keepDistance !== undefined
           ? (distance <= circleAt + 1 ? 'circle' : 'chase')
           : (distance <= circleAt && !mayAttack ? 'circle' : 'chase');
-        // movementVelocity walks toward -yaw's forward, so yaw is the bearing turned around.
+        // movementVelocity walks toward -yaw's forward, so yaw is the bearing turned around; that is also the
+        // foe's own bearing around the hero, and a positive `right` carries it round the ring the way bearings grow.
         yaw = Math.atan2(-toHero.x, -toHero.z);
+        // Waiting in its place it sways slowly from side to side across it, sizing the hero up, never standing frozen.
+        this.swayAt += (dt * Math.PI * 2) / tuning.ringSwaySeconds;
+        const place = this.ringSlot === null ? null : this.ringSlot + Math.sin(this.swayAt) * tuning.ringSway;
+        const off = place === null || mayAttack ? 0 : wrap(place - yaw);
+        const round = Math.max(-1, Math.min(1, off * 2)) * tuning.ringSpeed;
         if (this.state === 'circle') {
-          move = { forward: distance < circleAt - 0.6 ? -0.5 : 0, right: this.orbit * tuning.circleSpeed, running: false };
+          move = { forward: distance < circleAt - 0.6 ? -0.5 : 0, right: round, running: false };
+          // Settled in its place, it steps in now and then with a fake swing to keep the hero guessing.
+          if (this.ringSlot !== null && Math.abs(wrap(this.ringSlot - yaw)) < tuning.ringSettle && fit.keepDistance === undefined) {
+            this.feintIn -= dt;
+            if (this.feintIn <= 0) { this.feint(); break; }
+          }
         } else if (!close) {
-          move = { forward: 1, right: 0, running: distance > circleAt + 1.5 };
+          // Given the turn, it closes at a run; otherwise it runs only to reach the ring.
+          move = { forward: 1, right: round, running: mayAttack ? distance > fit.attackRange + 0.5 : distance > circleAt + 1.5 };
+          // Something solid stands in the way: run round it by the street the fight found.
+          if (this.via && this.state === 'chase') {
+            yaw = Math.atan2(here.x - this.via.x, here.z - this.via.z);
+            move = { forward: 1, right: 0, running: true };
+          }
         }
+        break;
+      }
+      case 'feint': {
+        // In for the first half, back out for the second; the clip is cut before its blow, and no warning glow shows.
+        const speed = tuning.feintStep / (this.length / 2);
+        this.controller.facing = towardHero;
+        yaw = Math.atan2(-toHero.x, -toHero.z);
+        if (this.timer < this.length / 2) { if (distance > tuning.attackStandOff + 0.4) lunge = speed; }
+        else move = { forward: -speed / this.fit.runSpeed, right: 0, running: true };
+        if (this.timer >= this.length) { this.state = 'circle'; this.feintIn = feintWait(); }
         break;
       }
       case 'attack': {
@@ -458,8 +501,8 @@ export class Enemy {
         return false;
     }
     this.controller.step(move, yaw, lunge, this.slowLeft > 0 ? this.slowScale : 1.0, impulse);
-    // Face the hero while circling rather than the strafe direction.
-    if (this.state === 'circle') this.controller.facing = towardHero;
+    // Face the hero while circling or feinting rather than the way the feet go.
+    if (this.state === 'circle' || this.state === 'feint') this.controller.facing = towardHero;
     return landed;
   }
 
@@ -673,6 +716,16 @@ export class Enemy {
     this.controller.dispose();
     for (const material of this.materials) material.dispose();
     this.model.removeFromParent();
+  }
+
+  /** A fake swing: the windup of a real attack, cut off as the foe steps back out. */
+  private feint(): void {
+    const clip = this.fit.attacks[Math.floor(Math.random() * this.fit.attacks.length)]!;
+    this.state = 'feint';
+    this.timer = 0;
+    this.length = tuning.feintSeconds;
+    this.anim.playOnce(clip, 0.12);
+    this.anim.setSpeed(clip, this.fit.attackSpeed);
   }
 
   private once(clip: string, speed: number, fade = 0.12): void {

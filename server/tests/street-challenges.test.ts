@@ -5,6 +5,7 @@ import { SPAWN_REGION } from '../src/net/coordinates.js';
 import { createOrGetAccount, migrateDatabase, setDatabase } from '../src/db.js';
 import { ensureSindrMerchants } from '../src/economy/agents/agentLoop.js';
 import { getStanding } from '../src/economy/crimeService.js';
+import { STREET_CHALLENGE } from '@elements/shared';
 import { ServerStreetChallenges } from '../src/net/street-challenges.js';
 import { ZoneWorld } from '../src/net/world.js';
 import { ZoneEconomy } from '../src/net/zone-economy.js';
@@ -79,7 +80,7 @@ test('ServerStreetChallenges: consent via accept starts brawl, gang arrives at 4
 
   // Gang arrives after 4 seconds of fighting
   challenges.update(3.5, 4.7, world, econ);
-  assert.equal(challenges.gangMates.length, 2, '2 gang mates arrive');
+  assert.equal(challenges.gangMates.length, STREET_CHALLENGE.gangMatesCount, 'the whole gang arrives');
   for (const mate of challenges.gangMates) {
     assert.equal(mate.state, 'chase');
     assert.equal(mate.kind, 'robber');
