@@ -111,14 +111,23 @@ export function createLandView(land: NationLand, town: HomeTown, surface: (name:
   }
 
   if (land.water !== null && water) {
-    const w = g.nx * g.step, d = g.nz * g.step;
-    const plane = new PlaneGeometry(w, d, 1, 1).rotateX(-Math.PI / 2);
-    const sheet = new Mesh(plane, water);
-    sheet.position.set(g.x0 + w / 2, land.water, g.z0 + d / 2);
-    sheet.receiveShadow = true;
-    sheet.name = 'land:water';
-    group.add(sheet);
-    geometries.push(plane);
+    // The still water spreads over the land but not under the town: inside the walls the town lays its own canals and
+    // basins a hand lower, and a sheet over them would cover them. It is laid as the frame round the sunk ground.
+    const lx0 = g.x0, lx1 = g.x0 + g.nx * g.step, lz0 = g.z0, lz1 = g.z0 + g.nz * g.step, m = 2.5;
+    const hx0 = town.bounds.x0 - m, hx1 = town.bounds.x1 + m, hz0 = town.bounds.z0 - m, hz1 = town.bounds.z1 + m;
+    const pieces: Array<[number, number, number, number]> = [
+      [lx0, lx1, lz0, hz0], [lx0, lx1, hz1, lz1], [lx0, hx0, hz0, hz1], [hx1, lx1, hz0, hz1],
+    ];
+    for (const [a, b, c, d] of pieces) {
+      if (b - a <= 0 || d - c <= 0) continue;
+      const plane = new PlaneGeometry(b - a, d - c, 1, 1).rotateX(-Math.PI / 2);
+      const sheet = new Mesh(plane, water);
+      sheet.position.set((a + b) / 2, land.water, (c + d) / 2);
+      sheet.receiveShadow = true;
+      sheet.name = 'land:water';
+      group.add(sheet);
+      geometries.push(plane);
+    }
   }
 
   const roadSurface = surface(land.nation === 'AURA' ? 'pale_stone' : 'packed_dirt_road') as MeshStandardMaterial;

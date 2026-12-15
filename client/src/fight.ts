@@ -1,15 +1,25 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
+import type { Strike } from './enemy.js';
 import { type Object3D, type Scene, Vector3 } from 'three';
 
 const dodgeFrom = new Vector3(), dodgeTo = new Vector3();
 import balance from '../../shared/balance.json';
-import { createCombatRules, isBendMove, type ActionState, type CombatBalance, type Combatant, type Element, type Health, type Kit, type MoveId } from '../../shared/src/index.js';
-import type { Combat } from './combat.js';
+import { createCombatRules, isBendMove, MARK_RULES, MarkBook, type ActionState, type CombatBalance, type Combatant, type Element, type Health, type Kit, type MoveId } from '../../shared/src/index.js';
+import { comboWords, finisherOf, pressOf, type Combat } from './combat.js';
+
+/** How big each press of the throw chain throws, against the first. */
+const THROW_SIZE: Readonly<Record<number, number>> = { 1: 0.7, 2: 1, 3: 1.35, 4: 1.8 };
+/** IGNIS pours fire like a blowtorch: seconds each press of the chain pours, from which hand, and how far it reaches. */
+const JET: Readonly<Record<number, { seconds: number; hand: 'hand_r' | 'hand_l' | 'both' }>> = {
+  1: { seconds: 0.45, hand: 'hand_r' }, 2: { seconds: 0.45, hand: 'hand_r' }, 3: { seconds: 0.7, hand: 'both' }, 4: { seconds: 1.4, hand: 'both' },
+};
+const JET_REACH = 6;
+const JET_SPEED = 20;
 import { Enemy, type EnemyTemplate, type VillainCast, type VillainKind } from './enemy.js';
 import { bladeTouches, inFront, limbTouchesCapsule } from './hits.js';
 import { CombatSpace, chest } from './attacks/space.js';
-import { advance, launch, type Projectile } from './attacks/projectile.js';
-import { afflictionFor, bendArc } from './element-moves.js';
+import { advance, launch, pour, type Projectile } from './attacks/projectile.js';
+import { afflictionFor, bendArc, burstAffliction, finishAffliction } from './element-moves.js';
 import type { WeaponSlotData } from './weapon.js';
 import { EmberHound, HoundPack, type HoundTemplate } from './monsters/hound.js';
 import { SlagBull } from './monsters/slag-bull.js';
@@ -47,6 +57,9 @@ export interface HeroView {
   /** World-space blade ends this frame. */
   bladeBase: Vector3;
   bladeTip: Vector3;
+  /** The left-hand blade of a pair, when the hero holds two. */
+  offBase?: Vector3 | undefined;
+  offTip?: Vector3 | undefined;
   handR?: Vector3;
   handL?: Vector3;
   footR?: Vector3;
@@ -84,6 +97,11 @@ export interface FightEvents {
   wallBlocked?(pos: Vector3): void;
   /** An enemy attack was countered or extinguished by an elemental defense. */
   elementBlocked?(pos: Vector3): void;
+  /**
+   * A named combo blow landed: a weapon finisher, a bend shot leaving its mark, or a burst setting one off.
+   * `name` is what the screen calls it; `kind` says which.
+   */
+  comboLanded?(kind: 'finisher' | 'marked' | 'burst', name: string, at: Vector3, detail: string): void;
 }
 
 /**
@@ -118,6 +136,8 @@ export class Fight {
   setHeroArmour(armour: number): void {
     this.heroArmour = Math.max(0, armour);
   }
+  /** Marks the hero's bend shots have left on foes. */
+  readonly marks = new MarkBook<Enemy | Monster>(rules.marks.seconds);
   /** Strength of the bending move about to start, and whether the meter chained it. */
   private bend = { scale: 1, chained: false };
   private heroState: ActionState = rules.createActionState();
@@ -321,6 +341,8 @@ export class Fight {
 
   /** Set before pressing a bending move: its strength from the meter and tier, and whether it is a chain link. */
   setBend(scale: number, chained: boolean): void { this.bend = { scale, chained }; }
+  /** The bending strength the current move carries. */
+  get bendStrength(): number { return this.bend.scale; }
 
   /** Restores hero health, never above the maximum. */
   healHero(amount: number): void { if (this.heroAlive) this.heroHealth = rules.heal(this.heroHealth, amount); }
@@ -695,7 +717,15 @@ export class Fight {
     for (const p of this.projectiles) {
       const targets = p.side === 'villain' ? heroTarget : enemyTargets;
       const before = p.done;
-      const hit = advance(p, dt, this.space, targets);
+      // A jet stops when its press is cut by a dodge or a flinch; into the next press of the chain it keeps pouring
+      // through the windup, until that press's own jet takes over.
+      if (p.stream && !p.done && combat.swing !== this.streamSwing.get(p)) {
+        const chained = combat.current?.startsWith('bend_palm');
+        if (!chained) { p.done = true; p.end = { at: p.position.clone(), reason: 'spent' }; }
+        else { this.streamSwing.set(p, combat.swing); p.stream.left = Math.max(p.stream.left, (combat.untilHit ?? 0.6) + 0.05); }
+      }
+      const root = p.stream ? this.jetRoot(p, hero) : null;
+      const hit = root ? pour(p, dt, root, this.jetAim(hero, root), this.space, targets) : advance(p, dt, this.space, targets);
       if (p.side === 'villain' && p.end?.reason === 'body' && !before) {
         this.strikeHero(p.origin, p.damage, p.element, combat, hero, null, p.shooter);
       } else if (hit && hit.key !== 'hero') {
@@ -704,6 +734,28 @@ export class Fight {
       if (p.done && !before) this.events.projectileEnded?.(p);
     }
     for (let i = this.projectiles.length - 1; i >= 0; i--) if (this.projectiles[i]!.done) this.projectiles.splice(i, 1);
+  }
+
+  private readonly streamSwing = new WeakMap<Projectile, number>();
+
+  /** Where a jet leaves the body: a little in front of the hand (or between both hands) that pours it. */
+  private jetRoot(p: Projectile, hero: HeroView): Vector3 {
+    const forward = new Vector3(Math.sin(hero.facing), 0, Math.cos(hero.facing));
+    const hand = p.stream?.hand;
+    const at = hand === 'both' && hero.handL && hero.handR ? new Vector3().addVectors(hero.handL, hero.handR).multiplyScalar(0.5)
+      : hand === 'hand_l' && hero.handL ? hero.handL.clone() : hero.handR ? hero.handR.clone() : chest(hero.position).addScaledVector(forward, 0.5);
+    return at.addScaledVector(forward, 0.12);
+  }
+
+  /** Where a jet from `root` points: where the body faces, toward the chest of a foe in front if there is one. */
+  private jetAim(hero: HeroView, root: Vector3): Vector3 {
+    const aim = new Vector3(Math.sin(hero.facing), 0, Math.cos(hero.facing));
+    const mark = this.nearestInFront(hero.position, hero.facing, JET_REACH, balance.combat.aimAssistAngle);
+    if (mark) {
+      const toward = chest(mark.controller.position).sub(root);
+      if (toward.lengthSq() > 0.25) aim.copy(toward.normalize());
+    }
+    return aim;
   }
 
   /** A limb's path this step: from where it was to where it is now. */
@@ -728,7 +780,8 @@ export class Fight {
 
     // A thrown move leaves the hand once per swing, as a real projectile.
     if (limb === 'projectile') {
-      if (this.launchedSwing === combat.swing) return;
+      // It leaves the hand at the clip's release, not while the arm is still winding back.
+      if (this.launchedSwing === combat.swing || !combat.released) return;
       this.launchedSwing = combat.swing;
       let reach = 8;
       try { reach = rules.moveFor(move as MoveId, this.kit).reach; } catch { /* not a rules move */ }
@@ -736,8 +789,31 @@ export class Fight {
       // Bending leaves from the throwing hand; without a hand to read, from in front of the chest.
       const hand = combat.castingHand === 'hand_l' ? hero.handL : hero.handR;
       const origin = hand ? hand.clone().addScaledVector(forward, 0.15) : chest(hero.position).addScaledVector(forward, 0.7);
+      // Thrown at the chest of the foe the body turned to, so a hand held high or wide still sends it home.
+      const mark = this.nearestInFront(hero.position, hero.facing, reach, balance.combat.aimAssistAngle);
+      if (mark) {
+        const toward = chest(mark.controller.position, this.b).sub(origin);
+        if (toward.lengthSq() > 0.25) forward.copy(toward.normalize());
+      }
+      // Each press of the throw chain throws bigger: the last is the blast.
+      const size = THROW_SIZE[pressOf(move)] ?? 1;
+      if (this.kit.element === 'IGNIS' && !this.kit.hush) {
+        // Fire pours from the hands as a jet; a new press takes over from the last one's.
+        for (const q of this.projectiles) if (q.side === 'hero' && q.stream && !q.done) { q.done = true; q.end = { at: q.position.clone(), reason: 'spent' }; this.events.projectileEnded?.(q); }
+        const pour = JET[pressOf(move)] ?? JET[1]!;
+        // A one-hand pour leaves the hand the clip casts with.
+        const jet = pour.hand === 'both' ? pour : { ...pour, hand: combat.castingHand };
+        const p = launch({ side: 'hero', element: this.kit.element, move, damage: 0, origin, direction: forward,
+          speed: JET_SPEED, radius: 0.3 * size, range: Math.min(reach, JET_REACH), size, swingAt: Math.min(combat.swingAt, this.clock),
+          scale: this.bend.scale, chained: this.bend.chained, lit: isLit, stream: jet });
+        this.streamSwing.set(p, combat.swing);
+        this.throw(p);
+        // The arm stays out while the fire pours.
+        combat.hold(jet.seconds);
+        return;
+      }
       this.throw(launch({ side: 'hero', element: this.kit.element, move, damage: 0, origin, direction: forward,
-        speed: 16, radius: 0.35, range: reach, swingAt: Math.min(combat.swingAt, this.clock),
+        speed: 16, radius: 0.35 * size, range: reach, size, swingAt: Math.min(combat.swingAt, this.clock),
         scale: this.bend.scale, chained: this.bend.chained, lit: isLit }));
       return;
     }
@@ -757,7 +833,8 @@ export class Fight {
         connects = !!path && (limbTouchesCapsule(path[0], size, body.feet, body.height, body.radius, path[1])
           || (!!knee && limbTouchesCapsule(knee, size, body.feet, body.height, body.radius, path[1])));
       } else if (limb === 'blade') {
-        connects = bladeTouches(hero.bladeBase, hero.bladeTip, body.feet, body.height, body.radius);
+        connects = bladeTouches(hero.bladeBase, hero.bladeTip, body.feet, body.height, body.radius)
+          || (!!hero.offBase && !!hero.offTip && bladeTouches(hero.offBase, hero.offTip, body.feet, body.height, body.radius));
       } else if (limb === 'area') {
         let reach = 2.8;
         try { reach = rules.moveFor(move as MoveId, this.kit).reach; } catch { /* not a rules move */ }
@@ -776,33 +853,51 @@ export class Fight {
     }
   }
 
+  /** Where the blow now landing meets the foe (side and height), read off the hero's clip; set by the game. */
+  strikeOf?: (move: string) => Strike | undefined;
+
   /** The rules judge a hero move that reached a villain, then the villain takes it. */
   private landHeroMove(enemy: Enemy | Monster, move: string, from: Vector3, isLit: boolean, swingAt: number,
     bendScale: number, chained: boolean, hitPos?: Vector3): void {
+    const element = this.kit.element;
+    const marked = !this.kit.hush && this.marks.armed(enemy, element, move, this.clock);
     const result = rules.checkHit({
-      attacker: { ...this.combatant(this.kit.element, from, this.heroHealth, 0), weapon: this.kit.weapon },
+      attacker: { ...this.combatant(this.kit.element, from, this.heroHealth, 0), weapon: this.kit.weapon, hush: this.kit.hush === true },
       target: this.combatant(tuning.element as Element, enemy.controller.position,
         isMonster(enemy) ? { current: enemy.health, maximum: enemy.maxHealth } : enemy.health,
         isMonster(enemy) ? 0 : tuning.armour),
       moveId: move, now: this.clock, state: this.heroState, swingAt,
-      isLit, bendScale, chained, situation: { isFullMoon: this.isFullMoon },
+      isLit, bendScale, chained, marked, situation: { isFullMoon: this.isFullMoon },
     });
     if (!result.accepted) return;
     this.heroState = result.state;
+    const at = hitPos ?? enemy.controller.position.clone().setY(enemy.controller.position.y + 1);
+    const combo = this.kit.hush ? null : this.marks.landed(enemy, element, move, this.clock, result.burst);
+    const finish = finisherOf(move, this.kit.weapon);
+    if (combo === 'burst' || combo === 'marked') this.events.comboLanded?.(combo, comboWords(combo, MARK_RULES[element], this.kit), at, element);
+    if (finish) this.events.comboLanded?.('finisher', finish.name, at, finish.kind);
     const elemental = isBendMove(move) || (isLit && (move.startsWith('leg_') || move.startsWith('bare_')));
     if (isMonster(enemy)) {
       this.hitMonster(enemy, Math.max(0, enemy.health - result.target.health.current),
         hitPos ?? enemy.position.clone().setY(enemy.position.y + 0.5), from, elemental ? this.kit.element : undefined);
       return;
     }
-    const effect = elemental
-      ? afflictionFor(this.kit.element, move, from, enemy.controller.position, Math.min(1, bendScale))
+    const effect = finish ? finishAffliction(finish.kind, from, enemy.controller.position)
+      : result.burst ? burstAffliction(element, from, enemy.controller.position)
+      : elemental ? afflictionFor(this.kit.element, move, from, enemy.controller.position, Math.min(1, bendScale))
       : null;
     if (effect && result.target.health.current > 0) enemy.afflict(effect);
+    // Ignite sets the heated foe burning where they stand.
+    if (result.burst && element === 'IGNIS' && result.target.health.current > 0) {
+      const burn = this.villainBurns.get(enemy);
+      const seconds = (balance.combat.burn?.villainBurnDuration ?? 2.5) * 1.5;
+      if (burn) burn.burnRemaining = Math.max(burn.burnRemaining, seconds);
+      else this.villainBurns.set(enemy, { burnRemaining: seconds, tickAccumulator: 0 });
+    }
     const prevHp = enemy.health.current;
-    const killed = enemy.hurt(result.target.health, move, from, isLit);
+    const killed = enemy.hurt(result.target.health, move, from, isLit, this.strikeOf?.(move), hitPos);
     const damageDealt = Math.max(1, Math.round(prevHp - result.target.health.current));
-    const isCrit = isLit || move.startsWith('heavy') || move === 'uppercut' || move === 'ground_pound' || move === 'ultimate';
+    const isCrit = isLit || result.burst || !!finish || move.startsWith('heavy') || move === 'uppercut' || move === 'ground_pound' || move === 'ultimate';
     if (killed) {
       this.handleEnemyDefeated(enemy);
       this.events.enemyHit(enemy, true, damageDealt, hitPos ?? enemy.controller.position, isCrit, elemental);

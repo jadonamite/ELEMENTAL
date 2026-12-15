@@ -70,22 +70,28 @@ export class HeroController {
   /**
    * Moves the body for one physics tick; a lunge (m/s) carries it along its facing instead of the input.
    * `faceTo` keeps the body turned on a target (lock-on strafing) whatever way the input carries it.
+   * `drive` (m/s along the facing and to the body's left) is a clip's own root motion: it carries the body in place of
+   * input and lunge, and the body keeps its facing.
    * The world itself is stepped once per tick by whoever runs the tick, after every body has moved.
    */
-  step(input: MoveInput, yaw: number, lunge = 0, speedMultiplier = 1.0, impulse?: Vector3, faceTo?: number): void {
+  step(input: MoveInput, yaw: number, lunge = 0, speedMultiplier = 1.0, impulse?: Vector3, faceTo?: number,
+    drive?: { forward: number; side: number }): void {
     const dt = tuning.fixedStep;
     const effectiveSpeeds = speedMultiplier === 1.0
       ? this.speeds
       : { walkSpeed: this.speeds.walkSpeed * speedMultiplier, runSpeed: this.speeds.runSpeed * speedMultiplier };
-    const velocity = lunge > 0
-      ? new Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)).multiplyScalar(lunge)
-      : movementVelocity(input, yaw, effectiveSpeeds);
+    const sin = Math.sin(this.facing), cos = Math.cos(this.facing);
+    const velocity = drive
+      ? new Vector3(sin * drive.forward + cos * drive.side, 0, cos * drive.forward - sin * drive.side)
+      : lunge > 0
+        ? new Vector3(sin, 0, cos).multiplyScalar(lunge)
+        : movementVelocity(input, yaw, effectiveSpeeds);
     if (impulse) {
       velocity.add(new Vector3(impulse.x, 0, impulse.z));
     }
     if (faceTo !== undefined) {
       this.facing = turnToward(this.facing, faceTo, dt);
-    } else if (lunge === 0 && velocity.lengthSq() > 0 && !impulse) {
+    } else if (!drive && lunge === 0 && velocity.lengthSq() > 0 && !impulse) {
       this.facing = turnToward(this.facing, Math.atan2(velocity.x, velocity.z), dt);
     }
     velocity.multiplyScalar(dt);

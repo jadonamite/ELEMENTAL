@@ -137,6 +137,9 @@
 .loader-tick-ink { position: absolute; inset: 0; background: var(--loader-ink); opacity: 0; transition: opacity var(--duration-moderate) var(--ease-out); }
 .loader-progress-meta { display: flex; justify-content: space-between; gap: var(--space-3); font: var(--font-size-xs)/1.5 var(--font-family-body); color: var(--loader-secondary); }
 .loader-percentage { font-variant-numeric: tabular-nums; }
+.loader-failed .loader-percentage { display: none; }
+.loader-failed .loader-stage { color: var(--loader-ink); }
+.loader-retry { margin-top: var(--space-3); padding: var(--space-1) var(--space-4); font: 600 var(--font-size-xs)/1.5 var(--font-family-body); color: var(--loader-ink); background: transparent; border: 1px solid var(--loader-ink); cursor: pointer; }
 .loader-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 600px) {
   #elements-loader { padding: max(var(--space-6), env(safe-area-inset-top)) max(var(--space-6), env(safe-area-inset-right)) max(var(--space-6), env(safe-area-inset-bottom)) max(var(--space-6), env(safe-area-inset-left)); }

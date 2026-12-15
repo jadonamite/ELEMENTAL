@@ -1,4 +1,4 @@
-import { isBendMove, MOVE_IDS, serpentScale, type ActionState, type Element, type MoveId, type Weapon } from '@elements/shared';
+import { isBendMove, MarkBook, MOVE_IDS, serpentScale, type ActionState, type Element, type MoveId, type Weapon } from '@elements/shared';
 import { balance, rules } from './balance.js';
 import type { ServerEnemy } from './enemies.js';
 import type { PoseHistory } from './history.js';
@@ -26,6 +26,8 @@ export interface Attacker {
   /** Swings already seen: number to start time, move, and enemies already struck. */
   swings: Map<number, { at: number; move: string; struck: Set<string> }>;
   lastSwing: number;
+  /** Marks this player's bend shots have left on enemies, by enemy id. Only the server writes them. */
+  marks?: MarkBook<string>;
 }
 
 export interface HitClaim {
@@ -38,7 +40,7 @@ export interface HitClaim {
 }
 
 export type HitVerdict =
-  | { ok: true; damage: number; killed: boolean; action: ActionState }
+  | { ok: true; damage: number; killed: boolean; action: ActionState; combo: 'burst' | 'marked' | null }
   | { ok: false; reason: string };
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
@@ -115,6 +117,8 @@ export function judgeHit(attacker: Attacker, enemy: ServerEnemy | undefined, cla
   const gap = Math.max(0, dist - enemy.tune.radius - REACH_SLACK);
   const along = dist > 0 ? gap / dist : 0;
   const lit = claim.lit && !attacker.hush;
+  // A burst is read from the marks the server itself recorded, never from the claim.
+  const marked = attacker.marks?.armed(enemy.id, attacker.element, move, now) ?? false;
   const result = rules.checkHit({
     attacker: {
       element: attacker.element,
@@ -135,6 +139,7 @@ export function judgeHit(attacker: Attacker, enemy: ServerEnemy | undefined, cla
     state: attacker.action,
     swingAt,
     isLit: lit,
+    marked,
   });
   if (!result.accepted) return { ok: false, reason: result.reason };
 
@@ -148,5 +153,6 @@ export function judgeHit(attacker: Attacker, enemy: ServerEnemy | undefined, cla
     attacker.lastSwing = claim.sw;
     for (const key of attacker.swings.keys()) if (key < claim.sw - 8) attacker.swings.delete(key);
   }
-  return { ok: true, damage, killed: false, action: result.state };
+  const combo = attacker.hush ? null : attacker.marks?.landed(enemy.id, attacker.element, move, now, result.burst) ?? null;
+  return { ok: true, damage, killed: false, action: result.state, combo };
 }

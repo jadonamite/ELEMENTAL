@@ -14,7 +14,7 @@ import { homeProxy, ignisPlans, PIECE_FLOATS, type HomeProxyResult, type IgnisPl
 /**
  * The towns the open world hands over to their own scenes, as it sees them from outside, each exactly where its own
  * scene stands it and worked out in a worker of its own so the walk never stalls:
- * - the three home towns and their lands (Varda on the delta, Halda in its canyon, Naust on the heights), raised
+ * - the three home towns and their lands (Keld on the delta, Rauk in its canyon, Hjall on the heights), raised
  *   whole when the walker comes within sight and dropped again when they leave it;
  * - IGNIS's towns (Sindr and every settlement the IGNIS scene streams): from afar as that scene's own far view draws
  *   them, their walls, roofs and towers in their surfaces' colours, windows lit at night and chimneys smoking; and

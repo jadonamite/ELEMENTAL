@@ -2,7 +2,7 @@ import type { HomeZone } from '../world/home/hometowns.js';
 
 /**
  * The Allborn's trail (LORE 1, 8, 14): carvings, plaques and scratched records about the Allborn across Sindr,
- * Chromara and the other nations' home towns (Varda, Halda, Naust). Each one is sure of itself, and no two describe
+ * Chromara and the other nations' home towns (Keld, Rauk, Hjall). Each one is sure of itself, and no two describe
  * the same person; the hope that kills. Read them all and the sealed statue in Chromara answers with what they add up
  * to. Nothing is paid for them; they are the campaign's spine, so the server keeps which each player has read.
  */
@@ -63,19 +63,19 @@ export const ALLBORN_RECORDS: readonly AllbornRecord[] = [
     claims: 'someone sealed inside the statue',
   },
   {
-    id: 'varda_square', town: 'varda', x: -17.7, y: 0, z: -16.7, facing: 1.37, kind: 'carving',
-    title: 'The tide stone in Varda square',
+    id: 'keld_square', town: 'keld', x: -17.7, y: 0, z: -16.7, facing: 1.37, kind: 'carving',
+    title: 'The tide stone in Keld square',
     text: 'Cut deep, and scrubbed clean every spring by the canal folk: the Allborn was born in a boat on the delta and never once slept on dry land. A girl with webbed hands, who could hold her breath from one tide to the next.',
     claims: 'a girl of the delta boats',
   },
   {
-    id: 'halda_forum', town: 'halda', x: -13.7, y: 0, z: -2.7, facing: 1.37, kind: 'plaque',
+    id: 'rauk_forum', town: 'rauk', x: -13.7, y: 0, z: -2.7, facing: 1.37, kind: 'plaque',
     title: 'At the edge of the Forum',
-    text: "Set up by the masons of Halda: the Allborn was one of us, the mason who cut the first stones of Chromara and lies buried under them. The plate is scored round its edges where the Lord's Sentries have tried to prise it off.",
-    claims: 'a Halda mason buried under Chromara',
+    text: "Set up by the masons of Rauk: the Allborn was one of us, the mason who cut the first stones of Chromara and lies buried under them. The plate is scored round its edges where the Lord's Sentries have tried to prise it off.",
+    claims: 'a Rauk mason buried under Chromara',
   },
   {
-    id: 'naust_gull_court', town: 'naust', x: 13.9, y: 0, z: -5.7, facing: -1.18, kind: 'scratching',
+    id: 'hjall_gull_court', town: 'hjall', x: 13.9, y: 0, z: -5.7, facing: -1.18, kind: 'scratching',
     title: 'Scratched by the Gull Court',
     text: 'Low on the stone, in a child\'s hand: there was never one Allborn. It was four kite-flyers from the heights, taking turns behind one mask. Under it, in another hand: five.',
     claims: 'kite-flyers taking turns behind one mask',

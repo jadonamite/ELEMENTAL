@@ -1,4 +1,5 @@
 import { seatedPose } from './story/mission-actor.js';
+import { pickTarget, turnAt, closeStep } from './aim-assist.js';
 import { MissionFlow } from './story/mission-flow.js';
 import { MissionApi } from './story/mission-api.js';
 import { HomeRegistrar } from './story/home-registrar.js';
@@ -59,7 +60,9 @@ import { FixedStepper, HeroController, locomotionForSpeed, movementVelocity, tur
 import { ShoulderCamera } from './camera.js';
 import { GameInput } from './input.js';
 import { Controls } from './controls/index.js';
-import { Combat, strikeKind, type CombatAction, type FightingStyle } from './combat.js';
+import { GripHand, shaftRange } from './anim/grip-hand.js';
+import { Combat, comboWords, finisherOf, strikeKind, type CombatAction, type FightingStyle } from './combat.js';
+import { ComboCount } from './combo-count.js';
 import { loadEnemyTemplate, villainLooks, type EnemyTemplate, type VillainKind } from './enemy.js';
 import { Fight, type HeroView } from './fight.js';
 import { inFront } from './hits.js';
@@ -72,11 +75,11 @@ import { BendingEffects, type BendingType } from './bending-fx.js';
 import { OpeningFlow, getStoredDrawing, type DrawingResult } from './opening.js';
 import type { CharacterConfig } from './creator/index.js';
 import type { Enemy } from './enemy.js';
-import { createCombatRules, ELEMENTS, isBendMove, NIGHT_FROM, SINDR_STREET_BOUNDS, sindrSentryDistance, sindrStreet, type BendMoveId, type CombatBalance, type Element, type Kit, type MoveId } from '../../shared/src/index.js';
+import { createCombatRules, ELEMENTS, isBendMove, MARK_RULES, WEAPONS, NIGHT_FROM, SINDR_STREET_BOUNDS, sindrSentryDistance, sindrStreet, type BendMoveId, type CombatBalance, type Element, type Kit, type MoveId } from '../../shared/src/index.js';
 import { BendState, type BendRefusal } from './bend-state.js';
 import { ElementEffects } from './fx/elements.js';
 import { FighterSelect, lastFighter, type FighterChoice } from './ui/fighter-select.js';
-import { heroWeaponFor, STAFF_WEAPON, SWORD_WEAPON } from './weapon.js';
+import { heroWeaponFor, weaponSlotFor } from './weapon.js';
 import { TownEconomy } from './economy/town-economy.js';
 import { talkToAgent } from './economy/api.js';
 import { ContextAction } from './ui/context-action.js';
@@ -111,7 +114,7 @@ import type { LootPile } from './economy/api.js';
 import type { NetEnemy } from './net/puppets.js';
 import { isTownMode } from './world-mode.js';
 import './controls/controls.css';
-import { Loader } from './ui/loader.js';
+import { Loader, startFailureMessage } from './ui/loader.js';
 
 /** Shortest signed turn from one yaw to another, radians in (-PI, PI]. */
 const angleDelta = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -155,6 +158,8 @@ function drawnInTime(opening: OpeningFlow): Promise<DrawingResult | null> {
 }
 
 let disposed = false;
+/** A fixed camera for screenshots (?cam=), or null for the game's own. */
+let shotCamera: number[] | null = null;
 const cleanup: Array<() => void> = [];
 const dispose = (): void => {
   disposed = true;
@@ -198,8 +203,8 @@ async function main(): Promise<void> {
   // The Ashfield outside Sindr's East Gate, the field of plots players buy and build on: reached by the field road
   // from Sindr (?zone=ashfield), so not by one who lives in the capital.
   const fieldOfSindr = LAND_FIELDS.IGNIS!;
-  // A nation's home town (Varda, Halda, Naust): where its newcomers wake and train, before the post coach to Sindr.
-  // Online the server says who lives there; offline ?zone=varda walks it, and a Drawing of that nation opens there
+  // A nation's home town (Keld, Rauk, Hjall): where its newcomers wake and train, before the post coach to Sindr.
+  // Online the server says who lives there; offline ?zone=keld walks it, and a Drawing of that nation opens there
   // until its rider has taken the coach to Sindr (see `homeOfDrawing` below).
   // ?drawn=1 is a home town's page once the Draw is done: the registrar's sign-in reopens it online, and an old
   // page that could not tell the nation in time sends a fresh Drawing there.
@@ -240,7 +245,7 @@ async function main(): Promise<void> {
   /** In the open world, the place whose law and talk hold where the walker came in: the capital's wards or a nation. */
   const wildsPlace = !wildsAt ? 'sindr' as const
     : Math.hypot(wildsAt.x, wildsAt.z) < CHROMARA_CITY.moat ? 'chromara' as const
-      : wildsCrowd === 'AQUES' ? 'varda' as const : wildsCrowd === 'TERRA' ? 'halda' as const : wildsCrowd === 'AURA' ? 'naust' as const : 'sindr' as const;
+      : wildsCrowd === 'AQUES' ? 'keld' as const : wildsCrowd === 'TERRA' ? 'rauk' as const : wildsCrowd === 'AURA' ? 'hjall' as const : 'sindr' as const;
   /** The coach town the page is in, for the coach and the street life. */
   const coachTown: CoachTown = homeTown?.zone ?? (inCity ? 'chromara' : 'sindr');
   const townName = inHollow ? 'the Hollow' : inField ? fieldOfSindr.name : homeTown ? homeTown.name : inCity ? 'Chromara' : inWilds ? 'the open road' : 'Sindr';
@@ -276,6 +281,7 @@ async function main(): Promise<void> {
   let picker: FighterSelect | null = null;
   const loader = new Loader({
     destination: inTown ? 'town' : 'arena',
+    place: townName,
     onEnter: () => {
       picker?.close();
       if (!document.getElementById('opening-overlay')) canvas.focus({ preventScroll: true });
@@ -335,6 +341,9 @@ async function main(): Promise<void> {
   }
   // ?view=x,z,facing stands the hero there (town metres), for the screenshot script (scripts/shots.mjs).
   const view = params.get('view')?.split(',').map(Number);
+  // ?cam=x,y,z,tx,ty,tz holds the camera at a point looking at another, for screenshots that match from place to place.
+  const camParam = params.get('cam')?.split(',').map(Number);
+  shotCamera = camParam && camParam.length === 6 && camParam.every(Number.isFinite) ? camParam : null;
   if (zone && view && view.length >= 2 && view.every(Number.isFinite)) {
     // The open world's ground stands far above or below zero: set the hero on it (or on a bridge's deck), not in the air.
     // A town's raised ground (Sindr's Rise, a home town's terraces) stands above zero too: drop onto whatever is solid there.
@@ -574,9 +583,27 @@ async function main(): Promise<void> {
   const TURN_IN_PLACE_ANGLE = Math.PI / 3;
   const TURN_IN_PLACE_SECONDS = 0.6;
 
+  const comboCount = new ComboCount();
+  /** A named combo blow: the HUD names it, a burst also flares the element and slows the moment. */
+  const nameCombo = (kind: 'finisher' | 'marked' | 'burst', name: string, at: Vector3, detail: string): void => {
+    comboCount.name(kind, name, detail);
+    if (kind === 'marked') { bend.noteMark(); return; }
+    if (kind === 'burst') {
+      bend.spendMark();
+      bending.spawnHitBurst(at, heroElement);
+      bending.spawnHitBurst(at.clone().setY(at.y + 0.6), heroElement);
+      hitStop = Math.max(hitStop, 0.14);
+      shoulderCamera.shake(0.32);
+      return;
+    }
+    hitStop = Math.max(hitStop, 0.11);
+    shoulderCamera.shake(0.26);
+  };
   const fight = new Fight(zone ? null : await villains, physics.world, scene, {
+    comboLanded: nameCombo,
     heroHit(blocked) {
       hurtAt = performance.now();
+      if (!blocked) comboCount.broken();
       if (blocked) bend.gain('blocked');
       else mending.left = 0;
       shoulderCamera.shake(blocked ? 0.15 : 0.25);
@@ -603,7 +630,10 @@ async function main(): Promise<void> {
         sound.playFireBurst(0.3);
         return;
       }
-      if (kitElement === 'IGNIS') {
+      if (kitElement === 'IGNIS' && p.stream) {
+        bending.spawnJet(p, heroElement);
+        sound.playFireBurst(0.45);
+      } else if (kitElement === 'IGNIS') {
         bending.spawnFireball(p, isDim ? 'IGNIS' : heroElement);
         sound.playFireBurst(isDim ? 0.2 : 0.4);
       } else {
@@ -614,6 +644,14 @@ async function main(): Promise<void> {
     },
     projectileEnded(p) {
       if (p.side === 'hero' && kitElement !== 'IGNIS' && p.end) bending.spawnHitBurst(p.end.at, heroElement);
+      // Where a jet burned someone, the ground under them keeps burning.
+      if (p.side === 'hero' && p.stream && p.end && p.struck.size > 0) fight.spawnBurnPatch(p.end.at, p.end.at, 1.2, 2.6, toElement(heroElement));
+      // The last throw of the chain ends in a blast where it lands.
+      if (p.side === 'hero' && p.move === 'bend_palm_4' && p.end) {
+        bending.spawnGroundPound(p.end.at.clone().setY(Math.max(0, p.end.at.y - 1)), heroElement);
+        sound.playGroundPound();
+        shoulderCamera.shake(0.4);
+      }
       if (p.end?.reason === 'world') sound.playImpact(false, true);
     },
     heroDied(killer) {
@@ -636,6 +674,7 @@ async function main(): Promise<void> {
     },
     enemyHit(_enemy, killed, damage = 35, hitPos, isCrit = false, elemental = false) {
       bend.gain('hit');
+      comboCount.land();
       const isHeavy = isCrit || combat.current?.startsWith('heavy') || combat.current === 'uppercut' || combat.current === 'ground_pound';
       hitStop = killed ? 0.12 : isHeavy ? 0.09 : 0.06;
       shoulderCamera.shake(killed ? 0.35 : isHeavy ? 0.24 : 0.14);
@@ -655,6 +694,7 @@ async function main(): Promise<void> {
     },
     monsterHit(hound, killed, damage, at, weakSpot, elemental) {
       bend.gain('hit');
+      comboCount.land();
       hitStop = killed ? 0.12 : 0.06;
       shoulderCamera.shake(killed ? 0.35 : 0.14);
       sound.playImpact(killed, false);
@@ -1048,37 +1088,70 @@ async function main(): Promise<void> {
       }
     }).catch(console.error);
   }
-  /** Auto-realigns hero facing toward target and glides closer to prevent whiffs on combos and openers. */
+  /** The foe the aim assist is turning the hero onto, kept through a combo. */
+  let assistTarget: Enemy | null = null;
+  /** Where the player is aiming: the way the stick points, or where the camera looks when the stick is still. */
+  const aimYaw = (): number => {
+    const wish = movementVelocity(input.read(), shoulderCamera.yaw);
+    return wish.lengthSq() > 0.01 ? Math.atan2(wish.x, wish.z) : shoulderCamera.yaw + Math.PI;
+  };
+  /** Where the assist points the hero now: the lock, else the foe picked for this blow. */
+  const assistPoint = (): { x: number; z: number } | null => {
+    if (remoteLock && remoteLock.view.hp > 0) return remoteLock.model.position;
+    if (lockedEnemy?.alive) return lockedEnemy.controller.position;
+    return assistTarget?.alive && assistTarget.hittable ? assistTarget.controller.position : null;
+  };
+  /** Picks the foe for the blow just started and turns the hero onto it; the per-frame pass keeps it there. */
   const alignToTarget = (): void => {
-    let targetDx = 0;
-    let targetDz = 0;
-    let hasTarget = false;
-    if (remoteLock && remoteLock.view.hp > 0) {
-      targetDx = remoteLock.model.position.x - controller.position.x;
-      targetDz = remoteLock.model.position.z - controller.position.z;
-      hasTarget = true;
-    } else if (lockedEnemy && lockedEnemy.alive) {
-      targetDx = lockedEnemy.controller.position.x - controller.position.x;
-      targetDz = lockedEnemy.controller.position.z - controller.position.z;
-      hasTarget = true;
-    } else {
-      const looking = shoulderCamera.yaw + Math.PI;
-      const { aimAssistRange, aimAssistAngle } = balance.combat;
-      const mark = fight.nearestInFront(controller.position, looking, aimAssistRange, aimAssistAngle);
-      if (mark) {
-        targetDx = mark.controller.position.x - controller.position.x;
-        targetDz = mark.controller.position.z - controller.position.z;
-        hasTarget = true;
-      }
+    if (!(remoteLock && remoteLock.view.hp > 0) && !lockedEnemy?.alive) {
+      const cast = strikeKind(combat.current, fightingStyle) === 'projectile';
+      const range = cast ? balance.combat.aimAssistCastRange : balance.combat.aimAssistRange;
+      const foes = fight.enemies.filter(e => e.hittable).map(e => ({ e, position: e.controller.position }));
+      const kept = foes.find(f => f.e === assistTarget) ?? null;
+      assistTarget = pickTarget(controller.position, aimYaw(), foes, range, balance.combat.aimAssistAngle, kept)?.e ?? null;
     }
-    if (hasTarget) {
-      controller.facing = Math.atan2(targetDx, targetDz);
-      const dist = Math.hypot(targetDx, targetDz);
-      if (dist > 1.3 && dist < 3.8) {
-        const step = Math.min(dist - 1.25, 0.7);
-        controller.shift((targetDx / dist) * step, (targetDz / dist) * step);
-      }
-    }
+    const at = assistPoint();
+    // Turned so the blow lands on the foe: a clip that strikes off to one side turns the body the other way.
+    if (at) controller.facing = Math.atan2(at.x - controller.position.x, at.z - controller.position.z) - combat.aim;
+  };
+  /**
+   * Each frame of a blow until it lands (and while fire pours), the hero keeps turning onto the foe, so a foe that
+   * moves during the windup is still met; a melee blow also closes the gap smoothly over the windup.
+   */
+  /** The assisted foe's last place and smoothed ground speed, to lead a foe that is moving. */
+  const foeWas = { x: 0, z: 0, vx: 0, vz: 0, valid: false, of: null as object | null };
+  const trackTarget = (delta: number): void => {
+    const move = combat.current;
+    const seen = assistPoint();
+    if (seen && delta > 0) {
+      if (foeWas.of !== seen) { foeWas.valid = false; foeWas.vx = foeWas.vz = 0; foeWas.of = seen; }
+      // A jump (a knockback, a respawn) is not running: it resets the estimate instead of feeding it.
+      const jump = Math.hypot(seen.x - foeWas.x, seen.z - foeWas.z) > 0.5;
+      if (foeWas.valid && !jump) {
+        const k = Math.min(1, delta * 10);
+        foeWas.vx += ((seen.x - foeWas.x) / delta - foeWas.vx) * k;
+        foeWas.vz += ((seen.z - foeWas.z) / delta - foeWas.vz) * k;
+        const speed = Math.hypot(foeWas.vx, foeWas.vz);
+        if (speed > 7) { foeWas.vx *= 7 / speed; foeWas.vz *= 7 / speed; }
+      } else if (jump) { foeWas.vx = foeWas.vz = 0; }
+      foeWas.x = seen.x; foeWas.z = seen.z; foeWas.valid = true;
+    } else { foeWas.valid = false; foeWas.vx = foeWas.vz = 0; }
+    if (!move || move === 'dodge' || move === 'hit' || move === 'death') { if (!move) assistTarget = assistTarget?.alive ? assistTarget : null; return; }
+    const until = combat.untilHit;
+    if (!seen || !(combat.holding || (until !== null && until > 0))) return;
+    // Where the foe will be when the blow lands.
+    const lead = combat.holding ? 0.1 : Math.min(0.5, until ?? 0);
+    const at = { x: seen.x + foeWas.vx * lead, z: seen.z + foeWas.vz * lead };
+    const dx = at.x - controller.position.x, dz = at.z - controller.position.z;
+    controller.facing = turnAt(controller.facing, Math.atan2(dx, dz) - combat.aim, balance.combat.aimAssistTurnRate, delta);
+    if (strikeKind(move, fightingStyle) === 'projectile' || until === null) return;
+    const dist = Math.hypot(dx, dz);
+    // Close until the foe's middle sits where the blade lands, so the edge cuts well into the body even if the foe
+    // shifts; a blow of unknown reach stands off 1.2 m.
+    const reach = combat.reach;
+    const standoff = reach === undefined ? 1.2 : Math.max(0.8, Math.min(1.5, reach));
+    const step = closeStep(dist, standoff, until, delta, 9);
+    if (step > 0) controller.shift((dx / dist) * step, (dz / dist) * step);
   };
   /** A bending move the meter paid for as a chain link: it starts even while on cooldown. */
   let chainPass: string | null = null;
@@ -1100,15 +1173,25 @@ async function main(): Promise<void> {
   let heldWeapon: string = 'sword';
   /** Gives the fight, the moves and the HUD the hero's element, weapon and role. */
   const applyKit = (): void => {
-    const weapon = heroWeaponFor({ element: kitElement, hush: isDim });
+    // Offline only, ?weapon= picks the weapon the rules judge by (for trying each weapon's chains); online the server decides.
+    const asked = playingOnline ? undefined : WEAPONS.find(w => w === params.get('weapon'));
+    const weapon = asked ?? heroWeaponFor({ element: kitElement, hush: isDim });
     const kit: Kit = { element: kitElement, weapon, hush: isDim };
-    // AURA carries the staff; everyone else the sword.
-    if (weapon !== heldWeapon) { heldWeapon = weapon; void hero.equipWeapon(weapon === 'staff' ? STAFF_WEAPON : SWORD_WEAPON); }
+    if (weapon !== heldWeapon) { heldWeapon = weapon; void hero.equipWeapon(weaponSlotFor(weapon)); }
     fight.kit = kit;
+    fight.strikeOf = (move) => {
+      const track = combat.current === move ? hero.rootMotion.get(combat.clip ?? '') : undefined;
+      return track?.hitSide ? { side: track.hitSide, height: track.hitHeight } : undefined;
+    };
     fight.isFullMoon = isFullMoon;
     bend.isFullMoon = fight.isFullMoon;
     bend.hasWaterEnvironment = kitElement === 'AQUES';
     combat.element = kitElement;
+    combat.kitWeapon = kit.weapon;
+    combat.rootMotion = hero.rootMotion;
+    combat.hitTimes = new Map([...hero.rootMotion].flatMap(([clip, t]) => t.hit === undefined ? [] : [[clip, t.hit] as const]));
+    combat.primedBurst = () => !!bend.primedBurst;
+    combat.bodyScale = hero.bodyScale;
     bend.setKit(kit);
     fightHud.setElement(isDim ? 'hush' : kitElement);
     fightHud.setElementArt(kitElement);
@@ -1344,7 +1427,7 @@ async function main(): Promise<void> {
   }
   /** The nation's master and their training: in Sindr, or in a home town, where the first walk ends at the post coach. */
   const buildIntro = (life: SindrLifeSystem, opts: Pick<NationIntroOptions, 'onTrainingComplete' | 'beforeUnlock' | 'home'>): NationIntroFlow => {
-    const starter = heroWeaponFor({ element: kitElement, hush: isDim }) === 'staff' ? STAFF_WEAPON : SWORD_WEAPON;
+    const starter = weaponSlotFor(heroWeaponFor({ element: kitElement, hush: isDim }));
     return new NationIntroFlow({
       scene, loaders: assets, nation: kitElement, isDim: () => isDim,
       controller, shoulderCamera, input, combat, fight, sound,
@@ -1600,6 +1683,7 @@ async function main(): Promise<void> {
       set armedWith(val: 'weapon' | 'hands' | 'legs') { armedWith = val; applyStyle(); },
       get armedWith() { return armedWith; },
       triggerAttack(act: CombatAction) { attack(act); },
+      blade: () => ({ base: bladeBase, tip: bladeTip, offBase: hero.offHand ? offBase : null, offTip: hero.offHand ? offTip : null }),
     });
   }
 
@@ -1627,6 +1711,12 @@ async function main(): Promise<void> {
     }
     if (move === 'ultimate' && !isLit) setBending(true);
     if (!isLit) { notice('Bending is off (B)'); return { ok: false, strength: 0 }; }
+    // A throw pressed during a throw builds on it: the next, bigger throw plays once this one has left the hand.
+    if (move === 'bend_palm' && combat.current?.startsWith('bend_palm')) {
+      const ok = combat.press(action);
+      if (!ok) actionBuffer = { action, expiresAt: performance.now() + 380 };
+      return { ok, strength: fight.bendStrength };
+    }
     if (combat.current && !isBendMove(combat.current) && !combat.current.startsWith('leg_')) combat.reset();
     const go = bend.begin(move, fight.ready(move, isLit), controller.position);
     if (!go.go) { if (refusals[go.why]) notice(refusals[go.why]); return { ok: false, strength: 0 }; }
@@ -1789,6 +1879,29 @@ async function main(): Promise<void> {
 
   const bladeBase = new Vector3();
   const bladeTip = new Vector3();
+  let gripHand = GripHand.for(hero.model);
+  const gripShaft: { weapon: string; range: readonly [number, number] } = { weapon: '', range: [-0.2, -0.1] };
+  const gripBase = new Vector3();
+  const staffAxis = new Vector3();
+  /** The weapon's striking segment in world space: grip to tip, and for a staff, which strikes with both ends, butt to tip. */
+  const offBase = new Vector3();
+  const offTip = new Vector3();
+  const placeBlade = (): void => {
+    hero.sword.localToWorld(bladeBase.copy(hero.bladeBase));
+    hero.sword.localToWorld(bladeTip.copy(hero.bladeTip));
+    const off = hero.offHand;
+    if (off) { off.localToWorld(offBase.copy(hero.offBladeBase)); off.localToWorld(offTip.copy(hero.offBladeTip)); }
+    heroView.offBase = off ? offBase : undefined;
+    heroView.offTip = off ? offTip : undefined;
+    if (gripShaft.weapon !== hero.weaponSlot.id) {
+      gripShaft.weapon = hero.weaponSlot.id;
+      const type = hero.weaponSlot.type;
+      gripShaft.range = shaftRange(hero.sword, hero.bladeBase, hero.bladeTip, type === 'staff' || type === 'spear');
+      // A spear is held along its shaft, never on its head.
+      if (type === 'spear') gripShaft.range = [gripShaft.range[0], Math.min(gripShaft.range[1], hero.bladeTip.distanceTo(hero.bladeBase) - 0.3)];
+    }
+    if (hero.weaponSlot.type === 'staff') bladeBase.addScaledVector(staffAxis.subVectors(bladeTip, bladeBase).normalize(), gripShaft.range[0]);
+  };
   const handR = new Vector3();
   const handL = new Vector3();
   const footR = new Vector3();
@@ -1838,8 +1951,16 @@ async function main(): Promise<void> {
       loadAvatar: (outfit) => loadHero(assets, outfit),
       loadHound: () => loadHoundTemplate(assets),
       villains,
+      onMyCombo(kind, move, at) {
+        const rule = MARK_RULES[kitElement];
+        if (kind === 'finisher') {
+          const finish = finisherOf(move, fight.kit.weapon);
+          if (finish) nameCombo('finisher', finish.name, at, finish.kind);
+        } else nameCombo(kind, comboWords(kind, rule, fight.kit), at, kitElement);
+      },
       onMyHit(at, damage, killed) {
         bend.gain('hit');
+        comboCount.land();
         hitStop = killed ? 0.12 : 0.06;
         if (killed) markKill(false);
         shoulderCamera.shake(killed ? 0.35 : 0.14);
@@ -2092,7 +2213,7 @@ async function main(): Promise<void> {
     if (!alive) { input.takeActions(); pending = null; }
     if (pending && (sword.armed || fightingStyle !== 'weapon')) { attack(pending); pending = null; }
     if (alive && input.blocking && fightingStyle === 'weapon' && !sword.engaged) { sword.draw(true); heldCalm = false; }
-    combat.blocking = alive && input.blocking && (fightingStyle !== 'weapon' || sword.armed) && !combat.current && !sustain.guardBroken;
+    combat.blocking = alive && input.blocking && (fightingStyle !== 'weapon' || sword.armed) && (!combat.current || combat.cancellable) && !sustain.guardBroken;
     if (combat.blocking) {
       controls?.used('block');
       const threat = lockedEnemy ?? fight.nearestInFront(controller.position, controller.facing, balance.hero.guardTurnRange, Math.PI);
@@ -2102,6 +2223,7 @@ async function main(): Promise<void> {
       controller.facing = turnToward(controller.facing, toward, delta);
     }
     if (!picking) combat.update(delta);
+    if (alive && !picking) trackTarget(delta);
     if (alive && actionBuffer) {
       if (performance.now() > actionBuffer.expiresAt) {
         actionBuffer = null;
@@ -2200,8 +2322,7 @@ async function main(): Promise<void> {
       }
     }
     hero.sword.updateMatrixWorld(true);
-    hero.sword.localToWorld(bladeBase.copy(hero.bladeBase));
-    hero.sword.localToWorld(bladeTip.copy(hero.bladeTip));
+    placeBlade();
     hero.getLimbWorldPosition('hand_r', handR);
     hero.getLimbWorldPosition('hand_l', handL);
     hero.getLimbWorldPosition('foot_r', footR);
@@ -2226,10 +2347,13 @@ async function main(): Promise<void> {
       const stopAt = fightingStyle === 'weapon' ? balance.combat.lungeStopDistance : balance.combat.bareLungeStopDistance;
       const stop = combat.current !== 'dodge' && fight.nearestDistance(controller.position) < stopAt;
       const lunge = stop ? 0 : combat.lunge;
+      // A clip that carries the body itself closes to arm's length, never into the foe it is striking.
+      const drive = combat.drive(balance.controller.fixedStep);
+      if (drive && fight.nearestDistance(controller.position) < balance.combat.rootStopDistance) drive.forward = Math.min(0, drive.forward);
       // A shove from the boss carries the hero for a moment, whatever they are doing.
       const shoved = bossFight?.impulseFor(balance.controller.fixedStep);
       if (groundReady && !onlineSession?.crossing) controller.step(wish, shoulderCamera.yaw, shoved ? 0 : lunge, speedMultiplier,
-        shoved, rooted ? undefined : facingLock);
+        shoved, rooted ? undefined : facingLock, shoved ? undefined : drive ?? undefined);
       if (!picking) fight.step(heroView, combat, isLit);
       // Every body has moved for this tick; the world steps once.
       physics.step();
@@ -2372,8 +2496,14 @@ async function main(): Promise<void> {
     }
     hero.model.updateMatrixWorld(true);
     hero.sword.updateMatrixWorld(true);
-    hero.sword.localToWorld(bladeBase.copy(hero.bladeBase));
-    hero.sword.localToWorld(bladeTip.copy(hero.bladeTip));
+    placeBlade();
+    // Two-handed blows close the free hand on the shaft wherever the clip brings it to the weapon.
+    // A new outfit brings a new skeleton: follow it.
+    if (gripHand && gripHand.hand !== hero.handL) gripHand = GripHand.for(hero.model);
+    if (gripHand && !hero.offHand && fightingStyle === 'weapon' && sword.armed && hero.sword.visible && combat.current && combat.cancellable) {
+      hero.sword.localToWorld(gripBase.copy(hero.bladeBase));
+      if (gripHand.apply(gripBase, bladeTip, gripShaft.range) > 0) hero.model.updateMatrixWorld(true);
+    }
     hero.getLimbWorldPosition('hand_r', handR);
     hero.getLimbWorldPosition('hand_l', handL);
     hero.getLimbWorldPosition('foot_r', footR);
@@ -2415,10 +2545,15 @@ async function main(): Promise<void> {
     fightHud.setStamina(sustain.stamina.share, shoulderCamera.fight > 0, sustain.flashing, sustain.stamina.winded);
     const baseSupply = isDim ? `${bend.shards} ${kitElement.toLowerCase()} shards`
       : kitElement === 'AQUES' ? `Waterskin ${bend.hasWaterEnvironment || bend.nearWater(controller.position) ? '∞ (reusable)' : `${bend.waterskin}/${balance.combat.waterskin.charges}`}${bend.healingQuality(controller.position) === 'wellspring' ? ' · Wellspring water Oasis' : bend.nearWater(controller.position) ? ' · Water source' : ''}${bend.isFullMoon ? ' · Full Moon (+50%)' : ''}` : null;
-    fightHud.setBending(bend.meter, bend.max, bend.weakBelow, baseSupply);
+    const primed = bend.primedBurst;
+    const supply = primed ? [baseSupply, `${primed.mark}: ${primed.move} to burst`].filter(Boolean).join(' · ') : baseSupply;
+    fightHud.setBending(bend.meter, bend.max, bend.weakBelow, supply);
+    comboCount.tick(delta);
+    fightHud.setCombo(comboCount.count, comboCount.named, comboCount.showing);
     fightHud.setPurse(zone ? (forcedCarry ?? townEconomy?.carried?.chroma ?? null) : null, forcedCarry === null ? townEconomy?.purseNote : undefined);
     shoulderCamera.update(drawn, delta, reducedMotion.matches);
     nationIntro?.applyCamera(camera, delta, reducedMotion.matches);
+    if (shotCamera) { camera.position.set(shotCamera[0]!, shotCamera[1]!, shotCamera[2]!); camera.lookAt(shotCamera[3]!, shotCamera[4]!, shotCamera[5]!); }
     threatArrows.update(controller.position, fight.enemies, camera);
     hero.model.visible = camera.position.distanceTo(shoulderCamera.target) > balance.camera.hideHeroDistance;
     lifeSystem?.update(delta);
@@ -2476,5 +2611,7 @@ async function main(): Promise<void> {
 export function startGame(): void {
   main().catch((error: unknown) => {
     console.error('Failed to start the game:', error);
+    // Say so on the loading screen, which would otherwise sit on its last stage as if still loading.
+    (window as unknown as { elementsLoader?: Loader }).elementsLoader?.fail(startFailureMessage(error));
   });
 }

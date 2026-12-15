@@ -5,7 +5,7 @@
 
 import { Vector3 } from 'three';
 import balance from '../../shared/balance.json';
-import type { Element } from '../../shared/src/index.js';
+import type { Element, FinishKind } from '../../shared/src/index.js';
 
 export interface Affliction {
   slowScale?: number;
@@ -51,6 +51,33 @@ export function afflictionFor(element: Element, move: string, hero: Vector3, tar
     case 'AURA:ground_pound': return { stunSeconds: n('overSeconds') };
     case 'AURA:ultimate': return { shove: away.clone().multiplyScalar(7).setY(1.5), launch: true };
     default: return null;
+  }
+}
+
+const awayFrom = (hero: Vector3, target: Vector3): Vector3 => {
+  const away = new Vector3().subVectors(target, hero).setY(0);
+  if (away.lengthSq() < 1e-4) away.set(0, 0, 1);
+  return away.normalize();
+};
+
+/** What the last blow of a weapon chain does to the body: thrown back, knocked off its feet, or thrown up. */
+export function finishAffliction(kind: FinishKind, hero: Vector3, target: Vector3): Affliction {
+  const away = awayFrom(hero, target);
+  switch (kind) {
+    case 'knockback': return { shove: away.multiplyScalar(6).setY(1.2), stunSeconds: 0.6 };
+    case 'knockdown': return { shove: away.multiplyScalar(3.5).setY(2.2), launch: true, stunSeconds: 1.0 };
+    case 'launch': return { shove: away.multiplyScalar(1.2).setY(6.5), launch: true, stunSeconds: 0.5 };
+  }
+}
+
+/** What a burst does on top of its move: ice shatters and holds, fire catches, stone and wind throw the foe up. */
+export function burstAffliction(element: Element, hero: Vector3, target: Vector3): Affliction {
+  const away = awayFrom(hero, target);
+  switch (element) {
+    case 'AQUES': return { stunSeconds: 1.2, slowScale: 0.4, slowSeconds: 3, shove: away.multiplyScalar(2) };
+    case 'IGNIS': return { stunSeconds: 0.6, shove: away.multiplyScalar(5).setY(1.5), launch: true };
+    case 'TERRA': return { stunSeconds: 0.8, shove: away.multiplyScalar(1).setY(8), launch: true };
+    case 'AURA': return { stunSeconds: 0.8, shove: away.multiplyScalar(0.5).setY(9.5), launch: true };
   }
 }
 

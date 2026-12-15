@@ -5,7 +5,7 @@
 
 import { Vector3 } from 'three';
 import balance from '../../shared/balance.json';
-import { createCombatRules, type BendMoveId, type CombatBalance, type Kit } from '../../shared/src/index.js';
+import { createCombatRules, MARK_RULES, type BendMoveId, type CombatBalance, type Kit } from '../../shared/src/index.js';
 
 const rules = createCombatRules(balance.combat as unknown as CombatBalance);
 const skin = balance.combat.waterskin;
@@ -29,6 +29,9 @@ export class BendState {
   /** Moves with charges (AURA's Wind Step): uses left, and seconds until the next comes back. */
   charges = 0;
   private recharge = 0;
+
+  /** Seconds the hero's freshest mark has left on a foe; the burst move is primed while it lasts. */
+  private primed = 0;
 
   /** Moon tide: set under a full moon. The +300% damage edge is applied once, in the shared checkHit. */
   isFullMoon = false;
@@ -91,6 +94,7 @@ export class BendState {
   tick(delta: number, at: Vector3): void {
     this.idle += delta;
     this.sinceBend += delta;
+    this.primed = Math.max(0, this.primed - delta);
     if (this.stonehearingCooldown > 0) this.stonehearingCooldown -= delta;
     this.meter = rules.meterDrain(this.meter, this.idle, delta);
     if (this.charges < this.maxCharges && (this.recharge -= delta) <= 0) {
@@ -109,6 +113,32 @@ export class BendState {
   gain(event: 'hit' | 'parry' | 'blocked'): void {
     this.meter = rules.meterGain(this.meter, event);
     this.idle = 0;
+  }
+
+  /** A bend shot left its mark on a foe: the element's burst move is primed for the mark's life. */
+  noteMark(): void { this.primed = rules.marks.seconds; }
+  /** A burst spent the mark. */
+  spendMark(): void { this.primed = 0; }
+
+  /**
+   * While a mark is live: what the foe is left as and the move that sets it off, for the HUD.
+   * The burst itself is judged where the blow lands, from the marks the fight (or the server) holds.
+   */
+  get primedBurst(): { mark: string; move: string; burst: string } | null {
+    if (this.primed <= 0 || this.kit.hush) return null;
+    const rule = MARK_RULES[this.kit.element];
+    const shot = rules.moveFor(rule.by, this.kit).name ?? rule.by;
+    const move = rules.moveFor(rule.burst, this.kit).name ?? rule.burst;
+    return { mark: `${shot} mark`, move, burst: `${move} burst` };
+  }
+
+  /**
+   * A burst move chained straight into a live mark costs the meter less than any other chain link:
+   * the mark already did half the work. Returns the chain or null, as chainBend does.
+   */
+  private chainFor(move: BendMoveId): { meter: number; damageScale: number } | null {
+    const burst = this.primed > 0 && MARK_RULES[this.kit.element].burst === move;
+    return rules.chainBend(this.meter, this.link + 1, this.tier, burst);
   }
 
   /** Toggle the Windskiff technique for AURA benders. */
@@ -151,9 +181,11 @@ export class BendState {
       this.sinceBend = 0;
       return { go: true, chained: false, strength: tierScale, link: this.link, fromSkin: false, free: true };
     }
-    const chaining = this.sinceBend <= CHAIN_WINDOW && move !== 'ultimate';
+    // A primed burst may chain for as long as the mark lasts, not only inside the usual chain window.
+    const primedBurst = this.primed > 0 && MARK_RULES[this.kit.element].burst === move;
+    const chaining = (this.sinceBend <= CHAIN_WINDOW || primedBurst) && move !== 'ultimate';
     if (chaining) {
-      const chain = rules.chainBend(this.meter, this.link + 1, this.tier);
+      const chain = this.chainFor(move);
       if (chain) {
         this.meter = chain.meter;
         this.link += 1;
@@ -196,6 +228,7 @@ export class BendState {
     this.shards = this.kit.hush ? balance.combat.shardSpark.testShards : 0;
     this.charges = this.maxCharges;
     this.recharge = 0;
+    this.primed = 0;
     this.windskiffActive = false;
     this.stonehearingActive = false;
   }

@@ -69,6 +69,7 @@ export const BOOT_ASSETS: readonly string[] = [
   '/assets/characters/seated.glb',
   '/assets/characters/bending-stance.glb',
   '/assets/characters/kicks.glb',
+  '/assets/characters/chains.glb',
   '/assets/characters/townsfolk_a.glb',
   '/assets/characters/townsfolk_b.glb',
   '/assets/characters/creator/male.glb',

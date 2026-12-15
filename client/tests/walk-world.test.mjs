@@ -22,7 +22,7 @@ test('a walk page carries the world point and facing, and reads them back', () =
 });
 
 test('a scene point and its world point agree both ways', () => {
-  for (const scene of ['sindr', 'chromara', 'varda', 'halda', 'naust']) {
+  for (const scene of ['sindr', 'chromara', 'keld', 'rauk', 'hjall']) {
     const w = sceneToWorld(scene, 12, 3, -40);
     const back = worldPointToZone(scene, w.x, w.y, w.z);
     assert.ok(Math.abs(back.x - 12) < 1e-9 && Math.abs(back.y - 3) < 1e-9 && Math.abs(back.z + 40) < 1e-9, scene);

@@ -3,9 +3,17 @@ export type Element = typeof ELEMENTS[number];
 export const WEAPONS = ['sword', 'spear', 'axe', 'twin', 'staff'] as const;
 export type Weapon = typeof WEAPONS[number];
 /** Weapon swings: their numbers come from the fighter's weapon. */
-export const WEAPON_MOVE_IDS = ['light_1', 'light_2', 'light_3', 'heavy_1', 'heavy_2'] as const;
-/** Bending slots: throw, sweep, rise, ground, move, ultimate. Their numbers come from the element. */
-export const BEND_MOVE_IDS = ['bend_palm', 'bend_sweep', 'uppercut', 'ground_pound', 'dash_strike', 'ultimate'] as const;
+/** Weapon chains: each press of the same button plays the next blow, up to five light and four heavy. */
+export const WEAPON_MOVE_IDS = [
+  'light_1', 'light_2', 'light_3', 'light_4', 'light_5',
+  'heavy_1', 'heavy_2', 'heavy_3', 'heavy_4',
+] as const;
+/** What the last blow of a chain does to the one it lands on. */
+export type FinishKind = 'knockback' | 'knockdown' | 'launch';
+/** Bending slots: throw (four presses that build), sweep, rise, ground, move, ultimate. Numbers come from the element. */
+export const BEND_MOVE_IDS = [
+  'bend_palm', 'bend_palm_2', 'bend_palm_3', 'bend_palm_4', 'bend_sweep', 'uppercut', 'ground_pound', 'dash_strike', 'ultimate',
+] as const;
 /** Moves every fighter shares whatever the element or weapon. */
 export const STARTER_MOVE_IDS = [
   'dodge',
@@ -26,6 +34,8 @@ export interface MoveDefinition {
   readonly name?: string;
   readonly heal?: number;
   readonly charges?: number;
+  /** The last blow of a chain: what it does to the target. */
+  readonly finish?: FinishKind;
 }
 export interface BurnConfig {
   readonly damagePerSecond: number;
@@ -97,6 +107,14 @@ export interface CombatBalance {
   readonly shardSpark: { readonly damageScale: number; readonly cooldownSeconds: number; readonly testShards: number };
   readonly tiers: TierConfig;
   readonly situationalCounters?: SituationalCountersConfig;
+  readonly marks: MarksConfig;
+}
+/** Mark and burst: a bend shot marks the target, the element's burst move sets the mark off. */
+export interface MarksConfig {
+  /** Seconds a mark stays on a target. */
+  readonly seconds: number;
+  /** Damage scale of a burst on a marked target. */
+  readonly burstScale: number;
 }
 /** What a fighter carries into a fight: the moves are looked up through it. */
 export interface Kit {
@@ -140,6 +158,11 @@ export interface HitInput {
   readonly bendScale?: number;
   /** A bending move chained from another with the meter; it skips the cooldown. */
   readonly chained?: boolean;
+  /**
+   * The target carries this attacker's mark. Set only from state the caller holds (never from a claim);
+   * the element's burst move then hits for marks.burstScale, inside the damage cap.
+   */
+  readonly marked?: boolean;
   /** Situational conditions (terrain, weather, move modifiers) for situational counters. */
   readonly situation?: CombatSituation;
 }
@@ -150,4 +173,6 @@ export type HitResult = { readonly accepted: false; readonly reason: RejectionRe
   readonly damage: number;
   readonly target: Combatant;
   readonly state: ActionState;
+  /** The blow set off the attacker's mark on the target. */
+  readonly burst: boolean;
 };

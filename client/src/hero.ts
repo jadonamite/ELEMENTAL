@@ -24,6 +24,7 @@ import { getDefaultCharacterConfig, getStoredCharacter, type CharacterConfig } f
 import type { Loaders } from './assets/loaders.js';
 import { AnimationPlayer } from './anim/index.js';
 import { StrikeLimbs, type StrikeLimb } from './anim/strike-limb.js';
+import type { RootMotion, RootTrack } from './anim/root-motion.js';
 import { STAFF_WEAPON, SWORD_WEAPON, heroWeaponFor, type WeaponSlotData } from './weapon.js';
 import { fitBaldric, removeBaldric } from './baldric.js';
 import { AIR_CLIPS, levelAirborneHips } from './anim/airborne.js';
@@ -57,6 +58,10 @@ export interface HeroInstance {
   /** Blade ends in the weapon holder's space, for contact checks. */
   bladeBase: Vector3;
   bladeTip: Vector3;
+  /** The left-hand weapon of a pair (twin blades) and its blade ends in its own holder's space; null with one weapon. */
+  readonly offHand: Object3D | null;
+  offBladeBase: Vector3;
+  offBladeTip: Vector3;
   /** Where the weapon rides on the back; its world position is the hilt the hand reaches for. */
   backSocket: Object3D;
   /** Weapon in hand (true) or carried on the back (false). */
@@ -72,6 +77,10 @@ export interface HeroInstance {
   getLimbWorldPosition(limb: Limb, out: Vector3): Vector3;
   /** The hand or foot a clip strikes with, read from the clip itself. */
   strikeLimbOf(clip: string): StrikeLimb | null;
+  /** Clips that carry the body themselves (chain blows, throws, bursts), by clip name. */
+  readonly rootMotion: RootMotion;
+  /** The body's size against the clip rig, which scales root motion. */
+  readonly bodyScale: number;
   /** Ignites or extinguishes elemental bending mode (Lit vs Unlit). */
   setElemental(lit: boolean, element?: string): void;
   readonly elemental: boolean;
@@ -202,6 +211,10 @@ export async function loadHero(loaders: Loaders, initialOutfit?: OutfitId): Prom
   const bladeTip = new Vector3();
   hitSegment(holder, bladeBase, bladeTip);
   let palm = palmSocket(heroModel);
+  let palmL = palmSocket(heroModel, 'l');
+  let offHolder: Object3D | null = null;
+  const offBladeBase = new Vector3();
+  const offBladeTip = new Vector3();
   let torso = fitTorso(heroModel);
   if (!torso) throw new Error('Hero rig has no torso to carry a weapon on.');
   let mounts = carrySockets(heroModel, torso);
@@ -235,6 +248,7 @@ export async function loadHero(loaders: Loaders, initialOutfit?: OutfitId): Prom
   let carrying = true;
   const showCarry = (): void => {
     holder.visible = carrying;
+    if (offHolder) offHolder.visible = carrying && isArmedState;
     if (scabbard) scabbard.visible = carrying;
     if (baldric) baldric.visible = carrying;
   };
@@ -244,6 +258,8 @@ export async function loadHero(loaders: Loaders, initialOutfit?: OutfitId): Prom
     isArmedState = armed;
     if (scabbard) snapToSocket(scabbard, activeCarry);
     snapToSocket(holder, armed ? palm : activeCarry);
+    // The second blade of a pair is in the left hand while armed and put away otherwise.
+    if (offHolder) { snapToSocket(offHolder, palmL); offHolder.visible = carrying && armed; }
   };
 
   const poseDraw = (fraction: number): void => {
@@ -270,11 +286,19 @@ export async function loadHero(loaders: Loaders, initialOutfit?: OutfitId): Prom
   let equipRequest = 0;
   const equipWeapon = async (slot: WeaponSlotData): Promise<void> => {
     const request = ++equipRequest;
-    const [weapon, carry] = await Promise.all([
+    const [weapon, carry, off] = await Promise.all([
       loaders.model(slot.assetPath),
       slot.carry ? loaders.model(slot.carry.assetPath) : Promise.resolve(null),
+      slot.offHand ? loaders.model(slot.offHand.assetPath) : Promise.resolve(null),
     ]);
     if (request !== equipRequest) return;
+    offHolder?.removeFromParent();
+    offHolder = null;
+    if (off) {
+      offHolder = gripAligned(off.scene.clone(true));
+      offHolder.traverse(node => { if ((node as Mesh).isMesh) { (node as Mesh).castShadow = true; (node as Mesh).receiveShadow = true; } });
+      hitSegment(offHolder, offBladeBase, offBladeTip);
+    }
     const aligned = gripAligned(weapon.scene.clone(true));
     holder.clear();
     swordMesh = aligned.children[0]!;
@@ -288,6 +312,11 @@ export async function loadHero(loaders: Loaders, initialOutfit?: OutfitId): Prom
       snapToSocket(scabbard, activeCarry);
     }
     collectMaterials(swordMesh);
+    // The second blade glows with the first.
+    offHolder?.traverse(node => {
+      const m = node as Mesh;
+      if (m.isMesh && m.material && !Array.isArray(m.material)) { m.material = (m.material as MeshStandardMaterial).clone(); swordMaterials.push(m.material as MeshStandardMaterial); }
+    });
     hitSegment(holder, bladeBase, bladeTip);
     setElemental(elemental, elementalNation);
     arm(isArmedState);
@@ -358,11 +387,18 @@ export async function loadHero(loaders: Loaders, initialOutfit?: OutfitId): Prom
     if (clip) subclips.push(AnimationUtils.subclip(clip, name, Math.round(from * 30), Math.round(to * 30), 30));
   }
 
+  // Weapon and throw chains and element bursts (Mixamo, retargeted with root motion): the body is carried by their track.
+  const chainClips = markRest(await loaders.model('/assets/characters/chains.glb'));
+  const rootTracks = await fetch('/assets/characters/chains.motion.json')
+    .then(r => r.ok ? r.json() as Promise<Record<string, RootTrack>> : {}).catch(() => ({}));
+  const rootMotion: RootMotion = new Map(Object.entries(rootTracks));
+
   const rawAnimationClips: readonly AnimationClip[] = [
     ...bodyClips,
     ...locomotionClips,
     ...combatClips,
     ...subclips,
+    ...chainClips,
   ];
 
   const allClips = await kit.fitClips(config.sex, rawAnimationClips, 'hero', currentOutfit, config.person);
@@ -412,6 +448,7 @@ export async function loadHero(loaders: Loaders, initialOutfit?: OutfitId): Prom
     knuckleR = heroModel.getObjectByName('middle_02_r') as Bone | undefined;
     knuckleL = heroModel.getObjectByName('middle_02_l') as Bone | undefined;
     palm = palmSocket(heroModel);
+    palmL = palmSocket(heroModel, 'l');
     torso = fitTorso(heroModel);
     if (!torso) throw new Error('Hero rig has no torso to carry a weapon on.');
     mounts = carrySockets(heroModel, torso);
@@ -445,6 +482,9 @@ export async function loadHero(loaders: Loaders, initialOutfit?: OutfitId): Prom
     get kneeL(): Bone { return kneeL!; },
     bladeBase,
     bladeTip,
+    get offHand(): Object3D | null { return offHolder; },
+    offBladeBase,
+    offBladeTip,
     get backSocket(): Object3D { return activeCarry; },
     arm,
     get carrying(): boolean { return carrying; },
@@ -453,6 +493,11 @@ export async function loadHero(loaders: Loaders, initialOutfit?: OutfitId): Prom
     equipWeapon,
     getLimbWorldPosition,
     strikeLimbOf: (clip: string) => strikeLimbs.of(clip),
+    rootMotion,
+    get bodyScale(): number {
+      const pelvis = heroModel.getObjectByName('pelvis');
+      return pelvis ? pelvis.position.length() / 0.918 : 1;
+    },
     setElemental,
     get elemental(): boolean { return elemental; },
     get outfit(): OutfitId { return currentOutfit; },

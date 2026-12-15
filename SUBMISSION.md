@@ -14,7 +14,7 @@ You are pulled into the world of ELEMENTS through a glitch in your own console, 
 
 When you arrive, the world decides what you become. This is the Drawing. 85% come down as Shapers, who bend one of four elements: IGNIS (fire), AQUES (water), TERRA (earth) or AURA (air). 15% come down as the Hush, who never bend but are the only ones who can forge. You don't pick. The roll is made on chain and sealed, so nobody, the game included, knows your result before you do.
 
-The world has Chromara, the Lord's city, at its centre and the four nations around it. You start in your nation's home town (Sindr for IGNIS, Varda for AQUES, Halda for TERRA, Naust for AURA), train with your master, then take the coach out. Fighting is real time: combos, heavy attacks, block, parry, dodge, lock-on and bending. When a fight ends the loser's loot drops in a chest where they fell, and you walk over to claim it. Die, and what you carried stays on the ground.
+The world has Chromara, the Lord's city, at its centre and the four nations around it. You start in your nation's home town (Sindr for IGNIS, Keld for AQUES, Rauk for TERRA, Hjall for AURA), train with your master, then take the coach out. Fighting is real time: combos, heavy attacks, block, parry, dodge, lock-on and bending. When a fight ends the loser's loot drops in a chest where they fell, and you walk over to claim it. Die, and what you carried stays on the ground.
 
 The economy runs on CHROMA, a confidential ERC-7984 coin. Fifteen keepers in Sindr's market each have a purse, stock and a memory of you. Counting houses bank your coin and give you notes. The town watch, the gate, the robbers on the road, the rumour board and the treasure maps all work off values nobody can read.
 

@@ -48,6 +48,8 @@ export interface OnlineGame {
   clock?: { setMinute?: (m: number, s?: number) => void } | undefined;
   /** One of our hits the server accepted. */
   onMyHit?: ((at: Vector3, damage: number, killed: boolean) => void) | undefined;
+  /** One of our accepted hits was a finisher, left a mark, or set one off. */
+  onMyCombo?: ((kind: 'finisher' | 'marked' | 'burst', move: string, at: Vector3) => void) | undefined;
   /** An enemy the server moves struck us; hp is the server's figure. */
   onHurt?: ((hp: number, max: number, damage: number) => void) | undefined;
   /** The server's count of our stamina. */
@@ -108,6 +110,8 @@ export class OnlineSession {
   readonly notices: string[] = [];
   /** Hit verdicts from the server, newest last, for tests and the debug view. */
   readonly verdicts: HitResultMsg[] = [];
+  /** The move each recent swing we reported was, to name the server's verdicts. */
+  private readonly sentMoves = new Map<number, string>();
   private region: Region | null = null;
   private ready = false;
   private sourceAttached = true;
@@ -196,6 +200,13 @@ export class OnlineSession {
     this.on('hit_result', (m) => {
       const r = m as HitResultMsg;
       this.verdicts.push(r);
+      const move = this.sentMoves.get(r.sw);
+      const e = this.enemies.get(r.e);
+      if (r.ok && move && e) {
+        const at = e.model.position.clone().setY(e.model.position.y + 1);
+        if (r.combo) game.onMyCombo?.(r.combo, move, at);
+        if (move === 'light_5' || move === 'heavy_4') game.onMyCombo?.('finisher', move, at);
+      }
       if (this.verdicts.length > 50) this.verdicts.shift();
     });
     this.on('enemy_hit', (m) => {
@@ -689,6 +700,8 @@ export class OnlineSession {
       const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - c.facing), Math.cos(Math.atan2(dx, dz) - c.facing)));
       if (!ALL_ROUND.has(move) && dist > e.radius && off > ARC) continue;
       e.lastSwing = combat.swing;
+      this.sentMoves.set(combat.swing, move);
+      for (const k of this.sentMoves.keys()) if (k < combat.swing - 16) this.sentMoves.delete(k);
       this.link.send('hit', { e: e.view.id, m: move, sw: combat.swing, t: this.swingStart, v: now, lit: this.game.isLit() });
     }
   }

@@ -4,7 +4,8 @@ import { WorldBuilder } from '../src/world/builder.ts';
 import { buildNationLand } from '../src/world/nation-land-build.ts';
 import { buildTownField } from '../src/world/home-field.ts';
 import { buildHomeTown } from '../src/world/home-town-city.ts';
-import { landField } from '../src/world/nation-land-view.ts';
+import { createLandView, landField } from '../src/world/nation-land-view.ts';
+import { Box3, MeshStandardMaterial } from 'three';
 import { homeShrineAt } from '../src/story/awakening-shrine.ts';
 import { sketch } from '../src/story/treasure-maps.ts';
 import { homeEncounters } from '../src/world/national-encounters.ts';
@@ -66,7 +67,7 @@ test('each home field is laid out where its plots are, with the surveyor at his 
   }
 });
 
-test('the home town and its field do not overlap the canal, and Varda keeps its canal open', () => {
+test('the home town and its field do not overlap the canal, and Keld keeps its canal open', () => {
   const town = HOME_TOWNS.AQUES;
   const b = new WorldBuilder({ low: false, plan: true });
   buildHomeTown(b, town);
@@ -94,15 +95,15 @@ test("a treasure map of another nation's land is inked from that land's ground",
 });
 
 test('the delta has river serpents in its deep water; the canyon and the heights have none', () => {
-  const delta = homeEncounters(NATION_LANDS.varda);
+  const delta = homeEncounters(NATION_LANDS.keld);
   assert.ok(delta.water, 'the delta has water to swim in');
-  assert.equal(homeEncounters(NATION_LANDS.halda).water, null);
-  assert.equal(homeEncounters(NATION_LANDS.naust).water, null);
+  assert.equal(homeEncounters(NATION_LANDS.rauk).water, null);
+  assert.equal(homeEncounters(NATION_LANDS.hjall).water, null);
 });
 
 test("the heights cross their gorges on rope bridges: solid underfoot, hand ropes either side, nothing down into the gorge", async () => {
   const { Mesh, MeshBasicMaterial } = await import('three');
-  const land = NATION_LANDS.naust;
+  const land = NATION_LANDS.hjall;
   const b = landBuilt(land);
   const group = b.build(() => new MeshBasicMaterial());
   const tris = [];
@@ -129,4 +130,21 @@ test("the heights cross their gorges on rope bridges: solid underfoot, hand rope
     }
   }
   assert.ok(checked > 30, `checked ${checked} spans`);
+});
+
+test('the land\'s still water lies round each home town, never over the canals and basins inside its walls', () => {
+  for (const town of towns) {
+    const land = NATION_LANDS[town.zone];
+    if (land.water === null || land.water === undefined) continue;
+    const view = createLandView(land, town, () => new MeshStandardMaterial(), new MeshStandardMaterial());
+    const sheets = view.group.children.filter((m) => m.name === 'land:water');
+    assert.ok(sheets.length > 0, `${town.name} has its land's water`);
+    for (const sheet of sheets) {
+      const box = new Box3().setFromObject(sheet);
+      const { x0, x1, z0, z1 } = town.bounds;
+      const over = box.max.x > x0 && box.min.x < x1 && box.max.z > z0 && box.min.z < z1;
+      assert.ok(!over, `${town.name}: a water sheet ${box.min.x.toFixed(0)}..${box.max.x.toFixed(0)} x ${box.min.z.toFixed(0)}..${box.max.z.toFixed(0)} covers the town`);
+    }
+    view.dispose();
+  }
 });

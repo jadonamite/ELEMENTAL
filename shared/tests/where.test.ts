@@ -15,7 +15,7 @@ test('a walker is told the most particular place they stand in: a hamlet, a land
     assert.equal(whereabouts(f.x, f.z).region, f.land);
   }
   for (const l of LANDING_PLAN.slice(0, 3)) assert.match(whereabouts(l.x, l.z).name, / Landing$/);
-  for (const name of ['Sindr', 'Varda', 'Halda', 'Naust']) {
+  for (const name of ['Sindr', 'Keld', 'Rauk', 'Hjall']) {
     const t = WORLD_PLACES.find(p => p.kind === 'town' && p.name === name)!;
     assert.equal(whereabouts(t.x, t.z).name, name);
   }

@@ -22,7 +22,7 @@ function blocked(colliders, x, y, z) {
 
 const sindr = (() => { const b = new WorldBuilder({ low: false }); const areas = buildSindr(b); return { b, ground: sindrGround(areas, true) }; })();
 const chromara = (() => { const b = new WorldBuilder({ low: false }); buildChromara(b); return b; })();
-const homes = Object.fromEntries(['varda', 'halda', 'naust'].map((zone) => {
+const homes = Object.fromEntries(['keld', 'rauk', 'hjall'].map((zone) => {
   const b = new WorldBuilder({ low: false }); buildHomeTown(b, homeTownByZone(zone)); return [zone, b];
 }));
 

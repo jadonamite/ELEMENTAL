@@ -36,7 +36,7 @@ test('the room, not the browser, says where a walker has crossed to, and who may
   const outside = { x: CHROMARA_CITY.quarter.x1 + 40, y: CITY_Y, z: 0 };
   assert.deepEqual(walkCheck('chromara', outside, 'wilds', ok), { ok: true, to: 'wilds' });
   assert.equal(walkCheck('chromara', { x: 0, y: CITY_Y, z: 0 }, 'wilds', ok).ok, false, 'still inside the Quarter');
-  assert.equal(walkCheck('chromara', outside, 'naust', ok).ok, false, 'not the way they are walking');
+  assert.equal(walkCheck('chromara', outside, 'hjall', ok).ok, false, 'not the way they are walking');
   assert.match((walkCheck('chromara', outside, 'wilds', { ...ok, guest: true }) as { error: string }).error, /Sign in/);
   assert.match((walkCheck('chromara', outside, 'wilds', { ...ok, registered: false }) as { error: string }).error, /gate/);
   assert.match((walkCheck('chromara', outside, 'wilds', { ...ok, inFight: true }) as { error: string }).error, /fight/);
@@ -47,7 +47,7 @@ test('every place a walker can be in maps to and from world metres', () => {
   assert.equal(sceneOfRoom('wilds'), 'wilds');
   assert.equal(sceneOfRoom('ignis:region:3:4:0'), 'sindr');
   assert.equal(sceneOfRoom('chromara'), 'chromara');
-  assert.equal(sceneOfRoom('varda'), 'varda');
+  assert.equal(sceneOfRoom('keld'), 'keld');
   assert.equal(sceneOfRoom('hollow'), null);
   const world = roomToWorld('ignis:region:3:4:0', { x: 10, y: 5, z: -20 })!;
   const ignis = worldToIgnis(world);

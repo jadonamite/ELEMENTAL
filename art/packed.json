@@ -509,10 +509,20 @@
     "recipe": "d59d595da3bd8eed",
     "output": "1774bc3951b89c3a"
   },
+  "client/public/assets/weapons/hand-axe.glb": {
+    "source": "7466268d6e77522d",
+    "recipe": "d59d595da3bd8eed",
+    "output": "f8b26000d43c8f48"
+  },
   "client/public/assets/weapons/long-knife.glb": {
     "source": "e065740a8c540b8e",
     "recipe": "d59d595da3bd8eed",
     "output": "891e565996cdbbc3"
+  },
+  "client/public/assets/weapons/spear.glb": {
+    "source": "77405ead465bcdc1",
+    "recipe": "d59d595da3bd8eed",
+    "output": "00aa6a0a3639403c"
   },
   "client/public/assets/weapons/staff.glb": {
     "source": "43a04da4820438eb",

@@ -1,11 +1,11 @@
 import type { NationLand } from './nation-lands.js';
 
 /**
- * The Azure Delta, AQUES (docs/LORE.md: an azure river delta of canals and stilt houses, a nation of healers). Varda
+ * The Azure Delta, AQUES (docs/LORE.md: an azure river delta of canals and stilt houses, a nation of healers). Keld
  * stands at its heart between two rivers: the Azure to the west and the Tilt to the east, joined in the south by the
  * Reed Cut, and the land falls to tidal flats and the sea beyond Saltmere.
  *
- * - Saltmere, the harbour on the coast, down the Salt Road from Varda's Mending Gate.
+ * - Saltmere, the harbour on the coast, down the Salt Road from Keld's Mending Gate.
  * - Reedholm, a stilt village over the western reeds, across the Azure.
  * - Weir Station, the mill on the Tilt, up the Mill Road from the North Gate.
  * - Mereside Infirmary, the healers' house in the east, on the coach road.
@@ -17,7 +17,7 @@ import type { NationLand } from './nation-lands.js';
 const EAST = Math.PI / 2;
 
 export const AQUES_LAND: NationLand = {
-  zone: 'varda', nation: 'AQUES', name: 'The Azure Delta', relief: 'delta', seed: 1301,
+  zone: 'keld', nation: 'AQUES', name: 'The Azure Delta', relief: 'delta', seed: 1301,
   bounds: { x0: -1500, x1: 1500, z0: -1100, z1: 1100 },
   view: 420,
   water: -0.35,

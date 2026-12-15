@@ -30,7 +30,7 @@ import { BOSS_ZONE, HOLLOW, HOLLOW_GATE } from '@elements/shared';
 import { relicMight } from '../economy/forgeService.js';
 import { ServerGateWatch } from '../net/gate-watch.js';
 import { litShrinesOf, reachShrine, resumeOf, travelCheck } from '../net/shrines.js';
-import { AWAKENING, awakeningRefusalLine, COACH_STOPS, homeTownByZone, homeTownOf, isHomeZone, LEGACY_SINDR_ORIGIN, nationShrineAt, SHRINES, shrineById, toGlobal, type Shrine } from '@elements/shared';
+import { AWAKENING, awakeningRefusalLine, COACH_STOPS, currentZone, homeTownByZone, homeTownOf, isHomeZone, LEGACY_SINDR_ORIGIN, nationShrineAt, SHRINES, shrineById, toGlobal, type Shrine } from '@elements/shared';
 import { awakeningTerms, tryAwakening } from '../economy/awakeningService.js';
 import { markCoachArrival, leftByCoach, residenceOf, settle, takeCoachArrival, unsettle } from '../economy/coachService.js';
 import { adjacentRegions, HANDOFF_SECONDS, nationalRegion, networkPosition, persistentPosition, REGION_OVERLAP, regionContains, RegionHandoffs, SPAWN_REGION, rememberNationalPosition, resumeAt } from '../net/coordinates.js';
@@ -143,7 +143,7 @@ export class ZoneRoom extends Room {
 
   override onCreate(options: { zone?: string; minute?: number; clock?: number; night?: number; speed?: number; streetWait?: number }): void {
     this.started = performance.now();
-    const zone = typeof options?.zone === 'string' ? options.zone : 'arena';
+    const zone = typeof options?.zone === 'string' ? currentZone(options.zone) : 'arena';
     this.world = new ZoneWorld(zone);
     this.economy = new ZoneEconomy(this.world);
     // The forge writes books and ledger rows, so it keeps the wall clock.
@@ -523,7 +523,7 @@ export class ZoneRoom extends Room {
 
   override async onAuth(_client: Client, options: Record<string, unknown>, context: { token?: string }): Promise<Identity> {
     // Until the room type is filtered by zone, refuse a player who landed in another zone's room.
-    if (typeof options?.zone === 'string' && options.zone !== this.world.zone) throw new Error(`This room holds ${this.world.zone}`);
+    if (typeof options?.zone === 'string' && currentZone(options.zone) !== this.world.zone) throw new Error(`This room holds ${this.world.zone}`);
     const who = await identify(options, context?.token);
     // Out in the open world: that is the only room to resume in until they walk into a place.
     if (!isGuest(who.accountId) && this.world.zone !== WILDS && this.world.zone !== 'arena' && wildsResumeOf(who.accountId)) throw new Error(`Resume in ${WILDS}`);

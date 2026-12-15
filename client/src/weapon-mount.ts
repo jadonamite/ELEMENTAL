@@ -1,24 +1,26 @@
 import { Group, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
 import { crossings, type TorsoFit } from './torso-fit.js';
 
-/** A rig's palm frame, measured from its own metacarpals in the rest pose. */
-export function palmSocket(model: Object3D): Object3D {
-  const hand = model.getObjectByName('hand_r');
-  if (!hand) throw new Error('Weapon rig has no hand_r bone.');
-  const existing = hand.getObjectByName('WeaponPalmSocket');
+/** A rig's palm frame (right hand unless `side` is 'l'), measured from its own metacarpals in the rest pose. */
+export function palmSocket(model: Object3D, side: 'r' | 'l' = 'r'): Object3D {
+  const hand = model.getObjectByName(`hand_${side}`);
+  if (!hand) throw new Error(`Weapon rig has no hand_${side} bone.`);
+  const name = side === 'r' ? 'WeaponPalmSocket' : 'WeaponPalmSocketL';
+  const existing = hand.getObjectByName(name);
   if (existing) return existing;
-  const index = hand.getObjectByName('index_01_r');
-  const pinky = hand.getObjectByName('pinky_01_r');
+  const index = hand.getObjectByName(`index_01_${side}`);
+  const pinky = hand.getObjectByName(`pinky_01_${side}`);
   if (!index || !pinky) throw new Error('Weapon rig needs index and pinky metacarpals to locate its palm.');
   model.updateMatrixWorld(true);
   const a = hand.worldToLocal(index.getWorldPosition(new Vector3()));
   const b = hand.worldToLocal(pinky.getWorldPosition(new Vector3()));
   const forward = a.clone().sub(b).normalize();
   const palm = a.clone().add(b).multiplyScalar(0.5);
-  const across = new Vector3().crossVectors(palm, forward).normalize();
+  // The left hand is the mirror of the right: its cross product points out of the palm, so it is flipped back in.
+  const across = new Vector3().crossVectors(palm, forward).normalize().multiplyScalar(side === 'r' ? 1 : -1);
   const normal = new Vector3().crossVectors(across, forward).normalize();
   const socket = new Object3D();
-  socket.name = 'WeaponPalmSocket';
+  socket.name = name;
   // The socket lies inside the palm rather than at the distal knuckles.
   socket.position.copy(palm).multiplyScalar(0.70).addScaledVector(across, -a.distanceTo(b) * 0.22);
   socket.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(across, forward, normal));

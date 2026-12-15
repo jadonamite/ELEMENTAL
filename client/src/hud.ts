@@ -86,6 +86,8 @@ export class FightHud {
       '<span class="stance-badge">Barehanded</span>' +
       '</div>' +
       '</div>' +
+      '<div class="combo-count" aria-live="polite" hidden><b class="combo-hits">0</b><span class="combo-label">hits</span>' +
+      '<span class="combo-name"></span></div>' +
       '<div class="lock-reticle"></div>' +
       '<p class="fight-banner" role="status"></p>';
     this.root.classList.toggle('debug', this.debug);
@@ -115,6 +117,32 @@ export class FightHud {
     this.meterLine = this.root.querySelector('.meter-line')!;
     this.supply = this.root.querySelector('.hero-supply')!;
 
+  }
+
+  private combo: { el: HTMLDivElement; hits: HTMLElement; name: HTMLElement; key: string } | null = null;
+
+  /**
+   * The hit string: its count, and the last named blow under it (a finisher, a mark left, a burst).
+   * Hidden until two blows chain or a named one lands.
+   */
+  setCombo(count: number, named: { kind: string; name: string; detail: string } | null, showing: boolean): void {
+    const c = this.combo ??= {
+      el: this.root.querySelector<HTMLDivElement>('.combo-count')!,
+      hits: this.root.querySelector<HTMLElement>('.combo-hits')!,
+      name: this.root.querySelector<HTMLElement>('.combo-name')!,
+      key: '',
+    };
+    const key = `${showing}|${count}|${named?.kind}|${named?.name}`;
+    if (key === c.key) return;
+    const grew = count > Number(c.hits.textContent);
+    c.key = key;
+    c.el.hidden = !showing;
+    c.hits.textContent = String(count);
+    c.el.classList.toggle('single', count < 2);
+    c.name.textContent = named?.name ?? '';
+    c.name.dataset.kind = named?.kind ?? '';
+    c.name.dataset.detail = named?.detail.toLowerCase() ?? '';
+    if (grew) { c.el.classList.remove('bump'); void c.el.offsetWidth; c.el.classList.add('bump'); }
   }
 
   setElement(element: string): void { this.root.dataset.element = element.toLowerCase(); }

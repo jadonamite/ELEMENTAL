@@ -3,7 +3,7 @@ import { QUARRY_PLAN } from './quarry-plan.js';
 /**
  * TERRA's stone quarries (LORE.md: "a canyon fortress cut into ochre cliffs"; TERRA is "the richest nation after
  * Chromara"): where a canyon wall in the open country is good sandstone, the quarrymen cut it back in steps and send
- * the dressed blocks off on sledges and carts to build Halda and the forts. Each stands at (x, z), the foot of the cut,
+ * the dressed blocks off on sledges and carts to build Rauk and the forts. Each stands at (x, z), the foot of the cut,
  * its floor at `y`, looking out from the wall along `yaw`. Worked out in atlas/quarry-sites.ts and written down in
  * atlas/quarry-plan.ts.
  */

@@ -13,19 +13,19 @@ const surfaces = (zone) => {
 };
 
 test('each home town is built in its own nation\'s stone, paint and tiles, not Sindr\'s', () => {
-  const varda = surfaces('varda'), halda = surfaces('halda'), naust = surfaces('naust');
-  for (const [name, town] of [['Varda', varda], ['Halda', halda], ['Naust', naust]]) {
+  const keld = surfaces('keld'), rauk = surfaces('rauk'), hjall = surfaces('hjall');
+  for (const [name, town] of [['Keld', keld], ['Rauk', rauk], ['Hjall', hjall]]) {
     assert.ok(!town.has('ash_plaster') && !town.has('red_lacquer'), `${name} keeps none of Sindr's ash plaster or red lacquer`);
   }
-  assert.ok((halda.get('ochre_stone') ?? 0) > 200, 'Halda is built of the canyon\'s ochre sandstone');
-  assert.ok(!halda.has('roof_tile_charcoal'), 'Halda roofs in red clay');
-  assert.ok((varda.get('lime_plaster') ?? 0) > 200 && (varda.get('indigo_cloth') ?? 0) > 50, 'Varda white-washed with indigo trim');
-  assert.ok((naust.get('pale_stone') ?? 0) > 200 && naust.has('roof_slates'), 'Naust in pale stone under slate');
+  assert.ok((rauk.get('ochre_stone') ?? 0) > 200, 'Rauk is built of the canyon\'s ochre sandstone');
+  assert.ok(!rauk.has('roof_tile_charcoal'), 'Rauk roofs in red clay');
+  assert.ok((keld.get('lime_plaster') ?? 0) > 200 && (keld.get('indigo_cloth') ?? 0) > 50, 'Keld white-washed with indigo trim');
+  assert.ok((hjall.get('pale_stone') ?? 0) > 200 && hjall.has('roof_slates'), 'Hjall in pale stone under slate');
 });
 
-test('Varda\'s water runs through the town: the Grand Canal, the north canal and the West Cut, each bridged', () => {
+test('Keld\'s water runs through the town: the Grand Canal, the north canal and the West Cut, each bridged', () => {
   const b = new WorldBuilder({ plan: true, low: false });
-  buildHomeTown(b, homeTownByZone('varda'));
+  buildHomeTown(b, homeTownByZone('keld'));
   const water = b.pieces.filter((p) => p.bucket === 'fresh_water');
   const area = water.reduce((n, p) => n + (p.max.x - p.min.x) * (p.max.z - p.min.z), 0);
   assert.ok(area > 3500, `water ${area.toFixed(0)} m²`);

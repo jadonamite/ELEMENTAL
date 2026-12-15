@@ -39,7 +39,7 @@ export function worldToIgnis(p: Point3): Point3 {
 }
 
 /** A world point in a town scene's metres (Chromara's Quarter or a home town). */
-export function worldToTown(zone: 'chromara' | 'varda' | 'halda' | 'naust', p: Point3): Point3 {
+export function worldToTown(zone: 'chromara' | 'keld' | 'rauk' | 'hjall', p: Point3): Point3 {
   return worldPointToZone(zone, p.x, p.y, p.z);
 }
 

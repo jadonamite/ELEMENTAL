@@ -12,7 +12,7 @@ import type { SindrAnchor } from '../ignis/sindr.js';
  */
 
 export type HomeNation = 'AQUES' | 'TERRA' | 'AURA';
-export type HomeZone = 'varda' | 'halda' | 'naust';
+export type HomeZone = 'keld' | 'rauk' | 'hjall';
 
 export interface HomeTown {
   zone: HomeZone;
@@ -44,13 +44,13 @@ const NORTH = Math.PI;
 const toward = (x: number, z: number, tx: number, tz: number): number => Math.atan2(tx - x, tz - z);
 
 /**
- * Varda, AQUES: a canal town on the delta. Quay Street runs west to east from the Tidal Pier to the Harbor Arch and
+ * Keld, AQUES: a canal town on the delta. Quay Street runs west to east from the Tidal Pier to the Harbor Arch and
  * the post coach; the Grand Canal runs parallel to it on the south, bridged three times to the stilt quarter and the
  * House of Mending. The square with its well lies north of the street, the Grand Stilt Counter behind it, the Fish
  * Quay market on the canal bank. Lantern Lane goes north to the North Gate and the Reedmere plots beyond.
  */
-const VARDA: HomeTown = {
-  zone: 'varda', nation: 'AQUES', name: 'Varda', arrivalName: 'Tidal Pier', archName: 'Harbor Arch',
+const KELD: HomeTown = {
+  zone: 'keld', nation: 'AQUES', name: 'Keld', arrivalName: 'Tidal Pier', archName: 'Harbor Arch',
   bounds: { x0: -92, x1: 92, z0: -70, z1: 64 },
   spawn: { x: -74, y: 0, z: 0, facing: EAST },
   alight: { x: 62, z: 0, facing: -EAST },
@@ -67,8 +67,8 @@ const VARDA: HomeTown = {
   walkSeeds: [{ x: -4, z: -8 }, { x: -70, z: 0 }, { x: 0, z: 30 }],
   anchors: [
     { id: 'arrival', kind: 'arrival', name: 'Tidal Pier', x: -80, y: 0, z: 0, yaw: EAST, reach: 6 },
-    { id: 'master_post', kind: 'master_post', name: 'Master Lynne', x: -64, y: 0, z: -6, yaw: -EAST, reach: 3 },
-    { id: 'square', kind: 'square', name: 'Varda square', x: -4, y: 0, z: -14, yaw: 0, reach: 12 },
+    { id: 'master_post', kind: 'master_post', name: 'Master Eir', x: -64, y: 0, z: -6, yaw: -EAST, reach: 3 },
+    { id: 'square', kind: 'square', name: 'Keld square', x: -4, y: 0, z: -14, yaw: 0, reach: 12 },
     { id: 'notice_board', kind: 'notice_board', name: 'Notice board', x: 5, y: 0, z: -22, yaw: 0, reach: 3 },
     {
       id: 'counting_house', kind: 'counting_house', name: 'Aques Grand Stilt Counter', x: -4, y: 0, z: -42, yaw: 0, reach: 3,
@@ -76,7 +76,7 @@ const VARDA: HomeTown = {
     },
     { id: 'market', kind: 'market', name: 'Fish Quay', x: 40, y: 0, z: 7, yaw: 0, reach: 14 },
     {
-      id: 'stall_home', kind: 'stall', name: "Varda's canal stall", merchant: 'merchant_aques', x: 36, y: 0, z: 6.5, yaw: Math.PI, reach: 3.6,
+      id: 'stall_home', kind: 'stall', name: "Keld's canal stall", merchant: 'merchant_aques', x: 36, y: 0, z: 6.5, yaw: Math.PI, reach: 3.6,
       keeper: { x: 36, y: 0, z: 9.3, facing: Math.PI },
     },
     {
@@ -84,18 +84,18 @@ const VARDA: HomeTown = {
       seat: { x: 56, y: 0, z: 6.85 }, keeper: { x: 56, y: 0, z: 6.85, facing: Math.PI },
     },
     { id: 'east_arch', kind: 'gate', name: 'Harbor Arch', x: 66, y: 0, z: 0, yaw: EAST, reach: 6 },
-    { id: 'coach_stop', kind: 'coach_stop', name: 'Varda post coach', x: 78, y: 0, z: 0, yaw: EAST, reach: 6 },
+    { id: 'coach_stop', kind: 'coach_stop', name: 'Keld post coach', x: 78, y: 0, z: 0, yaw: EAST, reach: 6 },
   ],
 };
 
 /**
- * Halda, TERRA: a fortress town in the canyon. A newcomer wakes at the Basalt Altar inside the South Gate and walks
+ * Rauk, TERRA: a fortress town in the canyon. A newcomer wakes at the Basalt Altar inside the South Gate and walks
  * north up Anvil Row to the Forum. The Cliff Depository is cut into the north cliff behind it; the Ochre Market
  * is down Bastion Way to the west, the High Bastion Gate and the post coach to the east. The South Gate opens onto
  * the Ochre Shelf, the field of plots; the West Gate onto the Saltroad.
  */
-const HALDA: HomeTown = {
-  zone: 'halda', nation: 'TERRA', name: 'Halda', arrivalName: 'Basalt Altar', archName: 'High Bastion Gate',
+const RAUK: HomeTown = {
+  zone: 'rauk', nation: 'TERRA', name: 'Rauk', arrivalName: 'Basalt Altar', archName: 'High Bastion Gate',
   bounds: { x0: -84, x1: 84, z0: -62, z1: 58 },
   spawn: { x: 0, y: 0, z: 40, facing: NORTH },
   alight: { x: 50, z: 0, facing: -EAST },
@@ -112,7 +112,7 @@ const HALDA: HomeTown = {
   walkSeeds: [{ x: 0, z: 8 }, { x: 0, z: 36 }, { x: -40, z: 0 }],
   anchors: [
     { id: 'arrival', kind: 'arrival', name: 'Basalt Altar', x: 0, y: 0, z: 48, yaw: NORTH, reach: 6 },
-    { id: 'master_post', kind: 'master_post', name: 'Master Orik', x: 16, y: 0, z: 38, yaw: toward(16, 38, 0, 46), reach: 3 },
+    { id: 'master_post', kind: 'master_post', name: 'Master Hroth', x: 16, y: 0, z: 38, yaw: toward(16, 38, 0, 46), reach: 3 },
     { id: 'square', kind: 'square', name: 'The Forum', x: 0, y: 0, z: 0, yaw: 0, reach: 12 },
     { id: 'notice_board', kind: 'notice_board', name: 'Notice board', x: 8, y: 0, z: -7.5, yaw: 0, reach: 3 },
     {
@@ -121,7 +121,7 @@ const HALDA: HomeTown = {
     },
     { id: 'market', kind: 'market', name: 'Ochre Market', x: -40, y: 0, z: 4, yaw: 0, reach: 14 },
     {
-      id: 'stall_home', kind: 'stall', name: "Halda's ochre stall", merchant: 'merchant_terra', x: -38, y: 0, z: 6.5, yaw: Math.PI, reach: 3.6,
+      id: 'stall_home', kind: 'stall', name: "Rauk's ochre stall", merchant: 'merchant_terra', x: -38, y: 0, z: 6.5, yaw: Math.PI, reach: 3.6,
       keeper: { x: -38, y: 0, z: 9.3, facing: Math.PI },
     },
     {
@@ -129,18 +129,18 @@ const HALDA: HomeTown = {
       seat: { x: 40, y: 0, z: 6.85 }, keeper: { x: 40, y: 0, z: 6.85, facing: Math.PI },
     },
     { id: 'east_arch', kind: 'gate', name: 'High Bastion Gate', x: 54, y: 0, z: 0, yaw: EAST, reach: 6 },
-    { id: 'coach_stop', kind: 'coach_stop', name: 'Halda post coach', x: 68, y: 0, z: 0, yaw: EAST, reach: 6 },
+    { id: 'coach_stop', kind: 'coach_stop', name: 'Rauk post coach', x: 68, y: 0, z: 0, yaw: EAST, reach: 6 },
   ],
 };
 
 /**
- * Naust, AURA: a town on the edge of the high cliffs. The Wind Terrace hangs over the drop at its south edge; from
+ * Hjall, AURA: a town on the edge of the high cliffs. The Wind Terrace hangs over the drop at its south edge; from
  * it a newcomer walks north to the Gull Court under the great tower. The High Span Counter stands west of the court,
  * the Kite Market north-east of it, the Sky Arch and the post coach east. The North Gate opens onto the High Leas
  * plots and the road up to the peaks; the West Gate onto the cliff road to Gullwatch.
  */
-const NAUST: HomeTown = {
-  zone: 'naust', nation: 'AURA', name: 'Naust', arrivalName: 'Wind Terrace', archName: 'Sky Arch',
+const HJALL: HomeTown = {
+  zone: 'hjall', nation: 'AURA', name: 'Hjall', arrivalName: 'Wind Terrace', archName: 'Sky Arch',
   bounds: { x0: -76, x1: 76, z0: -66, z1: 56 },
   spawn: { x: 0, y: 0, z: 38, facing: NORTH },
   alight: { x: 50, z: 0, facing: -EAST },
@@ -157,7 +157,7 @@ const NAUST: HomeTown = {
   walkSeeds: [{ x: 0, z: 8 }, { x: 0, z: 34 }, { x: 0, z: -40 }],
   anchors: [
     { id: 'arrival', kind: 'arrival', name: 'Wind Terrace', x: 0, y: 0, z: 46, yaw: NORTH, reach: 6 },
-    { id: 'master_post', kind: 'master_post', name: 'Master Zephyr', x: -16, y: 0, z: 36, yaw: toward(-16, 36, 0, 44), reach: 3 },
+    { id: 'master_post', kind: 'master_post', name: 'Master Svali', x: -16, y: 0, z: 36, yaw: toward(-16, 36, 0, 44), reach: 3 },
     { id: 'square', kind: 'square', name: 'The Gull Court', x: 0, y: 0, z: 0, yaw: 0, reach: 12 },
     { id: 'notice_board', kind: 'notice_board', name: 'Notice board', x: 9, y: 0, z: -8, yaw: 0, reach: 3 },
     {
@@ -166,7 +166,7 @@ const NAUST: HomeTown = {
     },
     { id: 'market', kind: 'market', name: 'Kite Market', x: 32, y: 0, z: -28, yaw: 0, reach: 12 },
     {
-      id: 'stall_home', kind: 'stall', name: "Naust's terrace stall", merchant: 'merchant_aura', x: 30, y: 0, z: -22.5, yaw: Math.PI, reach: 3.6,
+      id: 'stall_home', kind: 'stall', name: "Hjall's terrace stall", merchant: 'merchant_aura', x: 30, y: 0, z: -22.5, yaw: Math.PI, reach: 3.6,
       keeper: { x: 30, y: 0, z: -19.7, facing: Math.PI },
     },
     {
@@ -174,15 +174,21 @@ const NAUST: HomeTown = {
       seat: { x: 44, y: 0, z: 6.85 }, keeper: { x: 44, y: 0, z: 6.85, facing: Math.PI },
     },
     { id: 'east_arch', kind: 'gate', name: 'Sky Arch', x: 54, y: 0, z: 0, yaw: EAST, reach: 6 },
-    { id: 'coach_stop', kind: 'coach_stop', name: 'Naust post coach', x: 66, y: 0, z: 0, yaw: EAST, reach: 6 },
+    { id: 'coach_stop', kind: 'coach_stop', name: 'Hjall post coach', x: 66, y: 0, z: 0, yaw: EAST, reach: 6 },
   ],
 };
 
-export const HOME_TOWNS: Record<HomeNation, HomeTown> = { AQUES: VARDA, TERRA: HALDA, AURA: NAUST };
+export const HOME_TOWNS: Record<HomeNation, HomeTown> = { AQUES: KELD, TERRA: RAUK, AURA: HJALL };
 
-export const HOME_ZONES: readonly HomeZone[] = ['varda', 'halda', 'naust'];
+export const HOME_ZONES: readonly HomeZone[] = ['keld', 'rauk', 'hjall'];
 
 export const isHomeZone = (zone: string | null | undefined): zone is HomeZone => HOME_ZONES.includes(zone as HomeZone);
+
+/** The home towns' zone ids before they took their lore names; stored rows and old clients may still send them. */
+export const RENAMED_ZONES: Readonly<Record<string, HomeZone>> = { varda: 'keld', halda: 'rauk', naust: 'hjall' };
+
+/** A zone id with any old home-town name turned into the current one. */
+export const currentZone = (zone: string): string => (Object.hasOwn(RENAMED_ZONES, zone) ? RENAMED_ZONES[zone]! : zone);
 
 /** The home town of a nation, or null for IGNIS (Sindr) and CHROMARA. */
 export function homeTownOf(nation: Element | string | null | undefined): HomeTown | null {

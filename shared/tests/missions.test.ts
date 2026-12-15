@@ -155,12 +155,12 @@ test('a replayed training leaves the checkpoint where the story has reached', ()
 test("a home town's registrar signs its newcomers in and sends them on by coach, in words the Edict allows", async () => {
   const { homeRegistrarCopy } = await import('../src/story/missions.js');
   const { speaksBanished } = await import('../src/story/banished.js');
-  const copy = homeRegistrarCopy('Varda');
-  assert.match(copy.registrar, /Welcome to Varda/);
+  const copy = homeRegistrarCopy('Keld');
+  assert.match(copy.registrar, /Welcome to Keld/);
   assert.match(copy.registrar, /Sign in/);
   assert.match(copy.clue, /post coach/);
   for (const line of Object.values(copy)) assert.equal(speaksBanished(line), false, line);
-  const journal = missionJournal(null, { masterName: 'Master Lynne', trained: true, registrarAt: 'Harbor Arch' });
+  const journal = missionJournal(null, { masterName: 'Master Eir', trained: true, registrarAt: 'Harbor Arch' });
   assert.equal(journal[0]!.steps[1]!.text, 'Walk to the registrar at the Harbor Arch');
   assert.match(journal[1]!.steps[0]!.text, /^Ride the post coach to Sindr/);
   assert.equal(missionJournal(null, { masterName: 'Master Brandr', trained: true })[0]!.steps[1]!.text, 'Follow the stone road to the West Gate');

@@ -107,6 +107,19 @@ Agreed 29 Oct. The plot here will be refined later.
 | TERRA | Ochre | A canyon fortress cut into ochre cliffs |
 | AURA | Pale white | High cliffs: wind towers and rope bridges |
 
+### Home towns and masters (13 Dec)
+
+Each nation's home town is where its newly risen start, and its master trains them there. The names are Old Norse words, chosen for what each place is.
+
+| Nation | Land | Home town | Town name means | Master | Master's name means |
+| --- | --- | --- | --- | --- | --- |
+| IGNIS | The volcanic forge land | Sindr | Cinder, slag (Old Norse *sindr*) | Brandr | Brand, burning stick (Old Norse *brandr*) |
+| AQUES | The Azure Delta | Keld | Spring, well (Old Norse *kelda*) | Eir | The healing figure of Norse myth |
+| TERRA | The Ochre Reaches | Rauk | A sculpted limestone rock stack | Hroth | Renown, glory (Old Norse *hróðr*) |
+| AURA | The Pale Heights | Hjall | A raised platform (Old Norse *hjallr*) | Svali | Cool (Old Norse *svalr*) |
+
+Chromara, the Lord's city at the centre, keeps its name. Keld, Rauk and Hjall were named Varda, Halda and Naust before 13 Dec, and their masters Lynne, Orik and Zephyr; the game still reads saves made under the old town names.
+
 ### Character of each nation (30 Oct)
 - **IGNIS:** at war with everyone. Arrogant, ambitious, the most influential nation.
 - **TERRA:** the richest nation after Chromara.
@@ -221,6 +234,23 @@ Each nation favours a weapon (IGNIS the sword, AQUES the spear or glaive, TERRA 
 - IGNIS keeps any weapon in hand while bending; the blade carries the fire. Turning bending on never draws the weapon: with it on the back, you bend bare-handed. Lit hands burn, wrapped in their element. (Jadon, 14 Nov.)
 - AQUES and TERRA can't hold a weapon while bending. Turning bending on puts the weapon away and they bend bare-handed; drawing the weapon turns bending off.
 - AURA bends with a weapon only if it is a staff, war fans or a glider. Any other weapon goes away while bending, as for AQUES and TERRA.
+
+### Combos (14 Dec)
+Pressing the same button again plays the next blow of a chain. Each weapon has its own chains; the blows have no names of their own yet.
+
+- **Light:** up to five blows. The first three are quick, the fourth steps in or spins, the fifth is the big one and knocks the foe back.
+- **Heavy:** four slower, harder blows. The last knocks the foe down or throws them up, by weapon.
+- **Throw:** an element's throw builds over four presses, from a small first throw to a blast at the end.
+- Longer chains open with the tiers: two light blows at the first; the third light, the first two heavy and the second throw at the second; one more of each at the third; the fifth light, the fourth heavy and the fourth throw at the fourth tier, Nexus.
+
+**Mark and burst.** Every throw leaves a mark on the one it hits for a few seconds; the element's burst move sets it off for more damage. Marks belong to the one who left them.
+
+| Element | Throw | Burst move |
+| --- | --- | --- |
+| AQUES | Lash | Freeze |
+| IGNIS | Cinder | Fire Slam |
+| TERRA | Stone Shot | Spire |
+| AURA | Air Blade | Updraft |
 
 ### Hands and legs
 Bare-handed fighting uses fists and kicks as equal styles: faster and closer than a weapon, shorter reach. A Lit player bends more strongly bare-handed than with a weapon in hand.

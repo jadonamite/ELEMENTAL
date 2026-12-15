@@ -320,7 +320,7 @@ test('NationIntroFlow: modular across AURA and HUSH role', async (t) => {
     });
 
     assert.equal(intro.config.starterWeapon, 'staff');
-    assert.equal(intro.config.master.name, 'Master Zephyr');
+    assert.equal(intro.config.master.name, 'Master Svali');
 
     intro.start();
     intro.update(0.016);
@@ -466,7 +466,7 @@ test('NationIntroFlow: at home the first walk ends at the town\'s registrar, wit
   try {
     const { getNationIntroConfig } = await import('../../shared/src/story/nation-intro.ts');
     const home = getNationIntroConfig('AQUES').homeMission;
-    assert.ok(home, 'AQUES has a walk in Varda');
+    assert.ok(home, 'AQUES has a walk in Keld');
     let currentTier = -1;
     let signedIn = 0;
     const controller = { position: new Vector3(-48, 0, 0), facing: Math.PI / 2, grounded: true };

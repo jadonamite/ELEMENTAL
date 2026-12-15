@@ -233,8 +233,11 @@ export class WorldBuilder {
     if (!GLOWS.includes(bucket as Glow) && !LOOKS[bucket as Surface].overlay) {
       const tint = surfaceColor(bucket as Surface), base = surfaceColor(b as Surface);
       const colors = new Float32Array(g.getAttribute('position').count * 3);
+      // A piece may carry its own shading per vertex (a cliff's beds, a stain); the grade multiplies it.
+      const own = g.getAttribute('color');
       for (let i = 0; i < colors.length; i += 3) {
-        colors[i] = tint.r / base.r; colors[i + 1] = tint.g / base.g; colors[i + 2] = tint.b / base.b;
+        const k = own ? [own.getX(i / 3), own.getY(i / 3), own.getZ(i / 3)] : [1, 1, 1];
+        colors[i] = (tint.r / base.r) * k[0]!; colors[i + 1] = (tint.g / base.g) * k[1]!; colors[i + 2] = (tint.b / base.b) * k[2]!;
       }
       g.setAttribute('color', new BufferAttribute(colors, 3));
     }

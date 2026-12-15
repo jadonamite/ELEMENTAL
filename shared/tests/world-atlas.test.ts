@@ -152,7 +152,7 @@ test('the march roads cross the straits from the capital’s bridges to each nat
 test('the painted map agrees with the land: sea, the city and each nation', () => {
   assert.equal(mapSample(0, 33000).water, 2, 'the far south is open sea');
   assert.equal(mapSample(0, 0).water, 0, 'the Edict Quarter is dry');
-  for (const zone of ['sindr', 'varda', 'halda', 'naust'] as const) {
+  for (const zone of ['sindr', 'keld', 'rauk', 'hjall'] as const) {
     const w = zoneToWorld(zone, 0, 0);
     assert.notEqual(mapSample(w.x, w.z).water, 2, `${zone} is not painted as sea`);
   }

@@ -18,7 +18,7 @@ export interface HomeMenuOptions {
   getPlayerFacing?: (() => number) | undefined;
   getLandImage?: (() => LandImage | null) | undefined;
   getDropTarget?: (() => WaypointDropTarget | null) | undefined;
-  /** Where the player stands, as the menu's badge names it ("Varda / AQUES"); read each time the menu opens. */
+  /** Where the player stands, as the menu's badge names it ("Keld / AQUES"); read each time the menu opens. */
   getPlaceName?: (() => string) | undefined;
   travel?: ((shrineId: string) => void | string | Promise<void | string>) | undefined;
   onNotice?: ((text: string) => void) | undefined;

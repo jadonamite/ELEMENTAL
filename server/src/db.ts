@@ -1,7 +1,7 @@
 import { migrateMissionEncounters } from './story/missionEncounter.js';
 import { migrateZama } from './zama/store.js';
 import { migrateMissions } from './story/missionService.js';
-import { CLIMB, normalizeControlProgress, mergeControlProgress, type ControlProgress } from '@elements/shared';
+import { CLIMB, RENAMED_ZONES, normalizeControlProgress, mergeControlProgress, type ControlProgress } from '@elements/shared';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { reconcileItemLedger } from './economy/satchelService.js';
@@ -573,6 +573,7 @@ export function migrateDatabase(database: DatabaseSync): void {
   migrateMissions(database);
   migrateMissionEncounters(database);
   migrateZama(database);
+  renameHomeZones(database);
   // A stall lot remembers who put it out, so it goes home to them and not to whoever clears the stall.
   const listingColumns = database.prepare('PRAGMA table_info(plot_listings)').all() as Array<{ name: string }>;
   if (!listingColumns.some((c) => c.name === 'lister')) database.exec('ALTER TABLE plot_listings ADD COLUMN lister TEXT');
@@ -1175,4 +1176,19 @@ export function saveControlProgress(accountId: string, incoming: unknown, db: Da
   db.prepare('INSERT INTO character_controls (account_id, progress) VALUES (?, ?) ON CONFLICT(account_id) DO UPDATE SET progress = excluded.progress')
     .run(accountId, JSON.stringify(progress));
   return progress;
+}
+
+/** Rows saved under the home towns' old zone ids take the current ones: zones, coach towns, dig squares and Allborn records. */
+export function renameHomeZones(database: DatabaseSync): void {
+  for (const [old, now] of Object.entries(RENAMED_ZONES)) {
+    database.prepare('UPDATE loot_piles SET zone = ? WHERE zone = ?').run(now, old);
+    database.prepare('UPDATE coach_residence SET town = ? WHERE town = ?').run(now, old);
+    database.prepare('UPDATE coach_residence SET from_zone = ? WHERE from_zone = ?').run(now, old);
+    database.prepare('UPDATE coach_rides SET from_town = ? WHERE from_town = ?').run(now, old);
+    database.prepare('UPDATE coach_rides SET to_town = ? WHERE to_town = ?').run(now, old);
+    const prefix = `${old}_`, swap = `${now}_`;
+    database.prepare('UPDATE caches SET square = ? || substr(square, ?) WHERE substr(square, 1, ?) = ?').run(swap, prefix.length + 1, prefix.length, prefix);
+    database.prepare('UPDATE OR IGNORE allborn_found SET record_id = ? || substr(record_id, ?) WHERE substr(record_id, 1, ?) = ?').run(swap, prefix.length + 1, prefix.length, prefix);
+    database.prepare('DELETE FROM allborn_found WHERE substr(record_id, 1, ?) = ?').run(prefix.length, prefix);
+  }
 }

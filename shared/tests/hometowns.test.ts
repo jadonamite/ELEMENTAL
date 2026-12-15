@@ -9,7 +9,7 @@ import { IGNIS_MISSION } from '../src/story/missions.js';
 const rider = { alive: true, inFight: false, bounty: false, coin: 50, guest: false };
 
 test('AQUES, TERRA and AURA each have a home town with a master, a market, a bank and an arrival', () => {
-  assert.deepEqual([...HOME_ZONES].sort(), ['halda', 'naust', 'varda']);
+  assert.deepEqual([...HOME_ZONES].sort(), ['hjall', 'keld', 'rauk']);
   for (const nation of ['AQUES', 'TERRA', 'AURA'] as const) {
     const town = homeTownOf(nation)!;
     assert.equal(town.nation, nation);
@@ -48,17 +48,17 @@ test("a home nation's first walk ends at its own registrar, before the arch, on 
 });
 
 test('the post coach links Sindr with the capital and each home town, and nowhere else', () => {
-  assert.deepEqual(coachRoutes('sindr'), ['chromara', 'varda', 'halda', 'naust']);
-  assert.deepEqual(coachRoutes('varda'), ['sindr']);
+  assert.deepEqual(coachRoutes('sindr'), ['chromara', 'keld', 'rauk', 'hjall']);
+  assert.deepEqual(coachRoutes('keld'), ['sindr']);
   assert.deepEqual(coachRoutes('chromara'), ['sindr']);
   const s = COACH_STOPS.sindr;
-  const ok = coachBoarding('sindr', s.x, s.z, rider, undefined, 'halda');
-  assert.ok(!('error' in ok) && ok.to === 'halda');
-  const home = COACH_STOPS.naust;
-  const back = coachBoarding('naust', home.x, home.z, rider);
+  const ok = coachBoarding('sindr', s.x, s.z, rider, undefined, 'rauk');
+  assert.ok(!('error' in ok) && ok.to === 'rauk');
+  const home = COACH_STOPS.hjall;
+  const back = coachBoarding('hjall', home.x, home.z, rider);
   assert.ok(!('error' in back) && back.to === 'sindr');
-  const wrong = coachBoarding('varda', COACH_STOPS.varda.x, COACH_STOPS.varda.z, rider, undefined, 'chromara');
-  assert.ok('error' in wrong, 'no coach runs from Varda to the capital');
-  const far = coachBoarding('halda', 0, 0, rider);
+  const wrong = coachBoarding('keld', COACH_STOPS.keld.x, COACH_STOPS.keld.z, rider, undefined, 'chromara');
+  assert.ok('error' in wrong, 'no coach runs from Keld to the capital');
+  const far = coachBoarding('rauk', 0, 0, rider);
   assert.ok('error' in far, 'boarding is at the stop');
 });

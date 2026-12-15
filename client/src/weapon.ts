@@ -20,8 +20,10 @@ export interface WeaponHitShape {
 export interface WeaponSlotData {
   readonly id: string;
   readonly name: string;
-  readonly type: 'sword' | 'spear' | 'axe' | 'staff' | 'gauntlets';
+  readonly type: 'sword' | 'spear' | 'axe' | 'staff' | 'twin' | 'gauntlets';
   readonly assetPath: string;
+  /** A second weapon in the left hand (twin blades), with its own Grip and Tip. */
+  readonly offHand?: { readonly assetPath: string };
   readonly hitShape: WeaponHitShape;
   readonly carry?: { readonly assetPath: string; readonly mount: 'back' | 'hip' };
   readonly reach: number;
@@ -40,8 +42,8 @@ export function heroWeaponFor(kit: { element: string; hush?: boolean }): 'staff'
 
 const hitShape = { kind: 'blade_segment', from: 'Grip', to: 'Tip' } as const;
 const moves = {
-  light: ['light_1', 'light_2', 'light_3'],
-  heavy: ['heavy_1', 'heavy_2'],
+  light: ['light_1', 'light_2', 'light_3', 'light_4', 'light_5'],
+  heavy: ['heavy_1', 'heavy_2', 'heavy_3', 'heavy_4'],
   uppercut: 'uppercut', ground_pound: 'ground_pound', dash: 'dash_strike',
 };
 export const SWORD_WEAPON: WeaponSlotData = {
@@ -67,6 +69,25 @@ export const STAFF_WEAPON: WeaponSlotData = {
   id: 'aura_quarterstaff', name: 'Aura Quarterstaff', type: 'staff',
   assetPath: '/assets/weapons/staff.glb', hitShape, reach: 3.2, moves,
 };
+
+export const AXE_WEAPON: WeaponSlotData = {
+  id: 'iron_hand_axe', name: 'Iron hand axe', type: 'axe',
+  assetPath: '/assets/weapons/hand-axe.glb', hitShape, reach: 2.3, moves,
+};
+export const SPEAR_WEAPON: WeaponSlotData = {
+  id: 'ash_spear', name: 'Ash spear', type: 'spear',
+  assetPath: '/assets/weapons/spear.glb', hitShape, reach: 3.2, moves,
+};
+export const TWIN_WEAPON: WeaponSlotData = {
+  id: 'twin_long_knives', name: 'Twin long knives', type: 'twin',
+  assetPath: '/assets/weapons/long-knife.glb', offHand: { assetPath: '/assets/weapons/long-knife.glb' }, hitShape, reach: 1.9, moves,
+};
+
+/** The model for each weapon the rules know. */
+export function weaponSlotFor(weapon: string): WeaponSlotData {
+  return weapon === 'staff' ? STAFF_WEAPON : weapon === 'axe' ? AXE_WEAPON : weapon === 'spear' ? SPEAR_WEAPON
+    : weapon === 'twin' ? TWIN_WEAPON : SWORD_WEAPON;
+}
 
 const MAX_STAFF_SAMPLES = 48;
 

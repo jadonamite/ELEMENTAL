@@ -4,7 +4,7 @@ import { ChainShort } from './economy/ledgerService.js';
 import express, { type Application, type Request, type Response } from 'express';
 import { ARMOUR } from './economy/armourService.js';
 import { getDatabase } from './db.js';
-import { isOutlawKind, localOutlawKey, type Killer, type LootPile } from '@elements/shared';
+import { currentZone, isOutlawKind, localOutlawKey, type Killer, type LootPile } from '@elements/shared';
 import { verifyToken } from './auth.js';
 import { registerZamaRoutes } from './zama/routes.js';
 import { zama } from './zama/index.js';
@@ -621,7 +621,7 @@ export function setupApi(app: Application): void {
   });
 
   app.get('/api/economy/loot', (req: Request, res: Response) => {
-    const zone = typeof req.query.zone === 'string' ? req.query.zone : '';
+    const zone = typeof req.query.zone === 'string' ? currentZone(req.query.zone) : '';
     if (!zone) {
       res.status(400).json({ error: 'Missing zone parameter' });
       return;

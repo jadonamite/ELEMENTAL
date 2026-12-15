@@ -196,6 +196,8 @@ interface FireballProjectile {
   follow?: Projectile | undefined;
   /** Where the last trail puff was left. */
   trailFrom: Vector3;
+  /** Drawn size against an ordinary fireball: embers early in the throw chain, a big ball at its end. */
+  size: number;
 }
 
 const POOL_SPARKS = 220;
@@ -215,6 +217,7 @@ const TRAIL_STEP = 0.2;
 const pieceColor = new Color();
 const pieceMid = new Color();
 const tmpVec = new Vector3();
+const jetDir = new Vector3();
 
 /**
  * Elemental bending visuals:
@@ -284,6 +287,8 @@ export class BendingEffects {
   private burningVillains: BurningVillainInfo[] = [];
   private readonly patchLights: PointLight[] = [];
   private readonly fireballs: FireballProjectile[] = [];
+  /** Fire jets pouring from the hands (IGNIS), each drawing the fight's stream it follows. */
+  private readonly jets: { p: Projectile; element: BendingType; debt: number; age: number }[] = [];
   private patchSmokeClock = 0;
 
   onFireballImpact?: (pos: Vector3, element: BendingType, hostile: boolean) => void;
@@ -538,7 +543,7 @@ export class BendingEffects {
     }
 
     for (let i = 0; i < 6; i++) {
-      this.fireballs.push({ active: false, position: new Vector3(), velocity: new Vector3(), trailFrom: new Vector3(), element: 'IGNIS', duration: 0, elapsed: 0, hostile: false });
+      this.fireballs.push({ active: false, position: new Vector3(), velocity: new Vector3(), trailFrom: new Vector3(), element: 'IGNIS', duration: 0, elapsed: 0, hostile: false, size: 1 });
     }
   }
 
@@ -782,6 +787,7 @@ export class BendingEffects {
     const dir = p.velocity.clone().normalize();
     fb.active = true;
     fb.follow = p;
+    fb.size = p.size;
     fb.position.copy(p.position);
     fb.trailFrom.copy(p.position);
     fb.velocity.copy(p.velocity);
@@ -797,6 +803,84 @@ export class BendingEffects {
         (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 2,
       ));
       this.spawnParticle('spark', fb.position, pvel, 0.28, 0.06, 0.02, element, 1.0);
+    }
+  }
+
+  /** A blowtorch jet: fire pours from the hands along the fight's stream until it ends. */
+  spawnJet(p: Projectile, element: BendingType = 'IGNIS'): void {
+    this.jets.push({ p, element, debt: 0, age: 0 });
+    const style = ELEMENT_STYLES[element] ?? ELEMENT_STYLES.IGNIS;
+    this.triggerFlash(p.origin, style.lightHex, 3.2 * p.size, 0.25);
+  }
+
+  /**
+   * Each jet emits a steady pour of flame puffs from its root: born small and white-hot at the hand, they rush out along
+   * the stream, slow, swell and redden toward its front, and die where it ends (a body or a wall stops them). The hand
+   * flares, the front throws sparks, and smoke curls off the end.
+   */
+  private updateJets(delta: number): void {
+    for (let i = this.jets.length - 1; i >= 0; i--) {
+      const jet = this.jets[i]!;
+      const { p } = jet;
+      const s = p.stream;
+      if (!s || p.done) { this.jets.splice(i, 1); continue; }
+      jet.age += delta;
+      const mode = flameMode(jet.element);
+      const speed = p.velocity.length();
+      const dir = jetDir.copy(p.velocity).normalize();
+      const length = Math.max(0.3, s.length);
+      // How long a puff lives so it dies at the front.
+      const life = Math.min(0.45, length / (speed * 0.75));
+      const size = p.size;
+      // Ramp in over the first tenth of a second, so the jet bursts out rather than switching on.
+      const ramp = Math.min(1, jet.age / 0.1);
+      jet.debt += delta * (this.lowQuality ? 110 : 220) * ramp;
+      const root = p.origin;
+      const count = Math.floor(jet.debt);
+      jet.debt -= count;
+      for (let n = 0; n < count; n++) {
+        // A narrow cone: a little spread, more for a two-hand pour.
+        const spread = (s.hand === 'both' ? 0.1 : 0.06);
+        const vx = dir.x + (Math.random() - 0.5) * spread * 2, vy = dir.y + (Math.random() - 0.5) * spread * 1.2, vz = dir.z + (Math.random() - 0.5) * spread * 2;
+        const v = speed * (0.9 + Math.random() * 0.2);
+        // Births spaced evenly over the frame's travel, so the stream has no gaps between frames.
+        const back = ((n + Math.random()) / Math.max(1, count)) * v * delta;
+        const w0 = (0.18 + Math.random() * 0.06) * size, w1 = (0.6 + Math.random() * 0.3) * size;
+        this.field.emit({
+          x: root.x + vx * back, y: root.y + vy * back - w0 * 0.5, z: root.z + vz * back,
+          vx: vx * v, vy: vy * v + 0.3, vz: vz * v, drag: 1.2,
+          life: life * (0.85 + Math.random() * 0.25), w0, h0: w0, w1, h1: w1 * 1.1, mode, alpha: 0.85,
+        });
+      }
+      // A solid core along the whole jet, drawn fresh each frame: thin and white-hot at the palm, swelling and
+      // reddening toward the front, so the stream never breaks into separate puffs.
+      const reach = length * ramp;
+      const steps = Math.max(2, Math.ceil(reach / (this.lowQuality ? 0.4 : 0.22)));
+      for (let k = 0; k <= steps; k++) {
+        const u = k / steps;
+        const d = reach * u;
+        const w = (0.16 + 0.5 * u) * size * (0.85 + 0.3 * Math.random());
+        const wobble = 0.04 * u * size;
+        this.field.draw(root.x + dir.x * d + (Math.random() - 0.5) * wobble, root.y + dir.y * d - w * 0.5 + (Math.random() - 0.5) * wobble,
+          root.z + dir.z * d + (Math.random() - 0.5) * wobble, w, w * 1.05, 0.08 + 0.55 * u, Math.random(), 0.8, mode, 0, 1);
+      }
+      // The white-hot root at the hands.
+      for (let k = 0; k < 2; k++) {
+        const h = (0.32 - k * 0.1) * size * (0.85 + 0.15 * Math.sin(this.auraClock * 31 + k));
+        this.field.draw(root.x + dir.x * 0.08 * k, root.y - h * 0.5, root.z + dir.z * 0.08 * k, h, h, 0.06 + 0.03 * k, 0.2 + k * 0.5, 0.9, mode, 0, 1);
+      }
+      const front = p.position;
+      // Light at the hands and where the fire meets something.
+      const style = ELEMENT_STYLES[jet.element] ?? ELEMENT_STYLES.IGNIS;
+      if (Math.random() < delta * 12) this.triggerFlash(front, style.lightHex, 2.2 * size, 0.12, true);
+      if (Math.random() < delta * 30) {
+        const vel = new Vector3((Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3).addScaledVector(dir, 2);
+        this.spawnParticle('spark', front, vel, 0.4, 0.05, 0.015, jet.element, 1);
+      }
+      if (Math.random() < delta * 8) {
+        this.field.emit({ x: front.x, y: front.y, z: front.z, vx: dir.x, vy: 0.8, vz: dir.z, life: 1.1, w0: 0.4 * size, h0: 0.4 * size,
+          w1: 1.1 * size, h1: 1.1 * size, mode: smokeMode(jet.element), alpha: 0.4 });
+      }
     }
   }
 
@@ -910,6 +994,7 @@ export class BendingEffects {
     this.updateLitHands(delta);
     this.updateWaves(delta);
     this.updateFireballs(delta);
+    this.updateJets(delta);
     this.updatePatches(delta);
     this.updateBurningBodies();
     void heroPos;
@@ -1171,7 +1256,7 @@ export class BendingEffects {
         // The head: the burst's young, white-hot ball, rocked back and forth through those frames so it roils.
         for (let k = 0; k < 2; k++) {
           const life = 0.075 + 0.04 * (0.5 + 0.5 * Math.sin(fb.elapsed * 11 + k * 2.1));
-          const h = 0.85 - k * 0.2;
+          const h = (0.85 - k * 0.2) * fb.size;
           this.field.draw(p.x, p.y - h * 0.5, p.z, h, h, life, 0.15 + k * 0.6, k ? 0.45 : 0.8, mode, 0, 1);
         }
         // The tail: fire the head leaves where it has been, one puff every TRAIL_STEP of the real path,
@@ -1180,7 +1265,7 @@ export class BendingEffects {
         const n = Math.floor(gap / TRAIL_STEP);
         for (let i = 1; i <= n; i++) {
           tmpVec.lerpVectors(fb.trailFrom, p, (i * TRAIL_STEP) / gap);
-          const s = 0.38 + Math.random() * 0.2;
+          const s = (0.38 + Math.random() * 0.2) * fb.size;
           this.field.emit({
             x: tmpVec.x + (Math.random() - 0.5) * 0.08, y: tmpVec.y - s * 0.45, z: tmpVec.z + (Math.random() - 0.5) * 0.08,
             vx: fb.velocity.x * 0.06 + (Math.random() - 0.5) * 0.3, vy: 0.5 + Math.random() * 0.5,
@@ -1190,7 +1275,7 @@ export class BendingEffects {
         }
         if (n > 0) fb.trailFrom.lerp(p, (n * TRAIL_STEP) / gap);
       } else {
-        this.field.draw(p.x, p.y - 0.5, p.z, 1.15, 1.15, 0.14 + (fb.elapsed % 0.1), 0.31, 1, mode, 0, 1, fb.velocity.x, fb.velocity.z);
+        this.field.draw(p.x, p.y - 0.5 * fb.size, p.z, 1.15 * fb.size, 1.15 * fb.size, 0.14 + (fb.elapsed % 0.1), 0.31, 1, mode, 0, 1, fb.velocity.x, fb.velocity.z);
         this.field.draw(p.x, p.y - 0.3, p.z, 0.7, 0.9, 0.3, 0.77, 1, mode);
         this.field.emit({ x: p.x, y: p.y - 0.2, z: p.z, vy: 0.5, life: 0.25, w0: 0.35, h0: 0.5, w1: 0.2, h1: 0.4, mode, alpha: 0.85 });
         if (Math.random() < 0.3) this.field.emit({ x: p.x, y: p.y, z: p.z, vy: 0.4, life: 0.9, w0: 0.3, h0: 0.3, w1: 0.8, h1: 0.8, mode: smokeMode(fb.element), alpha: 0.45 });

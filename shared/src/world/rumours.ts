@@ -22,9 +22,9 @@ export const RUMOUR_KINDS: readonly RumourRange<RumourKind>[] = [
 /** Where it falls: a nation's markets, named by the town a traveller knows them by. */
 export const RUMOUR_TARGETS: readonly (RumourRange<RumourNation> & { town: string })[] = [
   { code: 0, id: 'IGNIS', town: 'Sindr', from: 0, to: 256 },
-  { code: 1, id: 'AQUES', town: 'Varda', from: 256, to: 448 },
-  { code: 2, id: 'TERRA', town: 'Halda', from: 448, to: 640 },
-  { code: 3, id: 'AURA', town: 'Naust', from: 640, to: 832 },
+  { code: 1, id: 'AQUES', town: 'Keld', from: 256, to: 448 },
+  { code: 2, id: 'TERRA', town: 'Rauk', from: 448, to: 640 },
+  { code: 3, id: 'AURA', town: 'Hjall', from: 640, to: 832 },
   { code: 4, id: 'CHROMARA', town: 'Chromara', from: 832, to: 1024 },
 ];
 
