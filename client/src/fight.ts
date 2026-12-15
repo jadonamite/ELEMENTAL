@@ -717,8 +717,13 @@ export class Fight {
     for (const p of this.projectiles) {
       const targets = p.side === 'villain' ? heroTarget : enemyTargets;
       const before = p.done;
-      // A jet stops the moment its press is over: a dodge, a flinch or the next press.
-      if (p.stream && !p.done && combat.swing !== this.streamSwing.get(p)) { p.done = true; p.end = { at: p.position.clone(), reason: 'spent' }; }
+      // A jet stops when its press is cut by a dodge or a flinch; into the next press of the chain it keeps pouring
+      // through the windup, until that press's own jet takes over.
+      if (p.stream && !p.done && combat.swing !== this.streamSwing.get(p)) {
+        const chained = combat.current?.startsWith('bend_palm');
+        if (!chained) { p.done = true; p.end = { at: p.position.clone(), reason: 'spent' }; }
+        else { this.streamSwing.set(p, combat.swing); p.stream.left = Math.max(p.stream.left, (combat.untilHit ?? 0.6) + 0.05); }
+      }
       const root = p.stream ? this.jetRoot(p, hero) : null;
       const hit = root ? pour(p, dt, root, this.jetAim(hero, root), this.space, targets) : advance(p, dt, this.space, targets);
       if (p.side === 'villain' && p.end?.reason === 'body' && !before) {
@@ -803,6 +808,8 @@ export class Fight {
           scale: this.bend.scale, chained: this.bend.chained, lit: isLit, stream: jet });
         this.streamSwing.set(p, combat.swing);
         this.throw(p);
+        // The arm stays out while the fire pours.
+        combat.hold(jet.seconds);
         return;
       }
       this.throw(launch({ side: 'hero', element: this.kit.element, move, damage: 0, origin, direction: forward,

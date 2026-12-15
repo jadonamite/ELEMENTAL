@@ -26,12 +26,13 @@ export function strikeKind(move: string | null, style: FightingStyle = 'weapon')
   if (style === 'bare_hands') return move === 'ground_pound' ? 'area' : 'limb';
   if (style === 'legs') return move === 'ground_pound' ? 'area' : 'limb';
   if (style === 'bending') {
-    if (move === 'bend_palm') return 'projectile';
+    // Every press of the palm chain casts from the hands.
+    if (move.startsWith('bend_palm')) return 'projectile';
     // The dash carries the body itself into the target, so it is judged around the body.
     return 'area';
   }
   if (move.startsWith('bare_')) return 'limb';
-  if (move === 'bend_palm') return 'projectile';
+  if (move.startsWith('bend_palm')) return 'projectile';
   if (move === 'bend_sweep' || move === 'ground_pound') return 'area';
   return 'blade';
 }
@@ -314,6 +315,12 @@ export class Combat {
   }
 
   /** How far the current clip's blow lands off the body's facing (radians); 0 for any clip that strikes straight ahead. */
+  /** Seconds left before the current blow lands (or its cast leaves the hand), or null when the clip has no known moment. */
+  get untilHit(): number | null {
+    const hit = this.move && this.clipName ? this.hitTimes.get(this.clipName) : undefined;
+    return hit === undefined ? null : hit / moves[this.move!]!.speed - this.elapsed;
+  }
+
   get aim(): number { return (this.clipName && this.rootMotion.get(this.clipName)?.aim) || 0; }
 
   /** Where the current clip's blow lands, measured from where it began (metres), when known. */
@@ -331,10 +338,37 @@ export class Combat {
   }
 
   /** Advance the current move; returns true on the frame a move starts. */
+  /** Seconds the current clip stays held at its release pose (a fire jet pouring), and how slowly it drifts meanwhile. */
+  private holdLeft = 0;
+  private static readonly HOLD_DRIFT = 0.06;
+  /** After a hold, the rest of the clip (its own lingering pose and recovery) plays this much faster. */
+  private static readonly AFTER_HOLD = 2.5;
+  private hurry = 1;
+
+  /** Holds the current move at its release pose for `seconds` (the arm stays out while fire pours), then lets it finish. */
+  hold(seconds: number): void {
+    if (!this.move || !this.clipName) return;
+    this.holdLeft = seconds;
+    this.anim.setSpeed(this.clipName, moves[this.move]!.speed * Combat.HOLD_DRIFT);
+  }
+
+  /** True while the current move is held at its release pose. */
+  get holding(): boolean { return this.holdLeft > 0; }
+
   update(delta: number): boolean {
     this.clock += delta;
     if (!this.move) return false;
-    this.elapsed += delta;
+    if (this.holdLeft > 0) {
+      this.holdLeft -= delta;
+      this.elapsed += delta * Combat.HOLD_DRIFT;
+      if (this.holdLeft > 0) return false;
+      this.hurry = Combat.AFTER_HOLD;
+      if (this.clipName) this.anim.setSpeed(this.clipName, moves[this.move]!.speed * this.hurry);
+      // A press made during the pour goes the moment it ends.
+      if (this.queued && this.ready(this.queued)) { this.start(this.queued); return true; }
+      return false;
+    }
+    this.elapsed += delta * this.hurry;
     // A buffered chain press cuts in once the blow has landed, skipping the recovery.
     if (this.queued && this.elapsed >= this.opensAt && this.ready(this.queued)) { this.start(this.queued); return true; }
     // Death holds its last pose until the hero respawns.
@@ -348,7 +382,7 @@ export class Combat {
   }
 
   /** Clear a held death pose. */
-  reset(): void { this.move = null; this.clipName = null; this.queued = null; }
+  reset(): void { this.move = null; this.clipName = null; this.queued = null; this.holdLeft = 0; }
 
   private start(name: string): void {
     const spec = moves[name]!;
@@ -362,6 +396,8 @@ export class Combat {
     // A blow chained from the one before enters its clip where its pose meets the last one's, skipping its own windup.
     const joined = chained && this.move && this.follows(this.move, name) ? this.rootMotion.get(clip)?.enterAt : undefined;
     const from = joined ?? 0;
+    this.holdLeft = 0;
+    this.hurry = 1;
     this.move = name;
     this.clipName = clip;
     // Elapsed counts from the clip's start, so hit times and root motion read the clip's own seconds.

@@ -1,4 +1,5 @@
 import { seatedPose } from './story/mission-actor.js';
+import { pickTarget, turnAt, closeStep } from './aim-assist.js';
 import { MissionFlow } from './story/mission-flow.js';
 import { MissionApi } from './story/mission-api.js';
 import { HomeRegistrar } from './story/home-registrar.js';
@@ -643,8 +644,8 @@ async function main(): Promise<void> {
     },
     projectileEnded(p) {
       if (p.side === 'hero' && kitElement !== 'IGNIS' && p.end) bending.spawnHitBurst(p.end.at, heroElement);
-      // Where a jet's fire last reached, the ground keeps burning.
-      if (p.side === 'hero' && p.stream && p.end && p.stream.length > 0.5) fight.spawnBurnPatch(p.end.at, p.end.at, 1.2, 2.6, toElement(heroElement));
+      // Where a jet burned someone, the ground under them keeps burning.
+      if (p.side === 'hero' && p.stream && p.end && p.struck.size > 0) fight.spawnBurnPatch(p.end.at, p.end.at, 1.2, 2.6, toElement(heroElement));
       // The last throw of the chain ends in a blast where it lands.
       if (p.side === 'hero' && p.move === 'bend_palm_4' && p.end) {
         bending.spawnGroundPound(p.end.at.clone().setY(Math.max(0, p.end.at.y - 1)), heroElement);
@@ -1087,41 +1088,51 @@ async function main(): Promise<void> {
       }
     }).catch(console.error);
   }
-  /** Auto-realigns hero facing toward target and glides closer to prevent whiffs on combos and openers. */
+  /** The foe the aim assist is turning the hero onto, kept through a combo. */
+  let assistTarget: Enemy | null = null;
+  /** Where the player is aiming: the way the stick points, or where the camera looks when the stick is still. */
+  const aimYaw = (): number => {
+    const wish = movementVelocity(input.read(), shoulderCamera.yaw);
+    return wish.lengthSq() > 0.01 ? Math.atan2(wish.x, wish.z) : shoulderCamera.yaw + Math.PI;
+  };
+  /** Where the assist points the hero now: the lock, else the foe picked for this blow. */
+  const assistPoint = (): { x: number; z: number } | null => {
+    if (remoteLock && remoteLock.view.hp > 0) return remoteLock.model.position;
+    if (lockedEnemy?.alive) return lockedEnemy.controller.position;
+    return assistTarget?.alive && assistTarget.hittable ? assistTarget.controller.position : null;
+  };
+  /** Picks the foe for the blow just started and turns the hero onto it; the per-frame pass keeps it there. */
   const alignToTarget = (): void => {
-    let targetDx = 0;
-    let targetDz = 0;
-    let hasTarget = false;
-    if (remoteLock && remoteLock.view.hp > 0) {
-      targetDx = remoteLock.model.position.x - controller.position.x;
-      targetDz = remoteLock.model.position.z - controller.position.z;
-      hasTarget = true;
-    } else if (lockedEnemy && lockedEnemy.alive) {
-      targetDx = lockedEnemy.controller.position.x - controller.position.x;
-      targetDz = lockedEnemy.controller.position.z - controller.position.z;
-      hasTarget = true;
-    } else {
-      const looking = shoulderCamera.yaw + Math.PI;
-      const { aimAssistRange, aimAssistAngle } = balance.combat;
-      const mark = fight.nearestInFront(controller.position, looking, aimAssistRange, aimAssistAngle);
-      if (mark) {
-        targetDx = mark.controller.position.x - controller.position.x;
-        targetDz = mark.controller.position.z - controller.position.z;
-        hasTarget = true;
-      }
+    if (!(remoteLock && remoteLock.view.hp > 0) && !lockedEnemy?.alive) {
+      const cast = strikeKind(combat.current, fightingStyle) === 'projectile';
+      const range = cast ? balance.combat.aimAssistCastRange : balance.combat.aimAssistRange;
+      const foes = fight.enemies.filter(e => e.hittable).map(e => ({ e, position: e.controller.position }));
+      const kept = foes.find(f => f.e === assistTarget) ?? null;
+      assistTarget = pickTarget(controller.position, aimYaw(), foes, range, balance.combat.aimAssistAngle, kept)?.e ?? null;
     }
-    if (hasTarget) {
-      // Turned so the blow lands on the foe: a clip that strikes off to one side turns the body the other way.
-      controller.facing = Math.atan2(targetDx, targetDz) - combat.aim;
-      const dist = Math.hypot(targetDx, targetDz);
-      // Close to where this blow lands, a little inside the foe's body; a blow of unknown reach stands off 1.25 m.
-      const reach = combat.reach;
-      const standoff = reach === undefined ? 1.25 : Math.max(0.8, Math.min(1.6, reach + balance.combat.reachInside));
-      if (dist > standoff + 0.05 && dist < 3.8) {
-        const step = Math.min(dist - standoff, 0.7);
-        controller.shift((targetDx / dist) * step, (targetDz / dist) * step);
-      }
-    }
+    const at = assistPoint();
+    // Turned so the blow lands on the foe: a clip that strikes off to one side turns the body the other way.
+    if (at) controller.facing = Math.atan2(at.x - controller.position.x, at.z - controller.position.z) - combat.aim;
+  };
+  /**
+   * Each frame of a blow until it lands (and while fire pours), the hero keeps turning onto the foe, so a foe that
+   * moves during the windup is still met; a melee blow also closes the gap smoothly over the windup.
+   */
+  const trackTarget = (delta: number): void => {
+    const move = combat.current;
+    if (!move || move === 'dodge' || move === 'hit' || move === 'death') { if (!move) assistTarget = assistTarget?.alive ? assistTarget : null; return; }
+    const at = assistPoint();
+    const until = combat.untilHit;
+    if (!at || !(combat.holding || (until !== null && until > 0))) return;
+    const dx = at.x - controller.position.x, dz = at.z - controller.position.z;
+    controller.facing = turnAt(controller.facing, Math.atan2(dx, dz) - combat.aim, balance.combat.aimAssistTurnRate, delta);
+    if (strikeKind(move, fightingStyle) === 'projectile' || until === null) return;
+    const dist = Math.hypot(dx, dz);
+    // Close to where this blow lands, a little inside the foe's body; a blow of unknown reach stands off 1.25 m.
+    const reach = combat.reach;
+    const standoff = reach === undefined ? 1.25 : Math.max(0.8, Math.min(1.6, reach + balance.combat.reachInside));
+    const step = closeStep(dist, standoff, until, delta);
+    if (step > 0) controller.shift((dx / dist) * step, (dz / dist) * step);
   };
   /** A bending move the meter paid for as a chain link: it starts even while on cooldown. */
   let chainPass: string | null = null;
@@ -2193,6 +2204,7 @@ async function main(): Promise<void> {
       controller.facing = turnToward(controller.facing, toward, delta);
     }
     if (!picking) combat.update(delta);
+    if (alive && !picking) trackTarget(delta);
     if (alive && actionBuffer) {
       if (performance.now() > actionBuffer.expiresAt) {
         actionBuffer = null;
