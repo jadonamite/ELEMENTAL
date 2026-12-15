@@ -321,6 +321,8 @@
     "lungeStopDistance": 1.25,
     "aimAssistAngle": 1.0,
     "bareLungeStopDistance": 0.85,
+    "rootStopDistance": 0.7,
+    "reachInside": 0.2,
     "starterMoves": {
       "dodge": {
         "kind": "dodge",

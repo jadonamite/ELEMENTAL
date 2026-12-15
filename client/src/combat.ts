@@ -92,7 +92,7 @@ const moves = tuning.moves as Record<string, MoveSpec>;
 export class Combat {
   private move: string | null = null;
   /** The clip the current move is playing. */
-  private clip: string | null = null;
+  private clipName: string | null = null;
   private elapsed = 0;
   private length = 0;
   private queued: string | null = null;
@@ -134,7 +134,7 @@ export class Combat {
   set blocking(on: boolean) {
     if (on && !this.guarding) this.guardSince = this.clock;
     // Raising the guard cancels a blow at any point, and with it the chain.
-    if (on && this.cancellable) { this.move = null; this.clip = null; this.queued = null; }
+    if (on && this.cancellable) { this.move = null; this.clipName = null; this.queued = null; }
     this.guarding = on;
   }
   /** Seconds the guard has been up, or Infinity when it is down. */
@@ -153,12 +153,12 @@ export class Combat {
   get strikingLimb(): StrikingLimb {
     const kind = strikeKind(this.move, this.style);
     if (kind !== 'limb') return kind;
-    return (this.clip && this.limbOf(this.clip)) || 'hand_r';
+    return (this.clipName && this.limbOf(this.clipName)) || 'hand_r';
   }
 
   /** The hand a thrown move leaves from: the one the clip throws with, the right by default. */
   get castingHand(): 'hand_r' | 'hand_l' {
-    return this.clip && this.limbOf(this.clip) === 'hand_l' ? 'hand_l' : 'hand_r';
+    return this.clipName && this.limbOf(this.clipName) === 'hand_l' ? 'hand_l' : 'hand_r';
   }
 
   /** Whether the current move is a blow the guard or a dodge may cut short (not a flinch, a fall or a dodge). */
@@ -167,14 +167,25 @@ export class Combat {
   /** The move playing now, or null while the hero is free to walk. */
   get current(): string | null { return this.move; }
 
+  /** The clip playing now, and how far into it in the clip's own seconds. */
+  get clip(): string | null { return this.clipName; }
+  get elapsedClip(): number { return this.move ? this.elapsed * moves[this.move]!.speed : 0; }
+
   /** How far through the current move, 0 to 1. */
   get progress(): number { return this.move && this.length > 0 ? this.elapsed / this.length : 0; }
 
   /** True while the blade or limb can connect. */
+  /** True once the current clip reaches its release (or hit) moment; a clip with no known moment releases as it starts striking. */
+  get released(): boolean {
+    if (!this.move) return false;
+    const hit = this.clipName ? this.hitTimes.get(this.clipName) : undefined;
+    return hit === undefined ? this.striking : this.elapsed >= hit / moves[this.move]!.speed;
+  }
+
   get striking(): boolean {
     if (!this.move || this.move === 'dodge' || this.move === 'hit' || this.move === 'death') return false;
     // A clip that knows when its blow lands is live around that moment; any other, over the usual share of the move.
-    const hit = this.clip ? this.hitTimes.get(this.clip) : undefined;
+    const hit = this.clipName ? this.hitTimes.get(this.clipName) : undefined;
     if (hit !== undefined) {
       const at = hit / moves[this.move]!.speed;
       return this.elapsed >= at - tuning.hitLead && this.elapsed <= at + tuning.chainAfterHit;
@@ -202,7 +213,7 @@ export class Combat {
    * root motion and the move's lunge applies instead.
    */
   drive(delta: number): { forward: number; side: number } | null {
-    const track = this.clip ? this.rootMotion.get(this.clip) : undefined;
+    const track = this.clipName ? this.rootMotion.get(this.clipName) : undefined;
     if (!track || !this.move) return null;
     const speed = moves[this.move]!.speed;
     const t = this.elapsed * speed;
@@ -212,7 +223,7 @@ export class Combat {
   /** Forward speed in m/s the current move carries the hero, or 0. */
   get lunge(): number {
     if (!this.move) return 0;
-    if (this.clip && this.rootMotion.has(this.clip)) return 0;
+    if (this.clipName && this.rootMotion.has(this.clipName)) return 0;
     // Lunges only during the first part of a move, so recoveries stay planted.
     if (this.elapsed >= this.length * tuning.lungeFraction) return 0;
     const lunge = moves[this.move]!.lunge;
@@ -292,9 +303,15 @@ export class Combat {
     return null;
   }
 
+  /** How far the current clip's blow lands off the body's facing (radians); 0 for any clip that strikes straight ahead. */
+  get aim(): number { return (this.clipName && this.rootMotion.get(this.clipName)?.aim) || 0; }
+
+  /** Where the current clip's blow lands, measured from where it began (metres), when known. */
+  get reach(): number | undefined { return (this.clipName && this.rootMotion.get(this.clipName)?.reach) || undefined; }
+
   /** Seconds into the current move when a buffered press may cut in: just after its blow lands. */
   private get opensAt(): number {
-    const hit = this.clip ? this.hitTimes.get(this.clip) : undefined;
+    const hit = this.clipName ? this.hitTimes.get(this.clipName) : undefined;
     const speed = this.move ? moves[this.move]!.speed : 1;
     if (hit !== undefined) return Math.min(this.length, (hit + tuning.chainAfterHit) / speed);
     return this.length * (1 - tuning.comboWindow);
@@ -311,14 +328,14 @@ export class Combat {
     if (this.elapsed < this.length || this.move === 'death') return false;
     const next = this.queued;
     this.move = null;
-    this.clip = null;
+    this.clipName = null;
     this.queued = null;
     if (next && this.ready(next)) { this.start(next); return true; }
     return false;
   }
 
   /** Clear a held death pose. */
-  reset(): void { this.move = null; this.clip = null; this.queued = null; }
+  reset(): void { this.move = null; this.clipName = null; this.queued = null; }
 
   private start(name: string): void {
     const spec = moves[name]!;
@@ -330,7 +347,7 @@ export class Combat {
     const wanted = chained ?? (burst ? burstClip(this.element) : own ?? (this.style !== 'weapon' ? (bareClips[name] ?? spec.clip) : spec.clip));
     const clip = this.anim.hasClip(wanted) ? wanted : spec.clip;
     this.move = name;
-    this.clip = clip;
+    this.clipName = clip;
     this.elapsed = 0;
     this.queued = null;
     this.swing++;

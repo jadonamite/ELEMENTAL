@@ -7,6 +7,10 @@ export interface RootTrack {
   readonly fps: number; readonly forward: readonly number[]; readonly side: readonly number[];
   /** Seconds into the clip its blow lands (the striking hand's fastest moment). */
   readonly hit?: number;
+  /** Bearing (radians) of where a weapon blow lands at its hit, off the body's facing; the body turns by it to meet the foe. */
+  readonly aim?: number;
+  /** How far from where the blow began its weapon lands at the hit (metres); the body closes to it before striking. */
+  readonly reach?: number;
 }
 export type RootMotion = ReadonlyMap<string, RootTrack>;
 

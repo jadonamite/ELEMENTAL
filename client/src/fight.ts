@@ -740,7 +740,8 @@ export class Fight {
 
     // A thrown move leaves the hand once per swing, as a real projectile.
     if (limb === 'projectile') {
-      if (this.launchedSwing === combat.swing) return;
+      // It leaves the hand at the clip's release, not while the arm is still winding back.
+      if (this.launchedSwing === combat.swing || !combat.released) return;
       this.launchedSwing = combat.swing;
       let reach = 8;
       try { reach = rules.moveFor(move as MoveId, this.kit).reach; } catch { /* not a rules move */ }
@@ -748,6 +749,12 @@ export class Fight {
       // Bending leaves from the throwing hand; without a hand to read, from in front of the chest.
       const hand = combat.castingHand === 'hand_l' ? hero.handL : hero.handR;
       const origin = hand ? hand.clone().addScaledVector(forward, 0.15) : chest(hero.position).addScaledVector(forward, 0.7);
+      // Thrown at the chest of the foe the body turned to, so a hand held high or wide still sends it home.
+      const mark = this.nearestInFront(hero.position, hero.facing, reach, balance.combat.aimAssistAngle);
+      if (mark) {
+        const toward = chest(mark.controller.position, this.b).sub(origin);
+        if (toward.lengthSq() > 0.25) forward.copy(toward.normalize());
+      }
       // Each press of the throw chain throws bigger: the last is the blast.
       const size = THROW_SIZE[pressOf(move)] ?? 1;
       this.throw(launch({ side: 'hero', element: this.kit.element, move, damage: 0, origin, direction: forward,

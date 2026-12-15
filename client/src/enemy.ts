@@ -469,7 +469,9 @@ export class Enemy {
     const isUppercut = moveId === 'uppercut';
     const isGroundPound = moveId === 'ground_pound';
     const isDash = moveId === 'dash_strike' || moveId === 'dash';
-    const isHeavy = moveId.startsWith('heavy') || moveId === 'light_5' || isUppercut || isGroundPound || isDash;
+    // A chain's last press throws the foe; the presses before it only stagger, so the chain stays in reach.
+    const isHeavy = moveId === 'heavy_4' || moveId === 'light_5' || isUppercut || isGroundPound || isDash;
+    const isChainHeavy = moveId.startsWith('heavy') && !isHeavy;
 
     let hSpeed = 3.2;
     let vSpeed = 0;
@@ -507,6 +509,12 @@ export class Enemy {
       isFlying = isLit;
       clip = isLit && hasFlyingDeath ? 'death_flying' : 'stagger_big';
       animSpeed = clip === 'death_flying' ? FLIGHT_CLIP_SPEED : 1.15;
+    } else if (isChainHeavy) {
+      // A heavy mid-chain: a hard stagger that rocks the foe without carrying them out of reach.
+      hSpeed = isLit ? 3.6 : 3.0;
+      vSpeed = 0;
+      clip = this.anim.hasClip('stagger_big') ? 'stagger_big' : clip;
+      animSpeed = 1.15;
     } else {
       // Light attack: crisp responsive stagger flinch
       hSpeed = isLit ? 4.0 : 2.8;

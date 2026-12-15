@@ -1105,10 +1105,14 @@ async function main(): Promise<void> {
       }
     }
     if (hasTarget) {
-      controller.facing = Math.atan2(targetDx, targetDz);
+      // Turned so the blow lands on the foe: a clip that strikes off to one side turns the body the other way.
+      controller.facing = Math.atan2(targetDx, targetDz) - combat.aim;
       const dist = Math.hypot(targetDx, targetDz);
-      if (dist > 1.3 && dist < 3.8) {
-        const step = Math.min(dist - 1.25, 0.7);
+      // Close to where this blow lands, a little inside the foe's body; a blow of unknown reach stands off 1.25 m.
+      const reach = combat.reach;
+      const standoff = reach === undefined ? 1.25 : Math.max(0.8, Math.min(1.6, reach + balance.combat.reachInside));
+      if (dist > standoff + 0.05 && dist < 3.8) {
+        const step = Math.min(dist - standoff, 0.7);
         controller.shift((targetDx / dist) * step, (targetDz / dist) * step);
       }
     }
@@ -1640,6 +1644,7 @@ async function main(): Promise<void> {
       set armedWith(val: 'weapon' | 'hands' | 'legs') { armedWith = val; applyStyle(); },
       get armedWith() { return armedWith; },
       triggerAttack(act: CombatAction) { attack(act); },
+      blade: () => ({ base: bladeBase, tip: bladeTip }),
     });
   }
 
@@ -1837,6 +1842,18 @@ async function main(): Promise<void> {
   const bladeTip = new Vector3();
   let gripHand = GripHand.for(hero.model);
   const gripShaft: { weapon: string; range: readonly [number, number] } = { weapon: '', range: [-0.2, -0.1] };
+  const gripBase = new Vector3();
+  const staffAxis = new Vector3();
+  /** The weapon's striking segment in world space: grip to tip, and for a staff, which strikes with both ends, butt to tip. */
+  const placeBlade = (): void => {
+    hero.sword.localToWorld(bladeBase.copy(hero.bladeBase));
+    hero.sword.localToWorld(bladeTip.copy(hero.bladeTip));
+    if (gripShaft.weapon !== hero.weaponSlot.id) {
+      gripShaft.weapon = hero.weaponSlot.id;
+      gripShaft.range = shaftRange(hero.sword, hero.bladeBase, hero.bladeTip, hero.weaponSlot.type === 'staff');
+    }
+    if (hero.weaponSlot.type === 'staff') bladeBase.addScaledVector(staffAxis.subVectors(bladeTip, bladeBase).normalize(), gripShaft.range[0]);
+  };
   const handR = new Vector3();
   const handL = new Vector3();
   const footR = new Vector3();
@@ -2256,8 +2273,7 @@ async function main(): Promise<void> {
       }
     }
     hero.sword.updateMatrixWorld(true);
-    hero.sword.localToWorld(bladeBase.copy(hero.bladeBase));
-    hero.sword.localToWorld(bladeTip.copy(hero.bladeTip));
+    placeBlade();
     hero.getLimbWorldPosition('hand_r', handR);
     hero.getLimbWorldPosition('hand_l', handL);
     hero.getLimbWorldPosition('foot_r', footR);
@@ -2282,9 +2298,9 @@ async function main(): Promise<void> {
       const stopAt = fightingStyle === 'weapon' ? balance.combat.lungeStopDistance : balance.combat.bareLungeStopDistance;
       const stop = combat.current !== 'dodge' && fight.nearestDistance(controller.position) < stopAt;
       const lunge = stop ? 0 : combat.lunge;
-      // A clip that carries the body itself never walks it into the foe it is striking.
+      // A clip that carries the body itself closes to arm's length, never into the foe it is striking.
       const drive = combat.drive(balance.controller.fixedStep);
-      if (drive && stop) drive.forward = Math.min(0, drive.forward);
+      if (drive && fight.nearestDistance(controller.position) < balance.combat.rootStopDistance) drive.forward = Math.min(0, drive.forward);
       // A shove from the boss carries the hero for a moment, whatever they are doing.
       const shoved = bossFight?.impulseFor(balance.controller.fixedStep);
       if (groundReady && !onlineSession?.crossing) controller.step(wish, shoulderCamera.yaw, shoved ? 0 : lunge, speedMultiplier,
@@ -2431,17 +2447,13 @@ async function main(): Promise<void> {
     }
     hero.model.updateMatrixWorld(true);
     hero.sword.updateMatrixWorld(true);
-    hero.sword.localToWorld(bladeBase.copy(hero.bladeBase));
-    hero.sword.localToWorld(bladeTip.copy(hero.bladeTip));
+    placeBlade();
     // Two-handed blows close the free hand on the shaft wherever the clip brings it to the weapon.
     // A new outfit brings a new skeleton: follow it.
     if (gripHand && gripHand.hand !== hero.handL) gripHand = GripHand.for(hero.model);
     if (gripHand && fightingStyle === 'weapon' && sword.armed && hero.sword.visible && combat.current && combat.cancellable) {
-      if (gripShaft.weapon !== hero.weaponSlot.id) {
-        gripShaft.weapon = hero.weaponSlot.id;
-        gripShaft.range = shaftRange(hero.sword, hero.bladeBase, hero.bladeTip, hero.weaponSlot.type === 'staff');
-      }
-      if (gripHand.apply(bladeBase, bladeTip, gripShaft.range) > 0) hero.model.updateMatrixWorld(true);
+      hero.sword.localToWorld(gripBase.copy(hero.bladeBase));
+      if (gripHand.apply(gripBase, bladeTip, gripShaft.range) > 0) hero.model.updateMatrixWorld(true);
     }
     hero.getLimbWorldPosition('hand_r', handR);
     hero.getLimbWorldPosition('hand_l', handL);
