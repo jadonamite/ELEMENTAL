@@ -120,3 +120,22 @@ test('online, a coachman who asks for the fare from the wallet is paid there, an
   assert.deepEqual(paid, [4]);
   assert.equal(notes.at(-1), 'The fare is 4 CHROMA');
 });
+
+test('each home town plants street trees down its main street, in stall slots, with the middle left open', async () => {
+  const { buildHomeTown } = await import('../src/world/home-town-city.ts');
+  const { HOME_TOWNS } = await import('../../shared/src/world/home/hometowns.ts');
+  for (const town of Object.values(HOME_TOWNS)) {
+    const b = new WorldBuilder({ low: false });
+    buildHomeTown(b, town);
+    const main = town.streets[0], zc = (main.z0 + main.z1) / 2, half = (main.z1 - main.z0) / 2;
+    const trees = b.plants.filter((p) => p.kind === 'ginkgo' && p.x > main.x0 && p.x < main.x1 && Math.abs(p.z - zc) < half);
+    assert.ok(trees.length >= 6, `${town.name}: ${trees.length} street trees`);
+    assert.ok(trees.some((t) => t.z < zc) && trees.some((t) => t.z > zc), `${town.name}: trees on both kerbs`);
+    for (const t of trees) {
+      // Each pit sits on the kerb line, and nothing of it reaches the middle 4 m of the street.
+      const pit = b.colliders.find((c) => Math.abs(c.x - t.x) < 0.01 && Math.abs(c.z - t.z) < 0.01);
+      assert.ok(pit, `${town.name}: the tree at ${t.x.toFixed(1)} stands in a pit`);
+      assert.ok(Math.abs(t.z - zc) - pit.hz >= 2, `${town.name}: the pit at ${t.x.toFixed(1)} keeps the middle open`);
+    }
+  }
+});

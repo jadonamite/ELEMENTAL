@@ -517,7 +517,7 @@ export function homeMealStall(b: WorldBuilder, x: number, z: number, y: number, 
  * Front faces +z.
  */
 export function marketStall(b: WorldBuilder, x: number, z: number, y: number, yaw: number, rand: () => number,
-  cloth: Surface = rand() < 0.5 ? 'indigo_cloth' : 'red_lacquer'): void {
+  cloth: Surface = rand() < 0.5 ? 'indigo_cloth' : 'red_lacquer', edge: Surface = cloth): void {
   b.at(x, z, yaw, y);
   for (const px of [-2.2, 2.2]) for (const pz of [-1.3, 1.3]) {
     b.box('charred_timber_beams', px, 1.3, pz, 0.16, 2.6, 0.16);
@@ -527,7 +527,7 @@ export function marketStall(b: WorldBuilder, x: number, z: number, y: number, ya
   b.box('charred_timber_beams', 0, 0.5, 1.45, 4.4, 0.9, 0.08);
   b.solid(0, 0.55, 1.2, 4.4, 1.1, 0.9);
   b.box(cloth, 0, 2.75, 0.2, 5.2, 0.04, 3.6, { x: 0.22 });
-  b.box(cloth, 0, 2.42, 2.02, 5.2, 0.32, 0.02);
+  b.box(edge, 0, 2.42, 2.02, 5.2, 0.32, 0.02);
   for (let gx = -1.9; gx < 2; gx += 0.38 + rand() * 0.2) b.cylinder(rand() < 0.5 ? 'terracotta' : 'raw_timber', gx, 1.12, 1.2 + (rand() - 0.5) * 0.4, 0.13, 0.16, 0.22 + rand() * 0.14, 9);
   b.prop('crate', -1.4, -0.9, 0.3, 0.8);
   b.prop('barrel', 1.5, -0.95, 0, 0.8);

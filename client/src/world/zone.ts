@@ -172,7 +172,7 @@ export async function createZone(canvas: HTMLCanvasElement): Promise<Zone> {
 
   const pmrem = new PMREMGenerator(renderer);
   const skyScene = new Scene();
-  skyScene.add(createSky());
+  skyScene.add(createSky({ discs: false }));
   // The environment is re-baked from the sky whenever the hour has moved enough to show;
   // 64 px is plenty for rough stone and keeps each bake under a frame.
   let envTarget = pmrem.fromScene(skyScene, 0, 0.1, 2000, { size: 64 });

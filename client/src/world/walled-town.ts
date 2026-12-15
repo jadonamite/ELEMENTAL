@@ -121,7 +121,7 @@ export async function createWalledTown(canvas: HTMLCanvasElement, opts: WalledTo
   scene.add(sky);
   const pmrem = new PMREMGenerator(renderer);
   const skyScene = new Scene();
-  skyScene.add(createSky());
+  skyScene.add(createSky({ discs: false }));
   let envTarget = pmrem.fromScene(skyScene, 0, 0.1, 2000, { size: 64 });
   scene.environment = envTarget.texture;
   let bakedNight = nightness.value;

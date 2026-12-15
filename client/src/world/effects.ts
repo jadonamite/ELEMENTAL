@@ -288,7 +288,8 @@ export function createWetMaterial(): MeshStandardMaterial {
         float wet = 1.0 - smoothstep(0.55, 0.95, wr);
         float pool = 1.0 - smoothstep(0.2, 0.55, wr);
         diffuseColor.a = wet * mix(0.5, 0.92, pool);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.38, 0.03, pool);')
+      // Not mirror-smooth: at 0.03 the sun's highlight peaks so high it floods the bloom across a whole street.
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.38, 0.16, pool);')
       // The scene's sky map reflects at the scene's environment strength, which material settings cannot raise;
       // standing water mirrors far more than stone, so the pool's reflection is strengthened here.
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\nradiance *= mix(1.0, 1.6, pool);\n#endif');
@@ -298,10 +299,11 @@ export function createWetMaterial(): MeshStandardMaterial {
 
 /** Hot spring water in the runnel: near black, glossy, slowly rippling, with a faint warmth after dark. */
 export function createWaterMaterial(kind: 'hot' | 'fresh' = 'hot'): MeshStandardMaterial {
-  // Hot spring water is near black with a coal glow at night; the fresh canal is a deep clear green-teal.
+  // Hot spring water is near black with a coal glow at night; the fresh canal is a deep clear green-teal by day and
+  // gives its colour up after dark, when only the lamps and the moon show on it.
   const material = kind === 'hot'
     ? new MeshStandardMaterial({ color: 0x0b1112, roughness: 0.06, metalness: 0, envMapIntensity: 1.4, emissive: 0x3a1408 })
-    : new MeshStandardMaterial({ color: 0x0b6974, roughness: 0.15, metalness: 0, envMapIntensity: 0.8, emissive: 0x075c60, emissiveIntensity: 0.8 });
+    : new MeshStandardMaterial({ color: 0x0b6974, roughness: 0.24, metalness: 0, envMapIntensity: 0.8, emissive: 0x075c60, emissiveIntensity: 0.8 });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = worldTime;
     shader.uniforms.uNight = nightness;
@@ -317,13 +319,14 @@ export function createWaterMaterial(kind: 'hot' | 'fresh' = 'hot'): MeshStandard
         vec2 slope = vec2(2.4, 3.7) * ripple * 0.022 + vec2(-5.1, 1.8) * crossRipple * 0.009;
         normal = normalize(normal + mat3(viewMatrix) * vec3(slope.x, 0.0, slope.y));`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance *= ${kind === 'fresh' ? '0.65 + 0.35 * uNight' : '0.15 + 0.85 * uNight'};`);
+        totalEmissiveRadiance *= ${kind === 'fresh' ? '0.65 - 0.57 * uNight' : '0.15 + 0.85 * uNight'};`);
     if (kind === 'fresh') shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
       #if defined(RE_IndirectSpecular)
-        radiance *= vec3(0.16, 0.70, 0.78);
+        // The sky it mirrors is the day's; after dark the canal shows only a little of it.
+        radiance *= vec3(0.16, 0.70, 0.78) * (1.0 - 0.8 * uNight);
       #endif`);
   };
-  material.customProgramCacheKey = () => `water-${kind}-2`;
+  material.customProgramCacheKey = () => `water-${kind}-4`;
   return material;
 }
 

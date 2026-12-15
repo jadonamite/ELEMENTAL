@@ -20,6 +20,8 @@ export interface Hint {
 
 export interface LoaderOptions {
   destination: 'town' | 'arena';
+  /** The place being loaded, as the screen names it ("Rauk", "the Hollow"); Sindr when a town gives none. */
+  place?: string | undefined;
   onEnter: () => void;
   picture?: string | undefined;
 }
@@ -114,7 +116,8 @@ export class Loader {
     this.hints = (hintData.hints as Hint[]).filter(h => h.where.includes(options.destination));
     this.device = window.matchMedia?.('(pointer: coarse)').matches ||
       (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) ? 'touch' : 'desktop';
-    const destination = options.destination === 'town' ? 'Sindr' : 'The arena';
+    const place = options.destination === 'town' ? options.place?.trim() || 'Sindr' : 'The arena';
+    const destination = place.charAt(0).toUpperCase() + place.slice(1);
     const backdropSrc = options.destination === 'arena'
       ? '/assets/ui/loader/backgrounds/concept-volcano-road.webp'
       : '/assets/ui/loader/backgrounds/concept-market-canal.webp';
@@ -283,6 +286,29 @@ export class Loader {
     this.diagram.querySelector<SVGElement>('.loader-diagram-labels')!.style.opacity = reduced ? '1' : String(this.currentProgress);
   }
 
+  /**
+   * The load stopped and will not go on: say why where the stage is shown, stop the hints turning, and offer a
+   * reload. Without this a failed start left the screen on its last stage for good, as if still loading.
+   */
+  fail(message: string): void {
+    if (this.disposed || this.isReady) return;
+    this.clearHintTimers();
+    if (this.turnFrame !== null) cancelAnimationFrame(this.turnFrame);
+    this.turnFrame = null;
+    this.root.classList.add('loader-failed');
+    this.stage.textContent = message;
+    this.announcement.textContent = message;
+    const section = this.root.querySelector<HTMLElement>('.loader-progress-section');
+    if (section && !section.querySelector('.loader-retry')) {
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'loader-retry';
+      retry.textContent = 'Reload';
+      retry.addEventListener('click', () => window.location.reload());
+      section.appendChild(retry);
+    }
+  }
+
   /** Hand over immediately; audio and mouse capture wait for in-game input. */
   ready(): void {
     if (this.disposed || this.isReady) return;
@@ -376,3 +402,13 @@ export class Loader {
   setDevice(device: InputDevice): void { this.device = device; this.renderGlyph(); }
   getHint(kind?: HintClass): Hint | null { return !kind || (this.active && hintClass(this.active.kind) === kind) ? this.active : null; }
 }
+
+/** What the loading screen says when the game could not start, from the error that stopped it. */
+export function startFailureMessage(error: unknown): string {
+  const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
+  if (/webgl|context/i.test(text)) {
+    return "This browser can't draw the game: WebGL is off or unavailable. Turn on hardware acceleration in the browser's settings, then reload.";
+  }
+  return 'The game stopped loading. Reload to try again.';
+}
+

@@ -31,7 +31,7 @@ export type StepFamily = 'stone' | 'slab' | 'dirt' | 'gravel' | 'grass' | 'wood'
 /** The sound family of a built surface, by the name the world gives it. */
 export function stepFamily(surface: string | null | undefined): StepFamily {
   switch (surface) {
-    case 'worn_flagstones': case 'ashlar_stone_blocks': case 'pale_stone': case 'lime_plaster':
+    case 'worn_flagstones': case 'limestone_flags': case 'ashlar_stone_blocks': case 'pale_stone': case 'lime_plaster':
     case 'sooted_plaster': case 'ash_plaster': case 'red_lacquer': case 'gold_trim':
       return 'slab';
     case 'packed_dirt_road': case 'dirt_verge':

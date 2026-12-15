@@ -141,9 +141,16 @@ export function slopeBlend(ground: MeshStandardMaterial, rock: MeshStandardMater
  * The sky over a forge nation at any hour: blue-grey through a broken soot deck by day,
  * a burning horizon at sunrise and sunset, moon and stars through the gaps at night,
  * and always a red glow toward the volcano.
+ *
+ * `discs: false` draws the same sky without the sun's and moon's discs, for baking the environment that lights the
+ * scene: the directional light (clock.ts) already is the sun or the moon, so a disc in the bake would light every
+ * glossy surface a second time, as a blob some ten times wider than the light's own highlight and forty times
+ * brighter than the sky (wet paving and water flared with it). Their halos stay: they are sky, not the light.
  */
-export function createSky(): Mesh {
+export function createSky(opts: { discs?: boolean } = {}): Mesh {
+  const discs = opts.discs ?? true;
   const material = new ShaderMaterial({
+    defines: discs ? { SKY_DISCS: '' } : {},
     side: BackSide,
     depthWrite: false,
     fog: false,
@@ -204,10 +211,16 @@ export function createSky(): Mesh {
         float sd = max(dot(d, sunDir), 0.0);
         vec3 sunCol = mix(vec3(1.0, 0.93, 0.8), vec3(1.0, 0.5, 0.2), uDusk);
         vec3 halo = mix(vec3(1.0, 0.8, 0.6), vec3(1.0, 0.42, 0.14), uDusk);
-        vec3 sun = (sunCol * smoothstep(0.99955, 0.9997, sd) * 40.0 + halo * (pow(sd, 300.0) * 0.8 + pow(sd, 24.0) * 0.12)) * sunUp;
+        vec3 sun = halo * (pow(sd, 300.0) * 0.8 + pow(sd, 24.0) * 0.12) * sunUp;
+        #ifdef SKY_DISCS
+          sun += sunCol * smoothstep(0.99955, 0.9997, sd) * 40.0 * sunUp;
+        #endif
         // Moon disc at night.
         float md = max(dot(d, normalize(uMoonDir)), 0.0);
-        vec3 moon = vec3(0.75, 0.8, 0.95) * (smoothstep(0.99965, 0.9998, md) * 6.0 + pow(md, 120.0) * 0.12) * uNight;
+        vec3 moon = vec3(0.75, 0.8, 0.95) * pow(md, 120.0) * 0.12 * uNight;
+        #ifdef SKY_DISCS
+          moon += vec3(0.75, 0.8, 0.95) * smoothstep(0.99965, 0.9998, md) * 6.0 * uNight;
+        #endif
         // Cloud deck, drifting and broken: lit by the sun by day, from below by the town and volcano at night.
         vec2 cp = d.xz / (y + 0.12) * 1.3 + vec2(uTime * 0.004, uTime * 0.002);
         float c = fb(cp + fb(cp * 0.6) * 1.2);

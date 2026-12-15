@@ -61,11 +61,11 @@ const STYLES: Record<HomeNation, Style> = {
     wet: 0.15,
   },
   AURA: {
-    wall: 'pale_stone', band: 'lime_plaster', cap: 'pale_stone', cloth: 'indigo_cloth', timber: 'raw_timber',
-    heart: 'pale_stone', ground: 'pale_stone', tile: 'roof_tile_charcoal', ranks: ['merchant', 'common', 'guild', 'merchant', 'common', 'noble'],
-    street: [{ w: 1.4, surface: 'pale_stone' }, { w: 0.9, surface: 'river_cobbles' }, { w: 5.4, surface: 'pale_stone' },
-      { w: 0.9, surface: 'river_cobbles' }, { w: 1.4, surface: 'pale_stone' }],
-    lane: [{ w: 0.8, surface: 'river_cobbles' }, { w: 2.4, surface: 'pale_stone' }, { w: 0.8, surface: 'river_cobbles' }],
+    wall: 'pale_stone', band: 'lime_plaster', cap: 'pale_stone', cloth: 'aura_cloth', timber: 'raw_timber',
+    heart: 'limestone_flags', ground: 'limestone_flags', tile: 'roof_tile_charcoal', ranks: ['merchant', 'common', 'guild', 'merchant', 'common', 'noble'],
+    street: [{ w: 1.4, surface: 'limestone_flags' }, { w: 0.9, surface: 'river_cobbles' }, { w: 5.4, surface: 'limestone_flags' },
+      { w: 0.9, surface: 'river_cobbles' }, { w: 1.4, surface: 'limestone_flags' }],
+    lane: [{ w: 0.8, surface: 'river_cobbles' }, { w: 2.4, surface: 'limestone_flags' }, { w: 0.8, surface: 'river_cobbles' }],
     wet: 0.2,
   },
 };
@@ -474,7 +474,95 @@ function mainStreet(b: WorldBuilder, town: HomeTown): void {
   for (const p of town.route) if (Math.abs(p.z - zc) > 4.5) both(p.x - 6, p.x + 6);
   // Keld's West Cut passes under the street on a bridge.
   if (town.nation === 'AQUES') both(-46, -34);
-  streetMarket(b, Math.max(main.x0, town.bounds.x0 + 16), Math.min(main.x1, town.bounds.x1 - 16), 0, north, south);
+  const xa = Math.max(main.x0, town.bounds.x0 + 16), xb = Math.min(main.x1, town.bounds.x1 - 16);
+  // Trees take their kerb first, a stall's width each, and the stalls fill the rest.
+  const trees = streetTrees(town, xa, xb, side => (side < 0 ? north : south));
+  for (const t of trees) (t.side < 0 ? north : south).push([t.x - 1, t.x + 1]);
+  // Hjall hangs AURA's own pale linen over its stalls, edged in sky blue; the others keep the market's dyed cloths.
+  if (town.nation === 'AURA') streetMarket(b, xa, xb, 0, north, south, undefined, ['aura_cloth', 'aura_cloth', 'sky_cloth'], 'sky_cloth');
+  else streetMarket(b, xa, xb, 0, north, south);
+  const s = STYLES[town.nation];
+  let seed = town.nation === 'AQUES' ? 41 : town.nation === 'TERRA' ? 43 : 47;
+  const rand = (): number => ((seed = seed * 16807 % 2147483647) / 2147483647);
+  for (const t of trees) {
+    b.at(0, 0, 0);
+    b.cylinder(s.cap, t.x, 0.2, t.z, TREE_PIT, TREE_PIT + 0.05, 0.4, 16);
+    b.cylinder(town.nation === 'TERRA' ? 'ochre_dirt' : 'moss', t.x, 0.41, t.z, TREE_PIT - 0.14, TREE_PIT - 0.14, 0.03, 16);
+    b.solid(t.x, 0.25, t.z, TREE_PIT * 2, 0.5, TREE_PIT * 2);
+    b.plant('ginkgo', t.x, t.z, 0.72 + rand() * 0.12, 0.4, rand() * 6.3);
+    if (rand() < 0.6) b.plant('weed', t.x + (rand() - 0.5) * 0.8, t.z + (rand() - 0.5) * 0.8, 0.8, 0.43);
+  }
+}
+
+const TREE_PIT = 0.75;
+
+/**
+ * Street trees down the main street, as Cinder Row has: ginkgos in kerbed pits, staggered side to side, each standing
+ * in one stall's place on the kerb, so the market runs in short stretches between trees. The street keeps its 9 m; a
+ * tree never takes kerb a side street, gate, turn of the first walk, lamp or lantern string uses, so the walk down the
+ * middle (and the route from the arrival to the coach) stays open. Ginkgos, because their crowns sit high and narrow:
+ * over the awnings and lanterns, and not into the house fronts either side.
+ */
+export function streetTrees(town: HomeTown, xa: number, xb: number,
+  stallGaps: (side: -1 | 1) => ReadonlyArray<[number, number]>): Array<{ x: number; z: number; side: -1 | 1 }> {
+  const main = town.streets[0]!;
+  const zc = (main.z0 + main.z1) / 2, off = (main.z1 - main.z0) / 2 - 1.6;
+  // A pit is a metre and a half of kerb, not a stall's five, so it keeps clear of less than the stalls do: a landmark
+  // only on its own side of the street, and only its own reach plus a step; the ends (arrival, arch, coach) and every
+  // opening off the street (side streets, the first walk's turn, Keld's cut) on both.
+  const north: Array<[number, number]> = [], south: Array<[number, number]> = [];
+  const both = (a: number, c: number): void => { north.push([a, c]); south.push([a, c]); };
+  for (const an of town.anchors) {
+    if (an.kind === 'notice_board' || Math.abs(an.z - zc) >= 4.5 + an.reach + 2) continue;
+    const end = an.kind === 'arrival' || an.kind === 'gate' || an.kind === 'coach_stop';
+    const r = an.reach + (end ? 3 : 1.5);
+    if (end || Math.abs(an.z - zc) < 1) both(an.x - r, an.x + r);
+    else (an.z < zc ? north : south).push([an.x - r, an.x + r]);
+  }
+  for (const st of town.streets.slice(1)) {
+    if (st.x0 > main.x1 || st.x1 < main.x0) continue;
+    if (st.z1 >= main.z0 - 0.6 && st.z0 < main.z0) north.push([st.x0 - 1.5, st.x1 + 1.5]);
+    if (st.z0 <= main.z1 + 0.6 && st.z1 > main.z1) south.push([st.x0 - 1.5, st.x1 + 1.5]);
+  }
+  for (const p of town.route) if (Math.abs(p.z - zc) > 4.5) both(p.x - 6, p.x + 6);
+  if (town.nation === 'AQUES') both(-47, -33);
+  // Lamps and lantern strings exactly where lamps() puts them on this street.
+  const lamp: Array<{ x: number; side: -1 | 1 }> = [], strings: number[] = [];
+  for (let t = 6, k = 0; t < main.x1 - main.x0 - 4; t += 13, k++) {
+    lamp.push({ x: main.x0 + t, side: k % 2 === 0 ? -1 : 1 });
+    if (k % 2 === 1) strings.push(main.x0 + t + 4);
+  }
+  const out: Array<{ x: number; z: number; side: -1 | 1 }> = [];
+  const fits = (x: number, side: -1 | 1): boolean => {
+    if (x < xa + 5 || x > xb - 5) return false;
+    if ((side < 0 ? north : south).some(([a, c]) => x + TREE_PIT + 0.6 > a && x - TREE_PIT - 0.6 < c)) return false;
+    if (lamp.some(p => p.side === side && Math.abs(p.x - x) < 2.2)) return false;
+    if (strings.some(sx => Math.abs(sx - x) < 3.2)) return false;
+    return !out.some(p => Math.abs(p.x - x) < (p.side === side ? 12 : 5));
+  };
+  // Where stalls stand, a tree takes a stall's slot (streetMarket's 6.2 m pitch) so it displaces exactly one: every
+  // fourth slot on each side, the two sides half a run apart. Where the kerb has no stalls, it may stand between slots.
+  const slots = Math.floor((xb - 2 - (xa + 3)) / 6.2) + 1;
+  for (let n = 1; n < slots; n++) {
+    const side: -1 | 1 | 0 = n % 4 === 1 ? -1 : n % 4 === 3 ? 1 : 0;
+    if (!side) continue;
+    for (const m of [n, n + 0.5, n - 0.5, n + 1, n - 1]) {
+      const x = xa + 3 + m * 6.2;
+      const between = m % 1 !== 0;
+      // Off a slot, the stalls either side would both go: only where the kerb has none anyway.
+      if (between && !stallGaps(side).some(([a, c]) => x - 3.1 + 2.5 > a && x - 3.1 - 2.5 < c)) continue;
+      if (between && !stallGaps(side).some(([a, c]) => x + 3.1 + 2.5 > a && x + 3.1 - 2.5 < c)) continue;
+      if (fits(x, side)) { out.push({ x, z: zc + side * off, side }); break; }
+    }
+  }
+  // Then any bare stretch of kerb the stalls left (across from a landmark, along a canal) gets its trees too.
+  for (let x = xa + 5; x <= xb - 5; x += 3.1) {
+    for (const side of [-1, 1] as const) {
+      const bare = stallGaps(side).some(([a, c]) => x - 2.6 >= a && x + 2.6 <= c);
+      if (bare && fits(x, side)) out.push({ x, z: zc + side * off, side });
+    }
+  }
+  return out.sort((p, q) => p.x - q.x);
 }
 
 /** Lamps along every street, a lantern string across the main ones. */
@@ -908,7 +996,13 @@ function square(b: WorldBuilder, town: HomeTown, s: Style, rand: () => number): 
       b.cylinder(s.timber, x, 5.5, z, 0.08, 0.12, 11, 8);
       b.cylinder('pale_stone', x, 0.3, z, 0.45, 0.55, 0.6, 10);
       b.solid(x, 1.5, z, 0.6, 3, 0.6);
-      for (let p = 0; p < 3; p++) b.box(p === 1 ? 'indigo_cloth' : 'sail_cloth', x, 10.3 - p * 0.55, z + 1.6 + p * 0.3, 0.03, 0.42, 3.2 - p * 0.6, { x: 0.12 * (p - 1) });
+      // Three long streamers of AURA linen, the middle one sky blue, each forked at its tail and heavy enough to read
+      // from the street below.
+      for (let p = 0; p < 3; p++) {
+        const cloth: Surface = p === 1 ? 'sky_cloth' : 'aura_cloth', len = 3.8 - p * 0.6, y = 10.25 - p * 0.85;
+        b.box(cloth, x, y, z + 0.1 + len / 2, 0.06, 0.72, len, { x: 0.08 * (p - 1) });
+        for (const f of [-1, 1]) b.box(cloth, x, y + f * 0.2, z + 0.1 + len + 0.45, 0.05, 0.28, 0.9, { x: 0.08 * (p - 1) - f * 0.12 });
+      }
     }
   }
 }
