@@ -342,7 +342,7 @@ export class Combat {
   private holdLeft = 0;
   private static readonly HOLD_DRIFT = 0.06;
   /** After a hold, the rest of the clip (its own lingering pose and recovery) plays this much faster. */
-  private static readonly AFTER_HOLD = 2.5;
+  private static readonly AFTER_HOLD = 3.5;
   private hurry = 1;
 
   /** Holds the current move at its release pose for `seconds` (the arm stays out while fire pours), then lets it finish. */

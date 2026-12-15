@@ -1118,20 +1118,39 @@ async function main(): Promise<void> {
    * Each frame of a blow until it lands (and while fire pours), the hero keeps turning onto the foe, so a foe that
    * moves during the windup is still met; a melee blow also closes the gap smoothly over the windup.
    */
+  /** The assisted foe's last place and smoothed ground speed, to lead a foe that is moving. */
+  const foeWas = { x: 0, z: 0, vx: 0, vz: 0, valid: false, of: null as object | null };
   const trackTarget = (delta: number): void => {
     const move = combat.current;
+    const seen = assistPoint();
+    if (seen && delta > 0) {
+      if (foeWas.of !== seen) { foeWas.valid = false; foeWas.vx = foeWas.vz = 0; foeWas.of = seen; }
+      // A jump (a knockback, a respawn) is not running: it resets the estimate instead of feeding it.
+      const jump = Math.hypot(seen.x - foeWas.x, seen.z - foeWas.z) > 0.5;
+      if (foeWas.valid && !jump) {
+        const k = Math.min(1, delta * 10);
+        foeWas.vx += ((seen.x - foeWas.x) / delta - foeWas.vx) * k;
+        foeWas.vz += ((seen.z - foeWas.z) / delta - foeWas.vz) * k;
+        const speed = Math.hypot(foeWas.vx, foeWas.vz);
+        if (speed > 7) { foeWas.vx *= 7 / speed; foeWas.vz *= 7 / speed; }
+      } else if (jump) { foeWas.vx = foeWas.vz = 0; }
+      foeWas.x = seen.x; foeWas.z = seen.z; foeWas.valid = true;
+    } else { foeWas.valid = false; foeWas.vx = foeWas.vz = 0; }
     if (!move || move === 'dodge' || move === 'hit' || move === 'death') { if (!move) assistTarget = assistTarget?.alive ? assistTarget : null; return; }
-    const at = assistPoint();
     const until = combat.untilHit;
-    if (!at || !(combat.holding || (until !== null && until > 0))) return;
+    if (!seen || !(combat.holding || (until !== null && until > 0))) return;
+    // Where the foe will be when the blow lands.
+    const lead = combat.holding ? 0.1 : Math.min(0.5, until ?? 0);
+    const at = { x: seen.x + foeWas.vx * lead, z: seen.z + foeWas.vz * lead };
     const dx = at.x - controller.position.x, dz = at.z - controller.position.z;
     controller.facing = turnAt(controller.facing, Math.atan2(dx, dz) - combat.aim, balance.combat.aimAssistTurnRate, delta);
     if (strikeKind(move, fightingStyle) === 'projectile' || until === null) return;
     const dist = Math.hypot(dx, dz);
-    // Close to where this blow lands, a little inside the foe's body; a blow of unknown reach stands off 1.25 m.
+    // Close until the foe's middle sits where the blade lands, so the edge cuts well into the body even if the foe
+    // shifts; a blow of unknown reach stands off 1.2 m.
     const reach = combat.reach;
-    const standoff = reach === undefined ? 1.25 : Math.max(0.8, Math.min(1.6, reach + balance.combat.reachInside));
-    const step = closeStep(dist, standoff, until, delta);
+    const standoff = reach === undefined ? 1.2 : Math.max(0.8, Math.min(1.5, reach));
+    const step = closeStep(dist, standoff, until, delta, 9);
     if (step > 0) controller.shift((dx / dist) * step, (dz / dist) * step);
   };
   /** A bending move the meter paid for as a chain link: it starts even while on cooldown. */
