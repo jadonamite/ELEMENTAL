@@ -9,10 +9,16 @@ import { comboWords, finisherOf, pressOf, type Combat } from './combat.js';
 
 /** How big each press of the throw chain throws, against the first. */
 const THROW_SIZE: Readonly<Record<number, number>> = { 1: 0.7, 2: 1, 3: 1.35, 4: 1.8 };
+/** IGNIS pours fire like a blowtorch: seconds each press of the chain pours, from which hand, and how far it reaches. */
+const JET: Readonly<Record<number, { seconds: number; hand: 'hand_r' | 'hand_l' | 'both' }>> = {
+  1: { seconds: 0.45, hand: 'hand_r' }, 2: { seconds: 0.45, hand: 'hand_r' }, 3: { seconds: 0.7, hand: 'both' }, 4: { seconds: 1.4, hand: 'both' },
+};
+const JET_REACH = 6;
+const JET_SPEED = 20;
 import { Enemy, type EnemyTemplate, type VillainCast, type VillainKind } from './enemy.js';
 import { bladeTouches, inFront, limbTouchesCapsule } from './hits.js';
 import { CombatSpace, chest } from './attacks/space.js';
-import { advance, launch, type Projectile } from './attacks/projectile.js';
+import { advance, launch, pour, type Projectile } from './attacks/projectile.js';
 import { afflictionFor, bendArc, burstAffliction, finishAffliction } from './element-moves.js';
 import type { WeaponSlotData } from './weapon.js';
 import { EmberHound, HoundPack, type HoundTemplate } from './monsters/hound.js';
@@ -711,7 +717,10 @@ export class Fight {
     for (const p of this.projectiles) {
       const targets = p.side === 'villain' ? heroTarget : enemyTargets;
       const before = p.done;
-      const hit = advance(p, dt, this.space, targets);
+      // A jet stops the moment its press is over: a dodge, a flinch or the next press.
+      if (p.stream && !p.done && combat.swing !== this.streamSwing.get(p)) { p.done = true; p.end = { at: p.position.clone(), reason: 'spent' }; }
+      const root = p.stream ? this.jetRoot(p, hero) : null;
+      const hit = root ? pour(p, dt, root, this.jetAim(hero, root), this.space, targets) : advance(p, dt, this.space, targets);
       if (p.side === 'villain' && p.end?.reason === 'body' && !before) {
         this.strikeHero(p.origin, p.damage, p.element, combat, hero, null, p.shooter);
       } else if (hit && hit.key !== 'hero') {
@@ -720,6 +729,28 @@ export class Fight {
       if (p.done && !before) this.events.projectileEnded?.(p);
     }
     for (let i = this.projectiles.length - 1; i >= 0; i--) if (this.projectiles[i]!.done) this.projectiles.splice(i, 1);
+  }
+
+  private readonly streamSwing = new WeakMap<Projectile, number>();
+
+  /** Where a jet leaves the body: a little in front of the hand (or between both hands) that pours it. */
+  private jetRoot(p: Projectile, hero: HeroView): Vector3 {
+    const forward = new Vector3(Math.sin(hero.facing), 0, Math.cos(hero.facing));
+    const hand = p.stream?.hand;
+    const at = hand === 'both' && hero.handL && hero.handR ? new Vector3().addVectors(hero.handL, hero.handR).multiplyScalar(0.5)
+      : hand === 'hand_l' && hero.handL ? hero.handL.clone() : hero.handR ? hero.handR.clone() : chest(hero.position).addScaledVector(forward, 0.5);
+    return at.addScaledVector(forward, 0.12);
+  }
+
+  /** Where a jet from `root` points: where the body faces, toward the chest of a foe in front if there is one. */
+  private jetAim(hero: HeroView, root: Vector3): Vector3 {
+    const aim = new Vector3(Math.sin(hero.facing), 0, Math.cos(hero.facing));
+    const mark = this.nearestInFront(hero.position, hero.facing, JET_REACH, balance.combat.aimAssistAngle);
+    if (mark) {
+      const toward = chest(mark.controller.position).sub(root);
+      if (toward.lengthSq() > 0.25) aim.copy(toward.normalize());
+    }
+    return aim;
   }
 
   /** A limb's path this step: from where it was to where it is now. */
@@ -761,6 +792,19 @@ export class Fight {
       }
       // Each press of the throw chain throws bigger: the last is the blast.
       const size = THROW_SIZE[pressOf(move)] ?? 1;
+      if (this.kit.element === 'IGNIS' && !this.kit.hush) {
+        // Fire pours from the hands as a jet; a new press takes over from the last one's.
+        for (const q of this.projectiles) if (q.side === 'hero' && q.stream && !q.done) { q.done = true; q.end = { at: q.position.clone(), reason: 'spent' }; this.events.projectileEnded?.(q); }
+        const pour = JET[pressOf(move)] ?? JET[1]!;
+        // A one-hand pour leaves the hand the clip casts with.
+        const jet = pour.hand === 'both' ? pour : { ...pour, hand: combat.castingHand };
+        const p = launch({ side: 'hero', element: this.kit.element, move, damage: 0, origin, direction: forward,
+          speed: JET_SPEED, radius: 0.3 * size, range: Math.min(reach, JET_REACH), size, swingAt: Math.min(combat.swingAt, this.clock),
+          scale: this.bend.scale, chained: this.bend.chained, lit: isLit, stream: jet });
+        this.streamSwing.set(p, combat.swing);
+        this.throw(p);
+        return;
+      }
       this.throw(launch({ side: 'hero', element: this.kit.element, move, damage: 0, origin, direction: forward,
         speed: 16, radius: 0.35 * size, range: reach, size, swingAt: Math.min(combat.swingAt, this.clock),
         scale: this.bend.scale, chained: this.bend.chained, lit: isLit }));

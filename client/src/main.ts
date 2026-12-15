@@ -629,7 +629,10 @@ async function main(): Promise<void> {
         sound.playFireBurst(0.3);
         return;
       }
-      if (kitElement === 'IGNIS') {
+      if (kitElement === 'IGNIS' && p.stream) {
+        bending.spawnJet(p, heroElement);
+        sound.playFireBurst(0.45);
+      } else if (kitElement === 'IGNIS') {
         bending.spawnFireball(p, isDim ? 'IGNIS' : heroElement);
         sound.playFireBurst(isDim ? 0.2 : 0.4);
       } else {
@@ -640,6 +643,8 @@ async function main(): Promise<void> {
     },
     projectileEnded(p) {
       if (p.side === 'hero' && kitElement !== 'IGNIS' && p.end) bending.spawnHitBurst(p.end.at, heroElement);
+      // Where a jet's fire last reached, the ground keeps burning.
+      if (p.side === 'hero' && p.stream && p.end && p.stream.length > 0.5) fight.spawnBurnPatch(p.end.at, p.end.at, 1.2, 2.6, toElement(heroElement));
       // The last throw of the chain ends in a blast where it lands.
       if (p.side === 'hero' && p.move === 'bend_palm_4' && p.end) {
         bending.spawnGroundPound(p.end.at.clone().setY(Math.max(0, p.end.at.y - 1)), heroElement);
