@@ -1047,6 +1047,8 @@ async function main(): Promise<void> {
   /** Sindr's streets run between the west and east gates; a brawl there breaks the town's law. */
   const SINDR_STREETS = SINDR_STREET_BOUNDS;
   // One person in the street calls the hero out; the brawl starts only if the hero accepts.
+  // Villains go round stalls and houses by the same walk map the townsfolk use.
+  fight.routes = { route: (from, to) => lifeSystem?.townManager.map?.route(from, to) ?? [] };
   const streetChallenges = zone && inSindr && !playingOnline ? new StreetChallenges({
     spawnVillain: (at) => fight.spawnVillain(at, 'robber', 100),
     villainsReady: () => fight.villainsReady,

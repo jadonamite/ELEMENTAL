@@ -16,6 +16,7 @@ const JET: Readonly<Record<number, { seconds: number; hand: 'hand_r' | 'hand_l' 
 const JET_REACH = 6;
 const JET_SPEED = 20;
 import { Enemy, type EnemyTemplate, type VillainCast, type VillainKind } from './enemy.js';
+import { AttackDirector, ringSlots, type Contender } from './attack-director.js';
 import { bladeTouches, inFront, limbTouchesCapsule } from './hits.js';
 import { CombatSpace, chest } from './attacks/space.js';
 import { advance, launch, pour, type Projectile } from './attacks/projectile.js';
@@ -141,9 +142,14 @@ export class Fight {
   /** Strength of the bending move about to start, and whether the meter chained it. */
   private bend = { scale: 1, chained: false };
   private heroState: ActionState = rules.createActionState();
-  private attacker: Enemy | null = null;
-  /** Seconds before the next villain may start an attack. */
-  private gap = 0;
+  /** Hands out attack turns and ring places among the villains fighting the hero. */
+  private readonly director = new AttackDirector<Enemy>(tuning);
+  private readonly contenders = new Map<Enemy, Contender>();
+  /** The town's walk map, for villains to go round what stands between them and the hero; null where there is none. */
+  routes: { route(from: Vector3, to: Vector3): Vector3[] } | null = null;
+  private readonly ways = new WeakMap<Enemy, { path: Vector3[]; until: number }>();
+  /** Seconds each chasing villain has gone without getting anywhere. */
+  private readonly stuck = new WeakMap<Enemy, number>();
   private respawnIn: number[] = [];
   private clock = 0;
 
@@ -471,7 +477,6 @@ export class Fight {
         }
       }
     }
-    if (enemy === this.attacker) this.release();
     this.events.enemyHit(enemy, true);
   }
 
@@ -540,12 +545,10 @@ export class Fight {
     const dt = balance.controller.fixedStep;
     this.clock += dt;
 
-    if (this.attacker && !this.attacker.attacking) this.release();
-    this.gap = Math.max(0, this.gap - dt);
     const quarry = { position: hero.position, alive: this.heroAlive };
+    this.direct(hero.position, dt);
     for (const enemy of this.enemies) {
-      const may = this.attacker === enemy || (this.attacker === null && this.gap === 0);
-      const landed = enemy.step(quarry, may);
+      const landed = enemy.step(quarry, this.director.may(enemy));
       const cast = enemy.takeCast();
       if (cast) {
         const origin = chest(cast.origin).addScaledVector(new Vector3(Math.sin(cast.facing), 0, Math.cos(cast.facing)), 0.8);
@@ -553,10 +556,7 @@ export class Fight {
           origin, direction: chest(hero.position, this.a).sub(origin), speed: cast.speed, radius: 0.3, range: cast.range,
           shooter: { id: enemy.id, kind: enemy.kind } }));
       }
-      if (!landed) {
-        if (enemy.attacking && !this.attacker) this.attacker = enemy;
-        continue;
-      }
+      if (!landed) continue;
       // A swing reaches only if nothing fixed stands between the two bodies.
       const from = chest(enemy.controller.position, this.a);
       const to = chest(hero.position, this.b);
@@ -902,7 +902,6 @@ export class Fight {
       this.handleEnemyDefeated(enemy);
       this.events.enemyHit(enemy, true, damageDealt, hitPos ?? enemy.controller.position, isCrit, elemental);
     } else {
-      if (enemy === this.attacker) this.release();
       this.events.enemyHit(enemy, false, damageDealt, hitPos ?? enemy.controller.position, isCrit, elemental);
     }
   }
@@ -999,7 +998,7 @@ export class Fight {
   reviveHero(): void {
     this.heroHealth = rules.createHealth(balance.hero.maxHealth);
     this.heroState = rules.createActionState();
-    this.attacker = null;
+    this.director.clear();
     this.lastStriker = null;
     // In town the world carries on: whoever killed you, and anything he holds of yours, is still out there.
     if (!this.waves) return;
@@ -1019,10 +1018,45 @@ export class Fight {
     }
   }
 
-  /** The attacking villain is done; the others wait a beat before taking a turn. */
-  private release(): void {
-    this.attacker = null;
-    this.gap = tuning.groupAttackGap;
+  /**
+   * A chasing villain that cannot reach the hero in a straight line is given the next corner of a way round, along
+   * the walk map. Blocked means a wall in the line between them, or simply getting nowhere (a table, a cart, a step).
+   */
+  private steer(enemy: Enemy, hero: Vector3, dt: number): void {
+    const at = enemy.controller.position;
+    const chasing = enemy.state === 'chase';
+    const stuck = chasing && enemy.controller.speed < tuning.stuckSpeed ? (this.stuck.get(enemy) ?? 0) + dt : 0;
+    this.stuck.set(enemy, stuck);
+    const open = stuck < tuning.routeSeconds && this.space.clear(chest(at, this.a), chest(hero, this.b), 0.3);
+    // A way already taken is followed to its last corner before going straight again.
+    if (!this.routes || !chasing || (open && !this.ways.get(enemy)?.path.length)) {
+      enemy.via = null;
+      this.ways.delete(enemy);
+      return;
+    }
+    let way = this.ways.get(enemy);
+    if (!way || this.clock >= way.until) {
+      way = { path: this.routes.route(at, hero), until: this.clock + tuning.routeSeconds };
+      this.ways.set(enemy, way);
+    }
+    while (way.path.length && Math.hypot(way.path[0]!.x - at.x, way.path[0]!.z - at.z) < 1) way.path.shift();
+    enemy.via = way.path[0] ?? null;
+  }
+
+  /** Spreads the fighting villains round the hero and hands out attack turns. */
+  private direct(hero: Vector3, dt: number): void {
+    this.contenders.clear();
+    const fighting = this.heroAlive ? this.enemies.filter(e => e.fighting) : [];
+    const bearings = fighting.map(e => Math.atan2(e.controller.position.x - hero.x, e.controller.position.z - hero.z));
+    const near = (e: Enemy) => Math.hypot(e.controller.position.x - hero.x, e.controller.position.z - hero.z) <= e.reach;
+    const slots = ringSlots(bearings);
+    for (const enemy of this.enemies) enemy.ringSlot = null;
+    fighting.forEach((enemy, i) => {
+      this.steer(enemy, hero, dt);
+      enemy.ringSlot = slots[i]!;
+      this.contenders.set(enemy, { bearing: bearings[i]!, attacking: enemy.attacking, ready: enemy.ready && near(enemy) });
+    });
+    this.director.step(dt, this.contenders);
   }
 
   dispose(): void {
