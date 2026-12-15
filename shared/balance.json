@@ -167,7 +167,7 @@
       "dash_strike": {
         "clip": "dash_strike",
         "lunge": 8.0,
-        "speed": 1.35
+        "speed": 1.2
       },
       "dodge": {
         "clip": "dodge",
@@ -242,7 +242,7 @@
       "shard_spark": {
         "clip": "cast_shoot",
         "lunge": 0.3,
-        "speed": 1.35
+        "speed": 1.2
       },
       "light_4": {
         "clip": "light_3",
@@ -270,7 +270,7 @@
         "clip": "cast",
         "next": "bend_palm_3",
         "lunge": 0.3,
-        "speed": 1.35
+        "speed": 1.2
       },
       "bend_palm_3": {
         "clip": "cast",
