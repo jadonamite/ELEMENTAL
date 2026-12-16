@@ -12,6 +12,9 @@ coverage/
 # The world's shape, bundled for the game server from the client's town files
 server/src/generated/*.js
 server/src/generated/*.json
+# The walk map's tiles, built on deploy and on demand
+server/nav-cache/
+server/scratch/
 *.log
 /contracts/**/target/
 

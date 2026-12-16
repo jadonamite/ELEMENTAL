@@ -79,9 +79,13 @@ Hit judging (`judge.ts`)
   choice is Recast at 0.15 m cells (claude/combos-walkmap, docs/walk-map-choice.md). It plugs in as
   `routes: recastRoutes(new NavMeshQuery(navMesh))`, which asks with the measured settings (4,096 floor shapes per
   route, not Recast's 256). `recastCells()` gives the robbers' body in Recast's cells (width 3, height 36, step 5 at
-  0.15 m by 0.05 m), since Recast takes cells, not metres. Shared needs no Recast package: whoever builds the mesh
-  adds recast-navigation 0.44.0 and hands the query in. Today's walk map also fits, through `walkMapRoutes` in
-  `client/src/sim-plugs.ts`.
+  0.15 m by 0.05 m), since Recast takes cells, not metres. Shared needs no Recast package. On the server,
+  `NavTiles` (server/src/net/nav-tiles.ts) holds the mesh in 32 m tiles near where robbers fight and hands
+  `nav.routes` in. Tiles come from the tile store on disk (server/nav-cache, filled for Sindr's town on deploy by
+  server/scripts/prebuild-nav.ts) or from the tile builder thread (nav-tiles-worker.ts), which saves them; when solid
+  things change, `invalidate(square, solids)` has the builder build those tiles again. The game loop only adds
+  finished tiles. Until a robber's tiles are in it walks straight. Today's walk map also fits, through
+  `walkMapRoutes` in `client/src/sim-plugs.ts`.
 - World: `FightSim` takes `{ rapier, world }`. It moves bodies, then by default steps the world once per fixed step;
   pass `stepWorld: false` when the room steps it.
 
