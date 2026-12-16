@@ -88,10 +88,10 @@ export class ServerSparringYard {
         kind: sp.kind,
         x: roomPos.x,
         z: roomPos.z,
+        maxHealth: sp.hp,
       }, () => 0.5);
 
       enemy.target = player.id;
-      enemy.hp = sp.hp;
       enemy.facing = Math.atan2(player.x - roomPos.x, player.z - roomPos.z);
       enemy.state = 'chase';
 
@@ -121,10 +121,10 @@ export class ServerSparringYard {
       kind,
       x: spawnX,
       z: spawnZ,
+      maxHealth: 120,
     }, () => 0.5);
 
     enemy.target = player.id;
-    enemy.hp = 120;
     enemy.facing = Math.atan2(player.x - spawnX, player.z - spawnZ);
     enemy.state = 'chase';
 

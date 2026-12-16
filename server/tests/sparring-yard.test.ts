@@ -45,11 +45,14 @@ test('ServerSparringYard: player entering yard triggers spawn of brawler and arm
 
   assert.ok(brawler, 'Brawler must be spawned');
   assert.equal(brawler.hp, 100);
+  // Full health is the fighter's own maximum, or the combat rules refuse every blow on it.
+  assert.equal(brawler.tune.maxHealth, 100);
   assert.equal(brawler.target, alice.id);
   assert.equal(brawler.state, 'chase');
 
   assert.ok(armed, 'Armed challenger must be spawned');
   assert.equal(armed.hp, 110);
+  assert.equal(armed.tune.maxHealth, 110);
   assert.equal(armed.target, alice.id);
   assert.equal(armed.state, 'chase');
 });
@@ -103,6 +106,7 @@ test('ServerSparringYard: spawnDuel spawns partner 4m ahead, limits to 2 active 
   assert.ok(d1, 'First duel should spawn');
   assert.ok(['brawler', 'armed', 'bender'].includes(d1.enemy.kind));
   assert.equal(d1.enemy.hp, 120);
+  assert.equal(d1.enemy.tune.maxHealth, 120);
   assert.equal(d1.enemy.target, carol.id);
   assert.equal(d1.enemy.state, 'chase');
   assert.ok(d1.notice.includes(`Challenged ${d1.enemy.kind}! Press Tab to lock/unlock.`));
