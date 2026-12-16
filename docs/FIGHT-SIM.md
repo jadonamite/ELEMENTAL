@@ -72,11 +72,9 @@ Hit judging (`judge.ts`)
 ## Where the pieces plug in
 
 - Timings: `Timings` in `timings.ts`: clip lengths by clip name, and for each kind of robber its swings (length,
-  turn-until, glow-until, lands-at, recovered-at), cast, cooldowns and fake-swing length. These are the same shapes
-  as stage 2's table on claude/combos-timing, so once that is merged the fight takes it straight:
-  `new FightSim({ rapier, world, timings: { clips: ROBBER_CLIPS, kinds: ROBBER_TIMINGS } })`. Until then
-  `FALLBACK_TIMINGS` is built by the same rule from the clip lengths read from the model files on 16 Dec 2026.
-  Anything a table leaves out (husks) is filled from the fallback.
+  turn-until, glow-until, lands-at, recovered-at), cast, cooldowns and fake-swing length. The fight takes stage 2's
+  table (`ROBBER_CLIPS`, `ROBBER_TIMINGS` in shared/src/combat/robber-clips.ts) by default as `DEFAULT_TIMINGS`.
+  Husks, which that table leaves out, are timed by the same rule from their own clip lengths (`HUSK_CLIPS`).
 - Walk map: `Routes` in `routes.ts` (`route(from, to)` returns corners; none means walk straight). The walk map
   choice is Recast at 0.15 m cells (claude/combos-walkmap, docs/walk-map-choice.md). It plugs in as
   `routes: recastRoutes(new NavMeshQuery(navMesh))`, which asks with the measured settings (4,096 floor shapes per

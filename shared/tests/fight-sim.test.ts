@@ -4,8 +4,9 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import balance from '../balance.json' with { type: 'json' };
 import { createCombatRules } from '../src/combat/index.js';
 import type { CombatBalance } from '../src/combat/types.js';
+import { ROBBER_TIMINGS } from '../src/combat/robber-clips.js';
 import {
-  answerBlow, FALLBACK_TIMINGS, FightSim, fillTimings, judgeHit, PoseHistory, recastCells, recastRoutes,
+  answerBlow, DEFAULT_TIMINGS, FightSim, fillTimings, judgeHit, PoseHistory, recastCells, recastRoutes,
   type Fighter, type PathQuery, type Quarry, type RobberEvent, type RobberSpawn,
 } from '../src/fight-sim/index.js';
 
@@ -48,22 +49,23 @@ function run(sim: FightSim, seconds: number, quarries: Quarry[], each?: (t: numb
 
 const spawn = (id: string, x: number, z: number, extra: Partial<RobberSpawn> = {}): RobberSpawn => ({ id, kind: 'brawler', x, y: 0, z, ...extra });
 
-test('timings: the fallback is built by the same rule as the stage 2 table, so the table drops straight in', () => {
-  const armed = FALLBACK_TIMINGS.kinds.armed!;
+test('timings: the fight times people from the stage 2 table and fills husks in', () => {
+  const armed = DEFAULT_TIMINGS.kinds.armed!;
   const light = armed.swings.find(s => s.clip === 'light_1')!;
-  // The same numbers stage 2's table holds for the armed kind's light_1.
+  // Stage 2's table, read from the model files.
+  assert.equal(DEFAULT_TIMINGS.kinds.armed, ROBBER_TIMINGS.armed);
   assert.deepEqual(light, { clip: 'light_1', speed: 1.05, seconds: 0.3492, trackUntil: 0.1048, glowUntil: 0.1921, landsAt: 0.1572, recoveredAt: 0.3492 });
-  assert.ok(FALLBACK_TIMINGS.kinds.bender!.cast, 'benders have a cast');
-  // A table that leaves husks out has them filled in from the fallback.
+  assert.ok(DEFAULT_TIMINGS.kinds.bender!.cast, 'benders have a cast');
+  // A table that leaves husks out has them filled in.
   const given = fillTimings({ clips: { light_1: { seconds: 0.5 } }, kinds: { armed } });
   assert.equal(given.kinds.armed, armed);
   assert.ok(given.kinds.husk!.swings.length > 0);
   assert.equal(given.clips.light_1!.seconds, 0.5);
-  assert.equal(given.clips.husk_attack!.seconds, FALLBACK_TIMINGS.clips.husk_attack!.seconds);
+  assert.equal(given.clips.husk_attack!.seconds, DEFAULT_TIMINGS.clips.husk_attack!.seconds);
 });
 
 test('taking a blow: the reaction follows the weight and where it landed', () => {
-  const has = (c: string): boolean => FALLBACK_TIMINGS.clips[c] !== undefined;
+  const has = (c: string): boolean => DEFAULT_TIMINGS.clips[c] !== undefined;
   const light = answerBlow('light_1', false, false, { side: 'left', height: 'body' }, has, 0.5);
   assert.equal(light.weight, 'light');
   assert.equal(light.clip, 'react_body_l');
