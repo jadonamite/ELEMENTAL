@@ -318,3 +318,4 @@ export function createCombatRules(balance: CombatBalance) {
     marks,
   };
 }
+export * from './attack-director.js';

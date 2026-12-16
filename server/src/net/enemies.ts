@@ -115,8 +115,10 @@ export function surge(element: string, now = Date.now()): number {
 /** How far an enemy follows a player from where it lives before it gives up. */
 const LEASH = 30;
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+/** Kinds that fight as people do: they take turns, hold a ring round the hero and fake swings while they wait. */
+const PEOPLE: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['brawler', 'armed', 'robber', 'deserter', 'bender']);
 
-export type EnemyState = 'idle' | 'notice' | 'stalk' | 'chase' | 'charge' | 'strike' | 'recoil' | 'return' | 'flee' | 'challenge' | 'dead';
+export type EnemyState = 'idle' | 'notice' | 'stalk' | 'chase' | 'circle' | 'feint' | 'charge' | 'strike' | 'recoil' | 'return' | 'flee' | 'challenge' | 'dead';
 
 /** An enemy the server moves and keeps the health of. Clients only draw it. */
 export class ServerEnemy {
@@ -144,6 +146,19 @@ export class ServerEnemy {
   private struck = false;
   /** Side the hound circles to while it stalks. */
   private readonly flank: number;
+  /**
+   * Stands up again at home after its respawn time. Only the zone's own residents do (set by the world); anyone an
+   * encounter brings in (a street gang, an ambush, a spar) stays down until that encounter clears the body.
+   */
+  revives = false;
+  /** The attack director's permission, set by the world each tick: only people holding a turn swing. */
+  mayAttack = false;
+  /** The place on the ring round the hero this one holds while it waits for a turn (a bearing), set by the world. */
+  ringSlot: number | null = null;
+  /** Where in its slow sway across its ring place it is, as a phase. */
+  private swayAt: number;
+  /** Seconds settled in its ring place before the next fake swing. */
+  private feintIn: number;
 
   constructor(spawn: EnemySpawn, protected readonly rand: () => number = Math.random) {
     this.id = spawn.id;
@@ -154,9 +169,20 @@ export class ServerEnemy {
     this.z = spawn.z;
     this.hp = this.tune.maxHealth;
     this.flank = (this.rand() < 0.5 ? -1 : 1) * (hound.flankAngleDeg * Math.PI) / 180;
+    this.swayAt = this.rand() * Math.PI * 2;
+    this.feintIn = this.feintWait();
   }
 
   get alive(): boolean { return this.state !== 'dead'; }
+  /** Fights as people do, by turns and a ring (not a hound, a boss or a serpent). */
+  get person(): boolean { return PEOPLE.has(this.kind); }
+  /** In a fight with its quarry: closing, waiting on the ring, faking, swinging or flinching. */
+  get fighting(): boolean {
+    return this.target !== null && (this.state === 'chase' || this.state === 'circle' || this.state === 'feint' || this.state === 'strike' || this.state === 'recoil');
+  }
+  get attacking(): boolean { return this.state === 'strike'; }
+  /** Could start a swing now if given a turn. */
+  get ready(): boolean { return (this.state === 'chase' || this.state === 'circle') && this.cooldown === 0; }
 
   /** The top of its health bar. The world boss's is the shared bar's. */
   get maxHp(): number { return this.tune.maxHealth; }
@@ -239,7 +265,7 @@ export class ServerEnemy {
     this.vx = 0;
     this.vz = 0;
     if (this.state === 'dead') {
-      if (this.timer >= this.length) this.revive();
+      if (this.revives && this.timer >= this.length) this.revive();
       this.history.push(now, this.x, this.z, this.facing);
       return strikes;
     }
@@ -313,11 +339,44 @@ export class ServerEnemy {
         }
         break;
       case 'chase':
+      case 'circle': {
         if (!quarry) break;
-        if (dist <= tune.reach * 0.9 && this.cooldown === 0) this.startStrike();
-        else if (dist > tune.reach * 0.8) this.head(quarry.x, quarry.z, dist > 4 ? tune.run : tune.walk, dt);
-        else this.facing = Math.atan2(dx, dz);
+        if (!this.person || this.mayAttack) {
+          // Given the turn (or a beast, which takes no turns): close in and swing.
+          this.state = 'chase';
+          if (dist <= tune.reach * 0.9 && this.cooldown === 0) this.startStrike();
+          else if (dist > tune.reach * 0.8) this.head(quarry.x, quarry.z, dist > 4 ? tune.run : tune.walk, dt);
+          else this.facing = Math.atan2(dx, dz);
+          break;
+        }
+        // Waiting for a turn: make for its place on the ring round the hero, swaying slowly across it.
+        this.swayAt += (dt * Math.PI * 2) / villain.ringSwaySeconds;
+        const bearing = Math.atan2(-dx, -dz);
+        const slot = this.ringSlot ?? bearing;
+        const place = slot + Math.sin(this.swayAt) * villain.ringSway;
+        const px = quarry.x + Math.sin(place) * villain.circleRadius, pz = quarry.z + Math.cos(place) * villain.circleRadius;
+        const toPlace = Math.hypot(px - this.x, pz - this.z);
+        this.state = dist <= villain.circleRadius + 1 ? 'circle' : 'chase';
+        if (this.state === 'chase') { this.head(px, pz, dist > villain.circleRadius + 1.5 ? tune.run : tune.walk, dt); break; }
+        this.head(px, pz, Math.min(tune.walk, toPlace * 2) * villain.ringSpeed, dt);
+        this.facing = Math.atan2(dx, dz);
+        // Settled in its place, it steps in now and then with a fake swing to keep the hero guessing.
+        if (this.ringSlot !== null && Math.abs(wrap(slot - bearing)) < villain.ringSettle) {
+          this.feintIn -= dt;
+          if (this.feintIn <= 0) this.startFeint();
+        }
         break;
+      }
+      case 'feint': {
+        if (!quarry) { this.enter('chase'); break; }
+        // In for the first half, back out for the second: the windup of a swing that never comes.
+        const speed = villain.feintStep / (this.length / 2);
+        if (this.timer < this.length / 2) { if (dist > villain.attackStandOff + 0.4) this.head(quarry.x, quarry.z, speed, dt); }
+        else if (dist > 0.05) { this.vx = (-dx / dist) * speed; this.vz = (-dz / dist) * speed; }
+        this.facing = Math.atan2(dx, dz);
+        if (this.timer >= this.length) { this.feintIn = this.feintWait(); this.enter('circle'); }
+        break;
+      }
       case 'strike':
         if (quarry && dist > 0.01) this.facing = Math.atan2(dx, dz);
         if (!this.struck && this.timer >= this.length * tune.strikeAt) {
@@ -359,6 +418,16 @@ export class ServerEnemy {
     return strikes;
   }
 
+  private feintWait(): number {
+    const [from, to] = villain.feintEvery as [number, number];
+    return from + this.rand() * (to - from);
+  }
+
+  private startFeint(): void {
+    this.clip = this.tune.attacks[Math.floor(this.rand() * this.tune.attacks.length)] ?? 'attack';
+    this.enter('feint', villain.feintSeconds);
+  }
+
   private startStrike(): void {
     this.clip = this.tune.attacks[Math.floor(this.rand() * this.tune.attacks.length)] ?? 'attack';
     this.struck = false;
@@ -376,6 +445,6 @@ export class ServerEnemy {
 
   /** The state name clients draw: a strike carries its clip. */
   get shownState(): string {
-    return this.state === 'strike' ? `strike:${this.clip}` : this.state;
+    return this.state === 'strike' || this.state === 'feint' ? `${this.state}:${this.clip}` : this.state;
   }
 }

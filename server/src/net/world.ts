@@ -1,5 +1,5 @@
 import { townPosition } from '../story/missionEncounter.js';
-import { FIRST_SHRINE, MarkBook, wakeShrine, withinLocalBounds } from '@elements/shared';
+import { AttackDirector, FIRST_SHRINE, MarkBook, ringSlots, wakeShrine, withinLocalBounds, type Contender } from '@elements/shared';
 import { withinWorld } from './walk.js';
 import { ServerBoss } from './boss.js';
 import type { ActionState, Element, Weapon } from '@elements/shared';
@@ -207,8 +207,8 @@ export class ServerPlayer implements Attacker {
   /** Opens a short window in which the next report may land anywhere (spawn, respawn). */
   allowWarp(seconds = 3): void { if (!this.region) this.warpWindow = seconds; }
 
-  /** Test-only: opens the warp window even in a region room. Behind guestsAllowed() on the caller side. */
-  allowTestWarp(seconds = 1): void { this.warpWindow = seconds; }
+  /** Test-only, behind guestsAllowed() on the caller side: the next report lands anywhere, even in a region room, however long it takes to arrive. */
+  allowTestWarp(): void { this.warpWindow = Infinity; }
 
   tick(dt: number, now = Infinity): boolean {
     if (this.warpWindow !== Infinity) this.warpWindow = Math.max(0, this.warpWindow - dt);
@@ -381,12 +381,16 @@ export class ZoneWorld {
   onBossHit?: (p: ServerPlayer, boss: ServerBoss, damage: number, move: string) => { dealt: number; events: WorldEvent[] };
   /** Damage each player dealt to each enemy since it last stood up, for shared kills. */
   private readonly damageBy = new Map<string, Map<string, number>>();
+  /** One attack director for each player people are fighting. */
+  private readonly directors = new Map<string, AttackDirector<ServerEnemy>>();
 
   constructor(readonly zone: string, rand: () => number = Math.random) {
     this.layout = layoutFor(zone);
     for (const spawn of this.layout.enemies) {
       const pos = zone === 'sindr' ? standClear(spawn.x, spawn.z) : { x: spawn.x, z: spawn.z };
-      this.enemies.set(spawn.id, new ServerEnemy({ ...spawn, x: pos.x, z: pos.z }, rand));
+      const resident = new ServerEnemy({ ...spawn, x: pos.x, z: pos.z }, rand);
+      resident.revives = true;
+      this.enemies.set(spawn.id, resident);
     }
   }
 
@@ -506,6 +510,7 @@ export class ZoneWorld {
       if (report) events.push({ type: 'stamina', to: p.id, ...report });
     }
     const quarry = [...this.players.values()].map(p => ({ id: p.id, x: p.x, z: p.z, y: p.y, alive: p.alive }));
+    this.direct(dt);
     for (const e of this.enemies.values()) {
       const wasAlive = e.alive;
       for (const s of e.step(dt, now, e.storyOwner ? quarry.filter(q => this.players.get(q.id)?.accountId === e.storyOwner && (e.storyY === null || Math.abs(this.players.get(q.id)!.y - e.storyY) <= 3)) : quarry)) {
@@ -521,6 +526,38 @@ export class ZoneWorld {
       if (!wasAlive && e.alive) this.damageBy.delete(e.id);
     }
     return events;
+  }
+
+  /**
+   * Each player fought by people gets an attack director: it hands out turns (two at once only from clearly different
+   * sides once enough are fighting) and an even ring of places round the player for the rest to wait in.
+   */
+  private direct(dt: number): void {
+    const groups = new Map<string, ServerEnemy[]>();
+    for (const e of this.enemies.values()) {
+      e.mayAttack = false;
+      e.ringSlot = null;
+      if (!e.person || !e.alive || !e.fighting) continue;
+      const group = groups.get(e.target!);
+      if (group) group.push(e); else groups.set(e.target!, [e]);
+    }
+    for (const id of this.directors.keys()) if (!groups.has(id)) this.directors.delete(id);
+    for (const [id, foes] of groups) {
+      const p = this.players.get(id);
+      if (!p?.alive) { this.directors.get(id)?.clear(); continue; }
+      let director = this.directors.get(id);
+      if (!director) this.directors.set(id, director = new AttackDirector<ServerEnemy>(balance.enemy));
+      const bearings = foes.map(e => Math.atan2(e.x - p.x, e.z - p.z));
+      const slots = ringSlots(bearings);
+      const fighting = new Map<ServerEnemy, Contender>();
+      foes.forEach((e, i) => {
+        e.ringSlot = slots[i]!;
+        const near = Math.hypot(e.x - p.x, e.z - p.z) <= balance.enemy.circleRadius + 1.5;
+        fighting.set(e, { bearing: bearings[i]!, attacking: e.attacking, ready: e.ready && near });
+      });
+      director.step(dt, fighting);
+      for (const e of foes) e.mayAttack = director.may(e);
+    }
   }
 
   snapshot(now: number): { t: number; p: unknown[]; e: unknown[] } {

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AttackDirector, ringSlots } from '../src/attack-director.ts';
-import { gangEntryBearing, STREET_CHALLENGE } from '../../shared/src/net/places.ts';
-import balance from '../../shared/balance.json' with { type: 'json' };
+import { AttackDirector, ringSlots } from '../src/combat/attack-director.js';
+import { gangEntryBearing, STREET_CHALLENGE } from '../src/net/places.js';
+import balance from '../balance.json' with { type: 'json' };
 
 const tuning = balance.enemy;
 const DT = 1 / 60;

@@ -458,6 +458,11 @@ export class ZoneRoom extends Room {
       if (typeof c === 'number' && Number.isFinite(c)) client.send('pong', { c, t: this.now() });
     });
 
+    // Local development only: call the street's next challenge now, for testing and filming the brawl.
+    if (process.env.ELEMENTS_DEV_AUTH === '1' && process.env.NODE_ENV !== 'production') {
+      this.onMessage('street_call', () => { if (this.streetChallenges?.phase === 'waiting') this.streetChallenges.wait = 0; });
+    }
+
     this.onMessage('challenge_accept', (client: Client) => {
       if (this.streetChallenges) {
         const notices = this.streetChallenges.accept(client.sessionId);
@@ -479,7 +484,7 @@ export class ZoneRoom extends Room {
 
     // Outside production a test may place its player anywhere once.
     this.onMessage('warp', (client: Client) => {
-      if (guestsAllowed()) this.world.players.get(client.sessionId)?.allowTestWarp(1);
+      if (guestsAllowed()) this.world.players.get(client.sessionId)?.allowTestWarp();
     });
 
     // Speech under the Edict: struck out everywhere, fined by the Sentries in Chromara.

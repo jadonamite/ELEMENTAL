@@ -776,7 +776,10 @@ async function main(): Promise<void> {
       warm: zone.warm,
       loaders: assets,
       getThreats: () => {
-        const foes = fight.enemies.filter(e => e.alive && !e.challenging).map(e => e.controller.position);
+        // Foes in a fight, the browser's own or the server's: neither resting, walking home, still talking nor dead.
+        const calm = new Set(['idle', 'return', 'challenge', 'dead']);
+        const remote = onlineSession ? [...onlineSession.enemies.values()].filter(foe => !calm.has(foe.view.state.split(':')[0]!)).map(foe => foe.model.position) : [];
+        const foes = [...fight.enemies.filter(e => e.alive && !e.challenging).map(e => e.controller.position), ...remote];
         return foes.some(at => at.distanceTo(controller.position) < 24) ? [controller.position, ...foes] : foes;
       },
       space,
@@ -1050,13 +1053,20 @@ async function main(): Promise<void> {
   /** Sindr's streets run between the west and east gates; a brawl there breaks the town's law. */
   const SINDR_STREETS = SINDR_STREET_BOUNDS;
   // One person in the street calls the hero out; the brawl starts only if the hero accepts.
-  // Villains go round stalls and houses by the same walk map the townsfolk use.
+  // Villains go round stalls and houses by the same walk map the townsfolk use, and walk in from ground on it.
   fight.routes = { route: (from, to) => lifeSystem?.townManager.map?.route(from, to) ?? [] };
+  // Online, the hero's blows on the server's people and hounds are tested by the fight like its own.
+  fight.remoteTargets = () => onlineSession?.targets() ?? [];
+  const walkable = (at: Vector3, reach: number): Vector3 | null => {
+    const map = lifeSystem?.townManager.map, i = map?.nearest(at, reach);
+    return map && i != null ? new Vector3(map.x[i]!, map.y[i]!, map.z[i]!) : null;
+  };
   const streetChallenges = zone && inSindr && !playingOnline ? new StreetChallenges({
     spawnVillain: (at) => fight.spawnVillain(at, 'robber', 100),
     villainsReady: () => fight.villainsReady,
     enemies: () => fight.enemies,
     space,
+    ground: walkable,
     guards: () => lifeSystem?.townManager.townsfolk.filter(t => t.data.role === 'guard').map(t => t.position) ?? [],
     inTown: (at) => at.x > SINDR_STREETS.west && at.x < SINDR_STREETS.east,
     drawForFight: () => { if (fightingStyle === 'weapon' && !sword.engaged) sword.draw(true); },
@@ -2587,7 +2597,7 @@ async function main(): Promise<void> {
     const nearby = fight.enemies.filter(foe => foe.alive && foe.controller.position.distanceTo(controller.position) < 6);
     controls?.update({
       tier: fight.tier, hush: isDim, online: playingOnline, alive,
-      nearFoe: nearby.length > 0 || remoteNearby.length > 0, incoming: nearby.some(foe => foe.attacking) || remoteNearby.some(foe => foe.view.state === 'strike' || foe.view.state === 'charge'),
+      nearFoe: nearby.length > 0 || remoteNearby.length > 0, incoming: nearby.some(foe => foe.attacking) || remoteNearby.some(foe => foe.view.state.startsWith('strike') || foe.view.state === 'charge'),
       bending: isLit, ultimateReady: bend.meter >= bend.max && fight.ready('ultimate', isLit),
       interact: contextAction.hasOffer,
     });

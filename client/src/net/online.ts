@@ -7,6 +7,7 @@ import {
   type ClockMsg, type EnemyDiedMsg, type EnemyHitMsg, type HitResultMsg, type HurtMsg, type MoveMsg, type StaminaMsg, type ActMsg, type PongMsg, type SnapMsg, type TrackDelay, type WelcomeMsg,
 } from '../../../shared/src/net/index.js';
 import type { Combat } from '../combat.js';
+import type { RemoteTarget } from '../fight.js';
 import { parseOutfit, type OutfitId } from '../body.js';
 import type { EnemyTemplate } from '../enemy.js';
 import type { HeroInstance } from '../hero.js';
@@ -674,6 +675,28 @@ export class OnlineSession {
     }
   }
 
+  /** The people and hounds the server moves, as bodies for the fight's own blade and limb test; a touch is sent to the server. */
+  targets(): RemoteTarget[] {
+    const out: RemoteTarget[] = [];
+    for (const e of this.enemies.values()) {
+      if (!e.alive || e instanceof NetRival || e instanceof NetBoss || e instanceof NetSerpent) continue;
+      const send = (move: string): void => {
+        if (!this.ready || this.pending) return;
+        const combat = this.game.combat;
+        if (combat.swing !== this.seenSwing) { this.seenSwing = combat.swing; this.swingStart = this.serverNow(); }
+        this.sentMoves.set(combat.swing, move);
+        for (const k of this.sentMoves.keys()) if (k < combat.swing - 16) this.sentMoves.delete(k);
+        this.link.send('hit', { e: e.view.id, m: move, sw: combat.swing, t: this.swingStart, v: this.serverNow(), lit: this.game.isLit() });
+      };
+      out.push({
+        feet: e.model.position, height: e.view.kind === 'hound' ? 1.05 : 1.8, radius: e.radius,
+        get lastSwing() { return e.lastSwing; }, set lastSwing(n: number) { e.lastSwing = n; },
+        touched: send,
+      });
+    }
+    return out;
+  }
+
   /** While our swing is live, report each server enemy it reaches, once per swing. */
   private strike(now: number): void {
     if (!this.ready || this.pending) return;
@@ -691,8 +714,10 @@ export class OnlineSession {
     if (limb === 'blade') reach = Math.max(reach, combat.weaponReach);
     const c = this.game.controller;
     for (const e of this.enemies.values()) {
-      // The rival guild fight the boss beside you; a swing passes them by.
+      // The rival guild fight the boss beside you; a swing passes them by. People and hounds are touched by the
+      // fight's own blade and limb test (see targets()); only thrown moves and the great bodies are judged by reach here.
       if (!e.alive || e.lastSwing === combat.swing || e instanceof NetRival) continue;
+      if (limb !== 'projectile' && !(e instanceof NetBoss) && !(e instanceof NetSerpent)) continue;
       const dx = e.model.position.x - c.position.x;
       const dz = e.model.position.z - c.position.z;
       const dist = Math.hypot(dx, dz);

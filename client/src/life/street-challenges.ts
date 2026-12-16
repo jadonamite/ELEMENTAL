@@ -16,6 +16,8 @@ const GANG_ARRIVES = STREET_CHALLENGE.gangArrivesSeconds;
 const GANG_MATES = STREET_CHALLENGE.gangMatesCount;
 /** How far above or below the hero's street a gang member may start, metres (a kerb or a few steps). */
 const LEVEL = 0.8;
+/** How far from the hero to look for the street he is in or above, metres. */
+const STREET_REACH = 12;
 /** A guard sees a brawl inside this distance with a clear line. */
 const GUARD_SIGHT = STREET_CHALLENGE.guardSightRange;
 
@@ -25,6 +27,8 @@ export interface StreetChallengeOptions {
   villainsReady: () => boolean;
   enemies: () => readonly Enemy[];
   space: CombatSpace;
+  /** The spot where people can stand nearest a point, within `reach` metres (the town's walk map); null when none is. */
+  ground: (at: Vector3, reach: number) => Vector3 | null;
   /** Where the town watch stands now. */
   guards: () => readonly Vector3[];
   /** True where a brawl breaks the town's law (anywhere in Sindr's streets). */
@@ -54,6 +58,7 @@ export class StreetChallenges {
   private seen = false;
   private readonly from = new Vector3();
   private readonly to = new Vector3();
+  private readonly probe = new Vector3();
 
   constructor(private readonly o: StreetChallengeOptions) {}
 
@@ -134,19 +139,21 @@ export class StreetChallenges {
   }
 
   /**
-   * Where gang member `i` walks in from: down the street along its lane, as far as the street lets someone walk out
-   * of, and no further than the street stays level with the hero's (never at the foot of a drop they can't climb).
+   * Where gang member `i` walks in from: along its lane down the street nearest the hero (the street below, when the
+   * hero is up on a roof), as far as that street lets someone walk out of, always on ground people stand on and level
+   * with that street (never at the foot of a drop they can't climb).
    */
   private entry(hero: Vector3, heroFacing: number, i: number): Vector3 {
+    const street = this.o.ground(hero, STREET_REACH) ?? hero;
     const bearing = gangEntryBearing(heroFacing, i);
-    const out = this.o.space.standOff(hero, bearing, APPROACH_FROM, new Vector3());
+    const out = this.o.space.standOff(street, bearing, APPROACH_FROM, new Vector3());
     const sx = Math.sin(bearing), sz = Math.cos(bearing);
-    for (let d = Math.hypot(out.x - hero.x, out.z - hero.z); d > 1; d -= 1) {
-      const x = hero.x + sx * d, z = hero.z + sz * d;
-      const floor = this.o.space.floor(x, hero.y + LEVEL, z, 2 * LEVEL);
-      if (floor !== null && Math.abs(floor - hero.y) <= LEVEL) return out.set(x, floor, z);
+    for (let d = Math.hypot(out.x - street.x, out.z - street.z); d > 1; d -= 1) {
+      this.probe.set(street.x + sx * d, street.y, street.z + sz * d);
+      const spot = this.o.ground(this.probe, 1);
+      if (spot && Math.abs(spot.y - street.y) <= LEVEL) return out.copy(spot);
     }
-    return out.copy(hero);
+    return out.copy(street);
   }
 
   private guardSees(hero: Vector3): boolean {

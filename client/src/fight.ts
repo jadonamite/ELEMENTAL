@@ -12,7 +12,17 @@ import { castPress, castStyleOf, fanYaws } from './cast-style.js';
 /** How big each press of the throw chain throws, against the first. */
 const THROW_SIZE: Readonly<Record<number, number>> = { 1: 0.7, 2: 1, 3: 1.35, 4: 1.8 };
 import { Enemy, type EnemyTemplate, type VillainCast, type VillainKind } from './enemy.js';
-import { AttackDirector, ringSlots, type Contender } from './attack-director.js';
+
+/** A body the server moves: the blow is tested here and reported, never judged here. */
+export interface RemoteTarget {
+  readonly feet: Vector3;
+  readonly height: number;
+  readonly radius: number;
+  /** The last swing of ours that touched it, so one swing reports once. */
+  lastSwing: number;
+  touched(move: string): void;
+}
+import { AttackDirector, ringSlots, type Contender } from '@elements/shared';
 import { bladeTouches, inFront, limbTouchesCapsule } from './hits.js';
 import { CombatSpace, chest } from './attacks/space.js';
 import { advance, launch, pour, type Projectile } from './attacks/projectile.js';
@@ -841,11 +851,8 @@ export class Fight {
     }
 
     const heroChest = chest(hero.position, this.a);
-    for (const enemy of [...this.enemies, ...this.monsters]) {
-      const hound = isMonster(enemy);
-      if (hound ? !enemy.alive || this.houndSwings.get(enemy) === combat.swing
-        : !enemy.hittable || enemy.lastSwing === combat.swing) continue;
-      const body = this.targetBody(enemy);
+    /** Whether this step's blade, limb or area blow touches an upright body, with nothing solid between. */
+    const touches = (body: { feet: Vector3; height: number; radius: number }): boolean => {
       let connects = false;
       if (limb === 'hand_r' || limb === 'hand_l' || limb === 'foot_r' || limb === 'foot_l') {
         const path = sweeps[limb];
@@ -860,12 +867,23 @@ export class Fight {
       } else if (limb === 'area') {
         let reach = 2.8;
         try { reach = rules.moveFor(move as MoveId, this.kit).reach; } catch { /* not a rules move */ }
-        connects = hero.position.distanceTo(enemy.controller.position) <= reach + body.radius
-          && inFront(hero.position, hero.facing, enemy.controller.position, bendArc(move));
+        connects = hero.position.distanceTo(body.feet) <= reach + body.radius
+          && inFront(hero.position, hero.facing, body.feet, bendArc(move));
       }
-      if (!connects) continue;
       // Nothing reaches through a wall, pillar or TERRA wall.
-      if (!this.space.clear(heroChest, chest(enemy.controller.position, this.b), 0.12)) continue;
+      return connects && this.space.clear(heroChest, chest(body.feet, this.b), 0.12);
+    };
+    // Bodies the server moves are touched by the same blow; the server judges and lands it.
+    for (const target of this.remoteTargets?.() ?? []) {
+      if (target.lastSwing === combat.swing || !touches(target)) continue;
+      target.lastSwing = combat.swing;
+      target.touched(move);
+    }
+    for (const enemy of [...this.enemies, ...this.monsters]) {
+      const hound = isMonster(enemy);
+      if (hound ? !enemy.alive || this.houndSwings.get(enemy) === combat.swing
+        : !enemy.hittable || enemy.lastSwing === combat.swing) continue;
+      if (!touches(this.targetBody(enemy))) continue;
       if (isMonster(enemy)) this.houndSwings.set(enemy, combat.swing);
       else enemy.lastSwing = combat.swing;
       const contact = limb === 'blade' ? hero.bladeTip : limb === 'hand_r' ? hero.handR : limb === 'hand_l' ? hero.handL
@@ -874,6 +892,9 @@ export class Fight {
         contact instanceof Vector3 ? contact : undefined);
     }
   }
+
+  /** Bodies the server moves (online), struck by the hero's blade and limbs like the browser's own; set by the game. */
+  remoteTargets: (() => Iterable<RemoteTarget>) | null = null;
 
   /** Where the blow now landing meets the foe (side and height), read off the hero's clip; set by the game. */
   strikeOf?: (move: string) => Strike | undefined;
