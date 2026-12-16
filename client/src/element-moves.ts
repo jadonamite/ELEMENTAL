@@ -38,6 +38,16 @@ export function afflictionFor(element: Element, move: string, hero: Vector3, tar
   const n = (key: string): number => Number(spec[key] ?? 0) * strength;
   switch (`${element}:${bendKey}`) {
     case 'AQUES:bend_palm': return { shove: away.clone().multiplyScalar(-n('pull') * 3) };
+    case 'AQUES:bend_palm_2': return { slowScale: 0.55, slowSeconds: 1.4 * strength };
+    case 'AQUES:bend_palm_3': return { slowScale: 0.55, slowSeconds: 1.4 * strength, shove: away.clone().multiplyScalar(3.5) };
+    case 'AQUES:bend_palm_4': return { stunSeconds: 0.5 * strength, shove: away.clone().multiplyScalar(6).setY(1) };
+    case 'TERRA:bend_palm_2': return { stunSeconds: 0.4 * strength };
+    case 'TERRA:bend_palm_3': return { stunSeconds: 0.5 * strength, shove: away.clone().multiplyScalar(2) };
+    case 'TERRA:bend_palm_4': return { stunSeconds: 0.8 * strength, shove: away.clone().multiplyScalar(1.5).setY(3), launch: true };
+    case 'AURA:bend_palm': return { shove: away.clone().multiplyScalar(2) };
+    case 'AURA:bend_palm_2': return { shove: away.clone().multiplyScalar(2.5) };
+    case 'AURA:bend_palm_3': return { shove: away.clone().multiplyScalar(3.5) };
+    case 'AURA:bend_palm_4': return { shove: away.clone().multiplyScalar(6).setY(1.5), launch: true };
     case 'AQUES:bend_sweep': return { slowScale: 1 - Number(spec.slow), slowSeconds: n('slowSeconds'), shove: away.clone().multiplyScalar(3) };
     case 'AQUES:ground_pound': return { slowScale: 1 - Number(spec.slow), slowSeconds: n('slowSeconds'), stunSeconds: 0.4 * strength };
     case 'AQUES:ultimate': return { shove: away.clone().multiplyScalar(6).setY(2.5), launch: true };

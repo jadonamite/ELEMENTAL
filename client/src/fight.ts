@@ -3,18 +3,14 @@ import type { Strike } from './enemy.js';
 import { type Object3D, type Scene, Vector3 } from 'three';
 
 const dodgeFrom = new Vector3(), dodgeTo = new Vector3();
+const UP = new Vector3(0, 1, 0);
 import balance from '../../shared/balance.json';
 import { createCombatRules, isBendMove, MARK_RULES, MarkBook, type ActionState, type CombatBalance, type Combatant, type Element, type Health, type Kit, type MoveId } from '../../shared/src/index.js';
 import { comboWords, finisherOf, pressOf, type Combat } from './combat.js';
+import { castPress, castStyleOf, fanYaws } from './cast-style.js';
 
 /** How big each press of the throw chain throws, against the first. */
 const THROW_SIZE: Readonly<Record<number, number>> = { 1: 0.7, 2: 1, 3: 1.35, 4: 1.8 };
-/** IGNIS pours fire like a blowtorch: seconds each press of the chain pours, from which hand, and how far it reaches. */
-const JET: Readonly<Record<number, { seconds: number; hand: 'hand_r' | 'hand_l' | 'both' }>> = {
-  1: { seconds: 0.45, hand: 'hand_r' }, 2: { seconds: 0.45, hand: 'hand_r' }, 3: { seconds: 0.7, hand: 'both' }, 4: { seconds: 1.4, hand: 'both' },
-};
-const JET_REACH = 6;
-const JET_SPEED = 20;
 import { Enemy, type EnemyTemplate, type VillainCast, type VillainKind } from './enemy.js';
 import { AttackDirector, ringSlots, type Contender } from './attack-director.js';
 import { bladeTouches, inFront, limbTouchesCapsule } from './hits.js';
@@ -725,18 +721,34 @@ export class Fight {
         else { this.streamSwing.set(p, combat.swing); p.stream.left = Math.max(p.stream.left, (combat.untilHit ?? 0.6) + 0.05); }
       }
       const root = p.stream ? this.jetRoot(p, hero) : null;
-      const hit = root ? pour(p, dt, root, this.jetAim(hero, root), this.space, targets) : advance(p, dt, this.space, targets);
+      const hit = root ? pour(p, dt, root, this.jetAim(p, hero, root), this.space, targets) : advance(p, dt, this.space, targets);
       if (p.side === 'villain' && p.end?.reason === 'body' && !before) {
         this.strikeHero(p.origin, p.damage, p.element, combat, hero, null, p.shooter);
       } else if (hit && hit.key !== 'hero') {
         this.landHeroMove(hit.key, p.move, p.origin, p.lit, p.swingAt, p.scale, p.chained, p.end?.at);
       }
+      if (p.done && !before && p.side === 'hero' && p.area && p.end) this.breakOver(p, p.end.at, enemyTargets);
       if (p.done && !before) this.events.projectileEnded?.(p);
     }
     for (let i = this.projectiles.length - 1; i >= 0; i--) if (this.projectiles[i]!.done) this.projectiles.splice(i, 1);
   }
 
   private readonly streamSwing = new WeakMap<Projectile, number>();
+
+  /** A heavy bolt breaks where it ends and hits every foe within its area that a wall does not hide. */
+  private breakOver(p: Projectile, at: Vector3, targets: Array<{ key: Enemy | Monster | 'hero'; body: { feet: Vector3; height: number; radius: number } }>): void {
+    const area = p.area ?? 0;
+    const from = at.clone().setY(at.y + 0.3);
+    for (const { key, body } of targets) {
+      if (key === 'hero' || p.struck.has(key)) continue;
+      const dx = body.feet.x - at.x, dz = body.feet.z - at.z;
+      if (Math.hypot(dx, dz) > area + body.radius || Math.abs(body.feet.y - at.y) > 2.5) continue;
+      const to = body.feet.clone().setY(body.feet.y + body.height * 0.5);
+      if (!this.space.clear(from, to, 0.1)) continue;
+      p.struck.add(key);
+      this.landHeroMove(key, p.move, at, p.lit, p.swingAt, p.scale, p.chained, to);
+    }
+  }
 
   /** Where a jet leaves the body: a little in front of the hand (or between both hands) that pours it. */
   private jetRoot(p: Projectile, hero: HeroView): Vector3 {
@@ -748,9 +760,9 @@ export class Fight {
   }
 
   /** Where a jet from `root` points: where the body faces, toward the chest of a foe in front if there is one. */
-  private jetAim(hero: HeroView, root: Vector3): Vector3 {
+  private jetAim(p: Projectile, hero: HeroView, root: Vector3): Vector3 {
     const aim = new Vector3(Math.sin(hero.facing), 0, Math.cos(hero.facing));
-    const mark = this.nearestInFront(hero.position, hero.facing, JET_REACH, balance.combat.aimAssistAngle);
+    const mark = this.nearestInFront(hero.position, hero.facing, p.stream?.max ?? 6, balance.combat.aimAssistAngle);
     if (mark) {
       const toward = chest(mark.controller.position).sub(root);
       if (toward.lengthSq() > 0.25) aim.copy(toward.normalize());
@@ -797,24 +809,34 @@ export class Fight {
       }
       // Each press of the throw chain throws bigger: the last is the blast.
       const size = THROW_SIZE[pressOf(move)] ?? 1;
-      if (this.kit.element === 'IGNIS' && !this.kit.hush) {
-        // Fire pours from the hands as a jet; a new press takes over from the last one's.
+      const style = castStyleOf(this.kit.element);
+      const press = castPress(style, pressOf(move));
+      if (style.kind === 'pour' && !this.kit.hush) {
+        // The element pours from the hands as a stream; a new press takes over from the last one's.
         for (const q of this.projectiles) if (q.side === 'hero' && q.stream && !q.done) { q.done = true; q.end = { at: q.position.clone(), reason: 'spent' }; this.events.projectileEnded?.(q); }
-        const pour = JET[pressOf(move)] ?? JET[1]!;
-        // A one-hand pour leaves the hand the clip casts with.
-        const jet = pour.hand === 'both' ? pour : { ...pour, hand: combat.castingHand };
+        const hand = !press.hand || press.hand === 'cast' ? combat.castingHand : press.hand;
+        const jet = { seconds: press.seconds ?? 0.45, hand };
         const p = launch({ side: 'hero', element: this.kit.element, move, damage: 0, origin, direction: forward,
-          speed: JET_SPEED, radius: 0.3 * size, range: Math.min(reach, JET_REACH), size, swingAt: Math.min(combat.swingAt, this.clock),
-          scale: this.bend.scale, chained: this.bend.chained, lit: isLit, stream: jet });
+          speed: style.speed, radius: 0.3 * size * style.size, range: Math.min(reach, style.reach ?? reach), size: size * style.size,
+          swingAt: Math.min(combat.swingAt, this.clock), scale: this.bend.scale, chained: this.bend.chained, lit: isLit, stream: jet });
         this.streamSwing.set(p, combat.swing);
         this.throw(p);
-        // The arm stays out while the fire pours.
+        // The arm stays out while the stream pours.
         combat.hold(jet.seconds);
         return;
       }
-      this.throw(launch({ side: 'hero', element: this.kit.element, move, damage: 0, origin, direction: forward,
-        speed: 16, radius: 0.35 * size, range: reach, size, swingAt: Math.min(combat.swingAt, this.clock),
-        scale: this.bend.scale, chained: this.bend.chained, lit: isLit }));
+      const bolt = this.kit.hush ? { speed: 16, reach, size: 1 } : { speed: style.speed, reach, size: style.size };
+      const yaws = fanYaws(this.kit.hush ? 1 : press.count ?? 1, style.fanDegrees);
+      // A fan of bolts shares one record of who it struck, so a foe takes the press once.
+      let struck: Set<unknown> | undefined;
+      for (const yaw of yaws) {
+        const direction = forward.clone().applyAxisAngle(UP, yaw);
+        const p = launch({ side: 'hero', element: this.kit.element, move, damage: 0, origin, direction,
+          speed: bolt.speed, radius: 0.35 * size * bolt.size, range: bolt.reach, size: size * bolt.size, swingAt: Math.min(combat.swingAt, this.clock),
+          scale: this.bend.scale, chained: this.bend.chained, lit: isLit, area: this.kit.hush ? undefined : press.area }, struck);
+        struck = p.struck;
+        this.throw(p);
+      }
       return;
     }
 

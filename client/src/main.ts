@@ -599,6 +599,7 @@ async function main(): Promise<void> {
     hitStop = Math.max(hitStop, 0.11);
     shoulderCamera.shake(0.26);
   };
+  let blastSwingAt = -1;
   const fight = new Fight(zone ? null : await villains, physics.world, scene, {
     comboLanded: nameCombo,
     heroHit(blocked) {
@@ -630,9 +631,9 @@ async function main(): Promise<void> {
         sound.playFireBurst(0.3);
         return;
       }
-      if (kitElement === 'IGNIS' && p.stream) {
+      if (p.stream) {
         bending.spawnJet(p, heroElement);
-        sound.playFireBurst(0.45);
+        if (kitElement === 'IGNIS') sound.playFireBurst(0.45); else sound.playSwing(1.1, false);
       } else if (kitElement === 'IGNIS') {
         bending.spawnFireball(p, isDim ? 'IGNIS' : heroElement);
         sound.playFireBurst(isDim ? 0.2 : 0.4);
@@ -643,11 +644,13 @@ async function main(): Promise<void> {
       shoulderCamera.shake(isDim ? 0.1 : 0.2);
     },
     projectileEnded(p) {
-      if (p.side === 'hero' && kitElement !== 'IGNIS' && p.end) bending.spawnHitBurst(p.end.at, heroElement);
+      if (p.side === 'hero' && kitElement !== 'IGNIS' && p.end && (!p.stream || p.struck.size > 0)) bending.spawnHitBurst(p.end.at, heroElement);
       // Where a jet burned someone, the ground under them keeps burning.
-      if (p.side === 'hero' && p.stream && p.end && p.struck.size > 0) fight.spawnBurnPatch(p.end.at, p.end.at, 1.2, 2.6, toElement(heroElement));
-      // The last throw of the chain ends in a blast where it lands.
-      if (p.side === 'hero' && p.move === 'bend_palm_4' && p.end) {
+      if (p.side === 'hero' && kitElement === 'IGNIS' && p.stream && p.end && p.struck.size > 0) fight.spawnBurnPatch(p.end.at, p.end.at, 1.2, 2.6, toElement(heroElement));
+      // The last throw of the chain, and a heavy stone, end in a blast where they land.
+      if (p.side === 'hero' && (p.move === 'bend_palm_4' || (p.area ?? 0) >= 2) && p.end && p.swingAt !== blastSwingAt) {
+        // A fan of bolts thrown together blasts once.
+        blastSwingAt = p.swingAt;
         bending.spawnGroundPound(p.end.at.clone().setY(Math.max(0, p.end.at.y - 1)), heroElement);
         sound.playGroundPound();
         shoulderCamera.shake(0.4);

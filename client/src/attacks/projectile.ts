@@ -36,6 +36,8 @@ export interface Projectile {
    * at the projectile's speed to `max`, cut short by a wall or the first body; it lasts `left` seconds.
    */
   stream?: { left: number; length: number; readonly max: number; readonly hand: 'hand_r' | 'hand_l' | 'both' } | undefined;
+  /** Metres around where it ends that it also hits (a stone breaking). */
+  readonly area?: number | undefined;
 }
 
 export interface Body { feet: Vector3; height: number; radius: number }
@@ -52,16 +54,18 @@ export interface Throw {
   shooter?: { id?: string; kind: string };
   /** Pour as a stream for this many seconds, from this hand, instead of flying as a ball. */
   stream?: { seconds: number; hand: 'hand_r' | 'hand_l' | 'both' };
+  area?: number | undefined;
 }
 
-export function launch(t: Throw): Projectile {
+/** `struck` shares one record of bodies hit between projectiles thrown together. */
+export function launch(t: Throw, struck: Set<unknown> = new Set()): Projectile {
   const { side, element, move, damage, radius, speed, range } = t;
   return {
     id: nextId++, side, element, move, damage, radius,
     position: t.origin.clone(), origin: t.origin.clone(),
     velocity: t.direction.clone().normalize().multiplyScalar(speed),
     swingAt: t.swingAt ?? 0, scale: t.scale ?? 1, size: t.size ?? 1, chained: t.chained ?? false, lit: t.lit ?? false,
-    life: range / speed, done: false, struck: new Set(),
+    life: range / speed, done: false, struck, area: t.area,
     shooter: t.shooter,
     stream: t.stream ? { left: t.stream.seconds, length: 0, max: range, hand: t.stream.hand } : undefined,
   };
