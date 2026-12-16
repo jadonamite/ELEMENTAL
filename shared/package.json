@@ -7,6 +7,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./fight-sim": {
+      "types": "./dist/fight-sim/index.d.ts",
+      "import": "./dist/fight-sim/index.js"
     }
   },
   "scripts": {
