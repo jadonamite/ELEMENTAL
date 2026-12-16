@@ -166,6 +166,8 @@ export class SindrLifeSystem {
       subtitle: options.subtitle,
     });
     this.townManager.onAlarm = (person, at) => this.alarms.push({ person, at });
+    // The watch shouts at a fight it stands over: its own lines, its own bark.
+    this.townManager.onShout = (guard, at) => this.voices.witness('fight_started', at, [guard]);
 
     this.dialogueUI = new NpcDialogueUI(
       this.dialogueMemory,

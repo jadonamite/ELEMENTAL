@@ -28,6 +28,12 @@ export const WALK_SPEED = 1.8;
 /** Townsfolk inside this distance of a fight run from it. */
 const FEAR_RADIUS = 14;
 const RUN_SPEED = 4.2;
+/** The hero's run clip covers this many metres a second at its own speed; fleeing townsfolk play it scaled to RUN_SPEED. */
+const RUN_CLIP_SPEED = 5.5;
+/** The town watch answers a fight inside this distance: it runs in, stands this far off it and shouts, seconds apart. */
+const WATCH_SIGHT = 30;
+const WATCH_STAND = 6;
+const WATCH_SHOUT_MIN = 4, WATCH_SHOUT_MAX = 7;
 /** A short quiet pause keeps the crowd in cover between attacks. */
 const QUIET_SECONDS = 3;
 const BODY_RADIUS = 0.35;
@@ -89,6 +95,8 @@ export interface LiveTownsperson {
   cowering: boolean;
   /** Where a browsing wanderer will look once there (the goods), or null on open street. */
   looking: number | null;
+  /** Seconds before a guard answering a fight shouts again. */
+  shoutIn: number;
 }
 
 /** Where wanderers may stand and walk: street areas, sampled on a grid. */
@@ -148,6 +156,8 @@ export class TownManager {
   readonly refuges: Vector3[] = [];
   /** Told when someone first sees a fight near them and starts to run, with where the fight is. */
   onAlarm: ((person: LiveTownsperson, at: Vector3) => void) | null = null;
+  /** A guard standing over a fight shouts at it. */
+  onShout: ((guard: LiveTownsperson, at: Vector3) => void) | null = null;
   private frame = 0;
   private refugeBudget = 0;
   private disposed = false;
@@ -255,7 +265,7 @@ export class TownManager {
         position: start.clone(), targetPosition: start.clone(), path: [],
         targetFacing: facing, facing,
         currentActivity: getTownspersonActivity(0, npc), walking: false, feelingScore: 50,
-        rest: this.random() * REST_MAX, animDebt: 0, far: 0, fleeing: false, cowering: false, looking: null, shelter: null, returnTo: null, alarmAt: null, quiet: 0, fearCheck: 0,
+        rest: this.random() * REST_MAX, animDebt: 0, far: 0, fleeing: false, cowering: false, looking: null, shelter: null, returnTo: null, alarmAt: null, quiet: 0, fearCheck: 0, shoutIn: 0,
       });
     }
   }
@@ -465,8 +475,10 @@ export class TownManager {
       const shadow = !this.low && rank < SHADOWED && !useFar;
       if (p.meshes[0]?.castShadow !== shadow) for (const m of p.meshes) m.castShadow = shadow;
       if (p.data.wander && !p.fleeing && !p.walking && p.looking === null) this.faceCompany(p);
-      anim?.play(p.cowering ? 'cower' : p.walking ? p.walkClip : p.idleClip);
-      if (anim) anim.mixer.timeScale = p.fleeing && p.walking ? RUN_SPEED / WALK_SPEED : 1;
+      // Answering a fight they run, on the run clip where the body has it, else on a quickened walk.
+      const running = p.fleeing && p.walking, runClip = running && !!anim?.hasClip('run');
+      anim?.play(p.cowering ? 'cower' : p.walking ? (runClip ? 'run' : p.walkClip) : p.idleClip);
+      if (anim) anim.mixer.timeScale = running ? RUN_SPEED / (runClip ? RUN_CLIP_SPEED : WALK_SPEED) : 1;
       p.animDebt += delta;
       if (p.far > SLOW_ANIM_DISTANCE && (this.frame + rank) % 3 !== 0) continue;
       // Time missed while hidden is capped, so a returning person does not jump through a clip.
@@ -487,20 +499,25 @@ export class TownManager {
     p.object.rotation.y = p.facing;
   }
 
-  /** Hold one refuge through the fight, then resume the current routine after a quiet interval. */
+  /**
+   * How a person answers a fight. Townsfolk hold one refuge through it; the town watch runs in, stands off it and
+   * shouts. Both go back to their routine after a quiet interval. True while answering (the routine waits).
+   */
   private respondToFight(p: LiveTownsperson, delta: number, minute: number, threats: readonly Vector3[]): boolean {
+    const watch = p.data.role === 'guard' || p.data.role === 'sentry';
     const threat = nearest(threats, p.position);
-    if (!p.fleeing && threat && threat.distance < FEAR_RADIUS) {
+    if (!p.fleeing && threat && threat.distance < (watch ? WATCH_SIGHT : FEAR_RADIUS)) {
       p.fleeing = true;
       p.returnTo = p.position.clone();
       p.alarmAt = threat.at.clone();
       p.looking = null;
       p.path = [];
       p.fearCheck = 0;
-      this.onAlarm?.(p, p.alarmAt);
+      p.shoutIn = 0.6;
+      if (!watch) this.onAlarm?.(p, p.alarmAt);
     }
     if (!p.fleeing) return false;
-    const ongoing = p.alarmAt && threats.some(t => t.distanceToSquared(p.alarmAt!) < (FEAR_RADIUS * 2) ** 2);
+    const ongoing = p.alarmAt && threats.some(t => t.distanceToSquared(p.alarmAt!) < ((watch ? WATCH_SIGHT : FEAR_RADIUS) * 2) ** 2);
     p.quiet = ongoing ? QUIET_SECONDS : p.quiet - delta;
     if (p.quiet <= 0) {
       p.fleeing = false; p.cowering = false; p.shelter = null; p.alarmAt = null;
@@ -512,6 +529,7 @@ export class TownManager {
       p.rest = REST_MAX;
       return false;
     }
+    if (watch) { this.answerFight(p, delta, threats); return true; }
     p.fearCheck -= delta;
     if (p.fearCheck <= 0 && threats.length) {
       if (p.shelter && !p.path.length && p.position.distanceTo(p.shelter) > 1.5) p.shelter = null;
@@ -525,6 +543,27 @@ export class TownManager {
       p.fearCheck = 1;
     }
     return true;
+  }
+
+  /** A guard keeps a place a few metres off the fight, on its own side of it, and shouts at it once there. */
+  private answerFight(p: LiveTownsperson, delta: number, threats: readonly Vector3[]): void {
+    p.fearCheck -= delta;
+    if (p.fearCheck <= 0 && threats.length) {
+      p.fearCheck = 1;
+      const fight = nearest(threats, p.position)!.at;
+      p.alarmAt = fight.clone();
+      const away = Math.hypot(p.position.x - fight.x, p.position.z - fight.z) || 1;
+      const stand = new Vector3(fight.x + (p.position.x - fight.x) / away * WATCH_STAND, fight.y, fight.z + (p.position.z - fight.z) / away * WATCH_STAND);
+      if (p.position.distanceTo(stand) > 1.5 && (!p.path.length || p.targetPosition.distanceTo(stand) > 2)) {
+        p.targetPosition.copy(stand);
+        p.path = this.map ? this.map.route(p.position, stand) : [stand];
+      }
+    }
+    p.shoutIn -= delta;
+    if (p.shoutIn <= 0 && p.alarmAt && p.position.distanceTo(p.alarmAt) < WATCH_STAND + 4) {
+      p.shoutIn = WATCH_SHOUT_MIN + this.random() * (WATCH_SHOUT_MAX - WATCH_SHOUT_MIN);
+      this.onShout?.(p, p.alarmAt);
+    }
   }
 
   private sheltered(at: Vector3, threats: readonly Vector3[]): boolean {

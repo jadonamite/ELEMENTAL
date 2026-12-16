@@ -58,8 +58,9 @@ export class LookBodies {
     private readonly warm?: (model: Object3D) => Promise<void>) {
     this.kit = bodyKit(loaders);
     this.farKit = bodyKit(loaders, 'far');
-    this.clips = Promise.all(['townsfolk_a', 'townsfolk_b', 'townsfolk_mixamo'].map(f => loaders.model(`/assets/characters/${f}.glb`)))
-      .then(sets => sets.flatMap(markRest));
+    // Their own clips, and the hero's run for fleeing a fight (and the watch running in to one).
+    this.clips = Promise.all(['townsfolk_a', 'townsfolk_b', 'townsfolk_mixamo', 'hero'].map(f => loaders.model(`/assets/characters/${f}.glb`)))
+      .then(sets => sets.flatMap((set, i) => i === 3 ? markRest(set).filter(clip => clip.name === 'run') : markRest(set)));
   }
 
   /**

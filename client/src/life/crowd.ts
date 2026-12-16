@@ -41,10 +41,10 @@ export const CLOTH: Record<TownsfolkRole, readonly number[]> = {
   child: [0xd0b490, 0xc29a78, 0xb87a5a],
 };
 
-/** Hush as drawn on the character sheets: Sindr's own and visitors from the other nations. Children and guards have no sheet yet. */
+/** Hush as drawn on the character sheets: Sindr's own and visitors from the other nations. Children have no sheet yet. */
 const SHEET_TOWNSFOLK: readonly OutfitId[] = ['hush_ignis', 'hush_aques', 'hush_aura', 'hush_terra'];
-/** The Lord's Sentries wear the soldiers' uniform (one uniform, marked with the ear seal). */
-const SHEET_BY_ROLE: Partial<Record<TownsfolkRole, readonly OutfitId[]>> = { sentry: ['soldier'] };
+/** Trades with a body of their own: the Lord's sentries and the town watch both wear the soldier's armour. */
+const SHEET_BY_ROLE: Partial<Record<TownsfolkRole, readonly OutfitId[]>> = { sentry: ['soldier'], guard: ['soldier'] };
 
 /** Whose town a crowd belongs to: its own Hush sheet, cloth, names and element. */
 export type CrowdNation = 'IGNIS' | 'AQUES' | 'TERRA' | 'AURA';
@@ -75,7 +75,7 @@ export function playerPerson(config: CharacterConfig): PlayerPerson | undefined 
  * it is worn anyway and the trade's cloth dye is what sets the townsperson apart.
  */
 function sheetPerson(role: TownsfolkRole, sex: 'male' | 'female', r: () => number, player?: PlayerPerson, nation?: CrowdNation): OutfitId | undefined {
-  if (role === 'child' || role === 'guard') return undefined;
+  if (role === 'child') return undefined;
   const own = nation && !SHEET_BY_ROLE[role] && outfitFits(NATION_SHEET[nation], sex) && r() < OWN_SHARE ? [NATION_SHEET[nation]] : null;
   const fits = (own ?? SHEET_BY_ROLE[role] ?? SHEET_TOWNSFOLK).filter(o => outfitFits(o, sex));
   const others = player && player.sex === sex ? fits.filter(o => o !== player.outfit) : fits;

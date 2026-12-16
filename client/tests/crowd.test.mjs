@@ -19,16 +19,19 @@ test('a crowd of 150 wears 30 looks, every person named once, about one in five 
   assert.deepEqual(makeCrowd(150, 30).people.map(p => p.name), people.map(p => p.name), 'same seed, same crowd');
 });
 
-test('only sheet people are drawn in town; posts no sheet person can keep stay empty', () => {
+test('only sheet people are drawn in town; the watch and the sentries keep their posts in the soldiers\' uniform', () => {
   const all = makeCrowd(150, 30);
   const { looks, people } = drawnCrowd(all);
   assert.ok(looks.length > 0 && looks.length < 30, `drawn looks ${looks.length}`);
   assert.ok(looks.every(l => l.outfit), 'every drawn look is a sheet person');
   assert.ok(people.every(p => looks.some(l => l.id === p.look)), 'every drawn person wears a drawn look');
-  assert.ok(!people.some(p => p.role === 'child' || p.role === 'guard'), 'no sheet yet for children or guards');
+  assert.ok(!people.some(p => p.role === 'child'), 'no sheet yet for children');
+  assert.ok(people.filter(p => p.role === 'guard').every(p => looks.find(l => l.id === p.look)?.outfit === 'soldier'), 'the watch wears the soldiers\' uniform');
   const at = (kind) => ({ kind, x: 0, y: 0, z: 0, facing: 0, hours: 'day' });
   const keepers = staffPosts([at('sentry'), at('keeper'), at('guard')], { looks, people }, []);
-  assert.ok(keepers.people.every(k => k.role !== 'guard'), 'no guard post staffed without a guard sheet');
+  const guard = keepers.people.find(k => k.role === 'guard');
+  assert.ok(guard, 'the guard post is kept');
+  assert.equal([...keepers.looks, ...looks].find(l => l.id === guard.look)?.outfit, 'soldier');
   // A Sentry is not in the crowd: the post gets a look of its own, in the soldiers' uniform, in a sex it is drawn for.
   const sentry = keepers.people.find(k => k.role === 'sentry');
   assert.ok(sentry, 'the sentry post is kept');
