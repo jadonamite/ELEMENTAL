@@ -5,8 +5,8 @@ import balance from '../balance.json' with { type: 'json' };
 import { createCombatRules } from '../src/combat/index.js';
 import type { CombatBalance } from '../src/combat/types.js';
 import {
-  answerBlow, FALLBACK_TIMINGS, FightSim, fillTimings, judgeHit, PoseHistory,
-  type Fighter, type Quarry, type RobberEvent, type RobberSpawn,
+  answerBlow, FALLBACK_TIMINGS, FightSim, fillTimings, judgeHit, PoseHistory, recastCells, recastRoutes,
+  type Fighter, type PathQuery, type Quarry, type RobberEvent, type RobberSpawn,
 } from '../src/fight-sim/index.js';
 
 await RAPIER.init();
@@ -236,4 +236,29 @@ test('wall: a swing that would reach is stopped by a wall between, and so is a p
   assert.equal(open.ok, true, open.ok ? '' : open.reason);
   const walled = judgeHit(rules, attacker(), body, claim, 1, { space: sim.space });
   assert.deepEqual(walled, { ok: false, reason: 'wall' });
+});
+
+test('walk map: a robber cut off by a wall follows the Recast route round it', () => {
+  // A wall 8 m wide across the way; Recast's answer (faked here) goes round its east end, from wherever it is asked.
+  const world = yard([{ x: 0, z: 3, hx: 4, hz: 0.2 }]);
+  const asked: unknown[] = [];
+  const query: PathQuery = {
+    computePath(start, end, options) {
+      asked.push(options);
+      const corners = [{ x: 5.2, y: 0, z: 4.6 }, { x: 5.2, y: 0, z: 1.4 }].filter(c => c.z < start.z - 0.3);
+      return { success: true, path: [start, ...corners, end] };
+    },
+  };
+  const sim = new FightSim({ rapier: RAPIER, world, rand: seeded(), routes: recastRoutes(query) });
+  const r = sim.add(spawn('r1', 0, 8));
+  r.setOn('p1');
+  run(sim, 10, [player(0, 0)]);
+  assert.ok(r.position.z < 2.5, `still behind the wall at z=${r.position.z.toFixed(2)}`);
+  assert.ok(Math.hypot(r.position.x, r.position.z) < tuning.circleRadius + 1.5, 'reached the player');
+  assert.deepEqual(asked[0], { halfExtents: { x: 1, y: 2, z: 1 }, maxPathPolys: 4096, maxStraightPathPoints: 2048 });
+
+  // No route from Recast: no corners, the robber walks straight.
+  assert.deepEqual(recastRoutes({ computePath: () => ({ success: false, path: [] }) }).route({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 1 }), []);
+  // The body in Recast's cells, as measured for the walk map choice.
+  assert.deepEqual(recastCells(), { cs: 0.15, ch: 0.05, walkableRadius: 3, walkableHeight: 36, walkableClimb: 5, walkableSlopeAngle: 40 });
 });
