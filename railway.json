@@ -3,7 +3,7 @@
   "build": {
     "builder": "DOCKERFILE",
     "dockerfilePath": "Dockerfile",
-    "watchPatterns": ["server/**", "shared/**", "contracts/holdings/**", "deployments/**", "Dockerfile", "package-lock.json", "railway.json"]
+    "watchPatterns": ["server/**", "shared/**", "client/src/world/**", "client/src/assets/loaders.ts", "client/tsconfig.json", "tsconfig.base.json", "contracts/holdings/**", "deployments/**", "Dockerfile", "package-lock.json", "railway.json"]
   },
   "deploy": {
     "healthcheckPath": "/healthz",

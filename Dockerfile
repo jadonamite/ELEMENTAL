@@ -1,4 +1,5 @@
-# Game server image: shared rules, the chain client (holdings) + the Colyseus server. The browser client is hosted separately.
+# Game server image: shared rules, the chain client (holdings) + the Colyseus server. The browser client is hosted separately;
+# its source is copied because the server bundles the world's shape (walls, ground, trunks) from the browser's town files.
 # deployments/ holds the contract addresses and item catalogue the server reads at start.
 # The game's SQLite file lives in /data: mount a persistent volume there, or the world resets on every deploy.
 FROM node:24-slim
@@ -13,6 +14,8 @@ COPY contracts/holdings contracts/holdings
 COPY deployments deployments
 COPY shared shared
 COPY server server
+COPY client/tsconfig.json client/tsconfig.json
+COPY client/src client/src
 RUN npm run build --workspace @elemental/holdings && npm run build --workspace @elements/shared && npm run build --workspace @elements/server
 RUN mkdir -p /data
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=2567 ELEMENTS_DB_PATH=/data/elements-server.sqlite

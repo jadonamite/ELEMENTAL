@@ -1,0 +1,28 @@
+// Bundles the world's shape (client/src/world/shape/server.ts) for the game server: the town files stay where the
+// browser keeps them, and the server runs the same code. three is bundled in; Rapier stays the server's own install.
+import { build } from 'esbuild';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const server = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const root = resolve(server, '..');
+const entry = resolve(root, 'client/src/world/shape/server.ts');
+// The browser's own compile settings, so both run the same code.
+const tsconfig = resolve(root, 'client/tsconfig.json');
+const outputs = process.argv.includes('--dist') ? ['src/generated', 'dist/generated'] : ['src/generated'];
+
+const result = await build({
+  entryPoints: [entry], bundle: true, platform: 'node', format: 'esm', target: 'node22',
+  external: ['@dimforge/rapier3d-compat'], tsconfig, write: false, metafile: true, legalComments: 'none',
+  logLevel: 'warning',
+});
+const code = result.outputFiles[0].contents;
+for (const out of outputs) {
+  mkdirSync(resolve(server, out), { recursive: true });
+  writeFileSync(resolve(server, out, 'world-shape.js'), code);
+}
+// Every source file the bundle read, so the deploy watch list can be checked against it.
+const inputs = [...Object.keys(result.metafile.inputs).map(p => relative(root, resolve(process.cwd(), p))), 'client/tsconfig.json', 'tsconfig.base.json'].sort();
+writeFileSync(resolve(server, 'src/generated/world-shape.inputs.json'), JSON.stringify(inputs, null, 1) + '\n');
+console.log(`world-shape: ${inputs.length} files, ${(code.length / 1024).toFixed(0)} KB -> ${outputs.join(', ')}`);

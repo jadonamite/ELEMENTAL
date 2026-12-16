@@ -34,6 +34,7 @@ import { AWAKENING, awakeningRefusalLine, COACH_STOPS, currentZone, homeTownByZo
 import { awakeningTerms, tryAwakening } from '../economy/awakeningService.js';
 import { markCoachArrival, leftByCoach, residenceOf, settle, takeCoachArrival, unsettle } from '../economy/coachService.js';
 import { adjacentRegions, HANDOFF_SECONDS, nationalRegion, networkPosition, persistentPosition, REGION_OVERLAP, regionContains, RegionHandoffs, SPAWN_REGION, rememberNationalPosition, resumeAt } from '../net/coordinates.js';
+import { RoomShape } from '../net/world-shape.js';
 
 interface RegionTransfer {
   player: ServerPlayer;
@@ -131,6 +132,8 @@ export class ZoneRoom extends Room {
   clockSpeed = 1;
   private started = 0;
   private disposed = false;
+  /** The zone's solid world, built from the same code as the browser's; null until built, or for a zone without one yet. */
+  shape: RoomShape | null = null;
   private readonly outgoing = new Map<string, RegionTransfer>();
   private readonly incoming = new Map<string, RegionTransfer>();
   /** Each signed-in player's chain news subscription, by session. */
@@ -182,6 +185,7 @@ export class ZoneRoom extends Room {
       this.clockMinute = dayNight.startMinute;
     }
     openZone(zone);
+    void RoomShape.forZone(zone).then(shape => { if (this.disposed) shape?.dispose(); else this.shape = shape; });
     if ((this as unknown as { _listing?: unknown })._listing) {
       void this.setMetadata({ zone });
     }
@@ -195,6 +199,7 @@ export class ZoneRoom extends Room {
       }
       this.clockMinute = (this.clockMinute + (dt / 60) * this.clockSpeed) % cycleMinutes(dayNight);
       this.deliver(this.world.step(dt, this.now()));
+      this.shape?.update([...this.world.players.values()]);
       this.pay(this.economy.drain());
       this.pay(this.forge?.step() ?? []);
       if (this.boss) {
@@ -876,6 +881,7 @@ export class ZoneRoom extends Room {
 
   override onDispose(): void {
     this.disposed = true;
+    this.shape?.dispose(); this.shape = null;
     for (const transfer of this.outgoing.values()) transfer.rollback();
     for (const transfer of this.incoming.values()) transfer.rollback();
     for (const p of this.world.players.values()) {

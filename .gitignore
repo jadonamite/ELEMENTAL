@@ -9,6 +9,9 @@ dist/
 build/
 coverage/
 *.tsbuildinfo
+# The world's shape, bundled for the game server from the client's town files
+server/src/generated/*.js
+server/src/generated/*.json
 *.log
 /contracts/**/target/
 
