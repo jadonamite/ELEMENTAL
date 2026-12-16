@@ -77,9 +77,13 @@ Hit judging (`judge.ts`)
   `new FightSim({ rapier, world, timings: { clips: ROBBER_CLIPS, kinds: ROBBER_TIMINGS } })`. Until then
   `FALLBACK_TIMINGS` is built by the same rule from the clip lengths read from the model files on 16 Dec 2026.
   Anything a table leaves out (husks) is filled from the fallback.
-- Walk map: `Routes` in `routes.ts` (`route(from, to)` returns corners). `client/src/sim-plugs.ts` wraps today's
-  `client/src/life/walk-map.ts` to fit it (the walk map takes three.js vectors, so the wrapper converts). If the walk
-  map choice moves to Recast, the Recast query only has to answer this one call.
+- Walk map: `Routes` in `routes.ts` (`route(from, to)` returns corners; none means walk straight). The walk map
+  choice is Recast at 0.15 m cells (claude/combos-walkmap, docs/walk-map-choice.md). It plugs in as
+  `routes: recastRoutes(new NavMeshQuery(navMesh))`, which asks with the measured settings (4,096 floor shapes per
+  route, not Recast's 256). `recastCells()` gives the robbers' body in Recast's cells (width 3, height 36, step 5 at
+  0.15 m by 0.05 m), since Recast takes cells, not metres. Shared needs no Recast package: whoever builds the mesh
+  adds recast-navigation 0.44.0 and hands the query in. Today's walk map also fits, through `walkMapRoutes` in
+  `client/src/sim-plugs.ts`.
 - World: `FightSim` takes `{ rapier, world }`. It moves bodies, then by default steps the world once per fixed step;
   pass `stepWorld: false` when the room steps it.
 
@@ -91,6 +95,10 @@ Hit judging (`judge.ts`)
   which holds only on the flat arena; anywhere higher a knocked robber never landed.
 
 ## Not covered yet
+
+- Building the navigation mesh. It takes about 0.5 s per 32 m tile, so it is built when the game is deployed and
+  loaded by the server; tiles that change while playing (TERRA walls, plot buildings) are rebuilt off the game loop,
+  and water areas are marked so routes avoid them. That belongs with the server (stage 4).
 
 - Hounds, the river serpent, the world boss and rival fighters (monsters are stage 9).
 - The flat arena's round wall and the arena waves (the arena is removed in stage 6).
