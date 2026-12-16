@@ -42,6 +42,17 @@ test("Sindr's room stands on the browser's walls, only where someone is", async 
   } finally { shape.dispose(); }
 });
 
+test('a world shape that fails to load is logged, and the room runs without one', async () => {
+  const logged: string[] = [];
+  const missing = () => Promise.reject(new Error('Cannot find module world-shape.js'));
+  assert.equal(await RoomShape.load('sindr', m => logged.push(m), missing), null);
+  assert.equal(logged.length, 1);
+  assert.match(logged[0]!, /sindr.*Cannot find module/);
+  // A zone with no shape asks for nothing, so nothing fails.
+  assert.equal(await RoomShape.load('arena', m => logged.push(m), missing), null);
+  assert.equal(logged.length, 1);
+});
+
 test('the deploy copies and watches every file the bundled world reads', () => {
   const inputs: string[] = JSON.parse(readFileSync(new URL('../src/generated/world-shape.inputs.json', import.meta.url), 'utf8'));
   const own = inputs.filter(p => !p.startsWith('node_modules/'));

@@ -185,7 +185,7 @@ export class ZoneRoom extends Room {
       this.clockMinute = dayNight.startMinute;
     }
     openZone(zone);
-    void RoomShape.forZone(zone).then(shape => { if (this.disposed) shape?.dispose(); else this.shape = shape; });
+    void RoomShape.load(zone).then(shape => { if (this.disposed) shape?.dispose(); else this.shape = shape; });
     if ((this as unknown as { _listing?: unknown })._listing) {
       void this.setMetadata({ zone });
     }
