@@ -1,4 +1,3 @@
-import RAPIER from '@dimforge/rapier3d-compat';
 import { BatchedMesh, Group, type Vector3, InstancedBufferGeometry, InstancedMesh, Mesh, Points, type Camera, type Material, type LOD } from 'three';
 import { LEGACY_SINDR_ORIGIN as ORIGIN } from '../../../shared/src/world/ignis/coordinates.js';
 import { groundHeight } from '../../../shared/src/world/ignis/ground.js';
@@ -20,11 +19,10 @@ import { buildLandmark } from './landmarks.js';
 import { buildRockGroupLOD, rockHouse, type RockGroupLOD } from './rock-houses.js';
 import { siteAccess } from './site-access.js';
 import { townHouse } from './style-kit.js';
-import { addShells } from './town-physics.js';
+import { solidsOf, type Solids } from './shape/solids.js';
 
 interface Resident {
   group: Group;
-  colliders: RAPIER.Collider[];
   builder: WorldBuilder;
   lit: boolean;
   extraBuilders?: WorldBuilder[] | undefined;
@@ -71,8 +69,9 @@ export class SettlementStream {
   ];
   private lit: ReadonlySet<string> = new Set();
 
+  /** `offer` hands each loaded settlement's solids to the world's shape stream, which makes them solid. */
   constructor(
-    private readonly world: RAPIER.World,
+    private readonly offer: (id: string, solids: Solids) => void,
     private readonly material: (bucket: Bucket) => Material,
     private readonly low: boolean,
     private readonly lights: SettlementLights,
@@ -170,7 +169,7 @@ export class SettlementStream {
     this.install(landmark.id, builder, group, false);
   }
 
-  /** Fires, lights, props and colliders of a built settlement or landmark, then it joins the scene and the residents. */
+  /** Fires, lights and props of a built settlement or landmark, its solids to the shape stream, then it joins the scene. */
   private install(id: string, builder: WorldBuilder, group: Group, lit: boolean, extraBuilders?: WorldBuilder[], lod?: RockGroupLOD): void {
     if (builder.fires.length) group.add(createFires(builder.fires), createEmbers(builder.embers, this.low ? 6 : 14));
     this.lights.add(builder.emitters);
@@ -179,13 +178,9 @@ export class SettlementStream {
     props.name = 'props';
     group.add(props);
     void this.props(builder.props, props);
-    const colliders = builder.colliders.map(c => this.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(c.hx, c.hy, c.hz).setTranslation(c.x, c.y, c.z)
-        .setRotation(c.q ?? { x: 0, y: Math.sin(c.yaw / 2), z: 0, w: Math.cos(c.yaw / 2) }),
-    ));
-    colliders.push(...addShells(this.world, builder.shells));
     this.group.add(group);
-    this.resident.set(id, { group, colliders, builder, lit, extraBuilders, lod });
+    this.resident.set(id, { group, builder, lit, extraBuilders, lod });
+    this.offer(`settlement:${id}`, solidsOf(builder));
   }
 
   private loadRockGroup(group: RockHouseGroup): void {
@@ -194,15 +189,10 @@ export class SettlementStream {
     container.name = group.id;
     container.add(lod);
     this.lights.add(builder0.emitters);
-    const colliders = builder0.colliders.map(c => this.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(c.hx, c.hy, c.hz).setTranslation(c.x, c.y, c.z)
-        .setRotation(c.q ?? { x: 0, y: Math.sin(c.yaw / 2), z: 0, w: Math.cos(c.yaw / 2) }),
-    ));
-    colliders.push(...addShells(this.world, builder0.shells));
     this.group.add(container);
+    this.offer(`settlement:${group.id}`, solidsOf(builder0));
     this.resident.set(group.id, {
       group: container,
-      colliders,
       builder: builder0,
       lit: false,
       lod,
@@ -212,7 +202,6 @@ export class SettlementStream {
   private unload(id: string): void {
     const content = this.resident.get(id);
     if (!content) return;
-    for (const collider of content.colliders) this.world.removeCollider(collider, false);
     this.lights.remove(content.builder.emitters);
     if (content.extraBuilders) {
       for (const b of content.extraBuilders) this.lights.remove(b.emitters);

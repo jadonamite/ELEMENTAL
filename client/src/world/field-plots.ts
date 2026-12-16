@@ -1,14 +1,16 @@
-import RAPIER from '@dimforge/rapier3d-compat';
 import type { Group, Material, Mesh, Scene } from 'three';
 import { seeded, WorldBuilder, type Bucket, type Emitter } from './builder.js';
 import { createFires, createSmoke } from './effects.js';
 import { drawPlot, plotKey, type PlotView } from './plot-buildings.js';
 import type { PlaceProps } from './zone.js';
+import { solidsOf } from './shape/solids.js';
+import type { ShapeStream } from './shape/stream.js';
 
 /** What the field's plots need from the zone: where to draw, the physics, the town's materials and props. */
 export interface FieldPlotsHost {
   scene: Scene;
-  world: RAPIER.World;
+  /** The zone's shape stream; each plot's solids are a runtime shape in it. */
+  shapes: ShapeStream;
   material(bucket: Bucket): Material;
   placeProps: PlaceProps;
   /** The lights of everything raised on the plots, for the zone's light pool. */
@@ -23,7 +25,6 @@ interface Drawn {
   own: Mesh[];
   /** Its fire and smoke, whose materials are its own too. */
   fx: Mesh[];
-  colliders: RAPIER.Collider[];
   emitters: Emitter[];
 }
 
@@ -77,17 +78,16 @@ export class FieldPlots {
     for (const m of fx) group.add(m);
     if (b.props.length) void this.host.placeProps(b.props, group);
     this.host.scene.add(group);
-    const colliders = b.colliders.map((c) => this.host.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(c.hx, c.hy, c.hz).setTranslation(c.x, c.y, c.z)
-        .setRotation(c.q ?? { x: 0, y: Math.sin(c.yaw / 2), z: 0, w: Math.cos(c.yaw / 2) })));
-    return { key, group, own: made, fx, colliders, emitters: [...b.emitters] };
+    // A plot's solid blocks; its roofs are drawn only.
+    this.host.shapes.add(`plot:${p.id}`, { ...solidsOf(b), shells: [] });
+    return { key, group, own: made, fx, emitters: [...b.emitters] };
   }
 
   private clear(id: string): void {
     const d = this.drawn.get(id);
     if (!d) return;
     this.drawn.delete(id);
-    for (const c of d.colliders) this.host.world.removeCollider(c, false);
+    this.host.shapes.remove(`plot:${id}`);
     this.host.scene.remove(d.group);
     // The town's surfaces and props are shared, so only what this plot made is freed.
     for (const m of d.own) m.geometry.dispose();

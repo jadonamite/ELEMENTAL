@@ -1,4 +1,3 @@
-import RAPIER from '@dimforge/rapier3d-compat';
 import {
   Box3, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, FogExp2,
   Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion,
@@ -12,6 +11,7 @@ import { nationalRoadAt } from '../../../shared/src/world/ignis/routes.js';
 import { SETTLEMENT_PRECINCTS } from '../../../shared/src/world/ignis/settlements.js';
 import { settlementSiteClear } from '../../../shared/src/world/ignis/settlement-sites.js';
 import { seeded, type Part } from './builder.js';
+import { noSolids, type Solids } from './shape/solids.js';
 import { rockHouseClear } from './rock-houses.js';
 import { terrainAir } from './national-view.js';
 import { existingTree } from './trees.js';
@@ -38,13 +38,14 @@ export interface NationalForestOptions {
   bark: Material;
   low: boolean;
   fog?: FogExp2;
-  world?: RAPIER.World;
+  /** Hands each near cell's trunks to the world's shape stream, which makes them solid. */
+  offer?: (id: string, solids: Solids) => void;
   origin?: Point3;
 }
 export interface NationalForest {
   group: Group;
   /** Live totals of what is planted round the hero. */
-  stats: { cells: number; stems: number; colliders: number; far: number };
+  stats: { cells: number; stems: number; far: number };
   update(near: ReadonlyMap<string, ResidentCell>, mid?: ReadonlyMap<string, ResidentCell>, localPosition?: Point3): void;
   /** Plants every distant cell round a point ahead of play, a few milliseconds at a time; `update` then only builds them. */
   plantAround(localPosition: Point3): Promise<void>;
@@ -72,6 +73,21 @@ export const GROWTH: Partial<Record<LandType, { density: number; mix: readonly (
 const weights = new Float32Array(LAND_COUNT);
 
 /** Pure global placements for one terrain cell, read from the shared land map so trees stand on their own colour. */
+/** Trunk height and radius at scale 1 for each kind that bodies stop at; saplings are walked through. */
+export const TRUNK: Partial<Record<ForestKind, [number, number]>> = { stump: [0.9, 0.4], snag: [8, 0.3], pine: [12, 0.3], ginkgo: [4, 0.3], maple: [3, 0.26] };
+
+/** The trunks of a cell's trees as upright cylinders in a scene whose origin stands at `origin`. */
+export function trunkSolids(spots: readonly ForestSpot[], origin: Point3): Solids {
+  const solids = noSolids();
+  for (const spot of spots) {
+    const trunk = TRUNK[spot.kind];
+    if (!trunk) continue;
+    const height = trunk[0] * spot.scale, radius = trunk[1] * spot.scale;
+    solids.cylinders.push({ x: spot.x - origin.x, y: spot.y - origin.y + height / 2, z: spot.z - origin.z, halfHeight: height / 2, radius });
+  }
+  return solids;
+}
+
 export function nationalForestCell(ix: number, iz: number): readonly ForestSpot[] {
   if (!Number.isInteger(ix) || !Number.isInteger(iz)) throw new Error('Forest cell indices must be integers');
   if (ix < 0 || iz < 0 || ix * SIZE >= IGNIS.width || iz * SIZE >= IGNIS.depth) return [];
@@ -255,9 +271,9 @@ function stumpKit(bark: Material): Part[] {
   return [{ geometry: merge([...wood, cap]), material: bark, castShadow: false, name: 'national-stump' }];
 }
 
-/** Cell meshes and nearby collision share one owner; all positions remain in nation-global metres. */
+/** Cell meshes, and each near cell's trunks handed to the shape stream; all positions remain in nation-global metres. */
 export async function createNationalForest(options: NationalForestOptions): Promise<NationalForest> {
-  const { bark, low, world, fog } = options;
+  const { bark, low, offer, fog } = options;
   const origin = { ...(options.origin ?? LEGACY_SINDR_ORIGIN) };
   const geometries = new Set<BufferGeometry>(), materials = new Set<Material>(), textures = new Set<Texture>();
   const disposeResources = (): void => {
@@ -295,17 +311,12 @@ export async function createNationalForest(options: NationalForestOptions): Prom
   };
   for (const kit of Object.values(kits)) for (const parts of Object.values(kit)) for (const part of parts ?? []) geometries.add(part.geometry);
   const group = new Group(); group.name = 'ignis-national-forest';
-  const chunks = new Map<string, ForestChunk>(), colliders = new Map<string, RAPIER.Collider>();
-  const stats = { cells: 0, stems: 0, colliders: 0, far: 0 };
+  const chunks = new Map<string, ForestChunk>();
+  const stats = { cells: 0, stems: 0, far: 0 };
   let disposed = false;
   const destroyChunk = (chunk: ForestChunk): void => {
     chunk.group.removeFromParent();
     for (const instance of chunk.instances) instance.dispose();
-    for (const spot of chunk.spots) {
-      const collider = colliders.get(spot.id);
-      if (world && collider) world.removeCollider(collider, false);
-      colliders.delete(spot.id);
-    }
   };
   const build = (ix: number, iz: number, tier: Tier, spots: readonly ForestSpot[]): ForestChunk => {
     const owner = new Group(), cx = (ix + 0.5) * SIZE, cz = (iz + 0.5) * SIZE;
@@ -332,7 +343,6 @@ export async function createNationalForest(options: NationalForestOptions): Prom
     group.add(owner);
     return { group: owner, spots, tier, instances };
   };
-  const COLLIDER: Partial<Record<ForestKind, [number, number]>> = { stump: [0.9, 0.4], snag: [8, 0.3], pine: [12, 0.3], ginkgo: [4, 0.3], maple: [3, 0.26] };
   // Distant trees are painted cards. A cell of cards is too small to be worth its own draw, so cards are drawn in
   // blocks of BLOCK x BLOCK cells: one draw per tree kind per block.
   const farSpots = new Map<string, readonly ForestSpot[]>(), blocks = new Map<string, { signature: string; chunk: ForestChunk }>();
@@ -370,6 +380,7 @@ export async function createNationalForest(options: NationalForestOptions): Prom
         const spots = old?.spots ?? farSpots.get(key) ?? nationalForestCell(entry.cell.ix, entry.cell.iz);
         if (old) destroyChunk(old);
         chunks.set(key, build(entry.cell.ix, entry.cell.iz, entry.tier, spots));
+        if (entry.tier === 'near') offer?.(`forest:${key}`, trunkSolids(spots, origin));
       }
       // Distant cells are planted a few at a time.
       let budget = 3;
@@ -392,28 +403,15 @@ export async function createNationalForest(options: NationalForestOptions): Prom
       for (const chunk of chunks.values()) {
         if (chunk.spots.length) stats.cells++;
         stats.stems += chunk.spots.length;
-        if (!world || chunk.tier !== 'near' || !localPosition) continue;
-        for (const spot of chunk.spots) {
-          const solid = COLLIDER[spot.kind];
-          if (!solid) continue;
-          const old = colliders.get(spot.id);
-          const within = Math.hypot(localPosition.x + origin.x - spot.x, localPosition.z + origin.z - spot.z) < 80;
-          if (within && !old) {
-            const height = solid[0] * spot.scale, radius = solid[1] * spot.scale;
-            colliders.set(spot.id, world.createCollider(RAPIER.ColliderDesc.cylinder(height / 2, radius)
-              .setTranslation(spot.x - origin.x, spot.y - origin.y + height / 2, spot.z - origin.z)));
-          } else if (old && !within) { world.removeCollider(old, false); colliders.delete(spot.id); }
-        }
       }
       for (const spots of farSpots.values()) { if (spots.length) stats.cells++; stats.stems += spots.length; stats.far += spots.length; }
-      stats.colliders = colliders.size;
     },
     dispose() {
       if (disposed) return; disposed = true;
       for (const chunk of chunks.values()) destroyChunk(chunk);
       for (const block of blocks.values()) destroyChunk(block.chunk);
       chunks.clear(); blocks.clear(); farSpots.clear(); group.removeFromParent(); disposeResources();
-      stats.cells = 0; stats.stems = 0; stats.colliders = 0; stats.far = 0;
+      stats.cells = 0; stats.stems = 0; stats.far = 0;
     },
   };
 }

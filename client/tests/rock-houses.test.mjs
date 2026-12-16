@@ -16,6 +16,8 @@ import { SETTLEMENT_PRECINCTS, settlementCells } from '../../shared/dist/world/i
 import { WorldBuilder, seeded } from '../src/world/builder.js';
 import { buildRockGroupLOD, rockHouse } from '../src/world/rock-houses.js';
 import { SettlementStream } from '../src/world/settlements.js';
+import { ShapeStream } from '../src/world/shape/stream.ts';
+import { settlementSource, SINDR_FRAME } from '../src/world/shape/sindr.ts';
 
 test('Every ROCK_HOUSE_SITES entry passes checkRockHouseSite', () => {
   assert.ok(ROCK_HOUSE_SITES.length > 0, 'ROCK_HOUSE_SITES must not be empty');
@@ -357,8 +359,13 @@ test('LOD: BatchedMesh visibility and draw-call count with houses near, far, and
 test('SettlementStream: loading and unloading Cinderpit and Mine Hamlet leaves no colliders behind', async () => {
   await RAPIER.init();
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  const shapes = new ShapeStream(world, { frame: SINDR_FRAME });
+  shapes.addSource(settlementSource(true));
+  // The scene points that keep each cell list near: the middle of its first cell.
+  const pointIn = (cells) => { const [ix, iz] = cells[0].split(':').map(Number); return { x: (ix + 0.5) * 256 - ORIGIN.x, z: (iz + 0.5) * 256 - ORIGIN.z }; };
+  const away = { x: -40000, z: -40000 };
   const stream = new SettlementStream(
-    world,
+    (id, solids) => shapes.offer(id, solids),
     () => new MeshBasicMaterial(),
     false,
     { add: () => {}, remove: () => {} },
@@ -373,12 +380,14 @@ test('SettlementStream: loading and unloading Cinderpit and Mine Hamlet leaves n
   const cinderpitCellMap = new Map(cinderpitCells.map(k => [k, true]));
 
   stream.update(cinderpitCellMap);
+  shapes.update([pointIn(cinderpitCells)]);
   assert.ok(stream.places.includes('ignis:settlement:cinderpit'));
   const cinderpitColliders = world.colliders.len();
   assert.ok(cinderpitColliders > 0, 'Cinderpit must register colliders');
 
   // Unload Cinderpit
   stream.update(new Map());
+  shapes.update([away]);
   assert.equal(stream.places.length, 0);
   assert.equal(world.colliders.len(), 0, 'Unloading Cinderpit must leave zero colliders in physics world');
 
@@ -389,12 +398,14 @@ test('SettlementStream: loading and unloading Cinderpit and Mine Hamlet leaves n
   const hamletCellMap = new Map(hamletCells.map(k => [k, true]));
 
   stream.update(hamletCellMap);
+  shapes.update([pointIn(hamletCells)]);
   assert.ok(stream.places.includes('mine-hamlet'));
   const hamletColliders = world.colliders.len();
   assert.ok(hamletColliders > 0, 'Mine hamlet must register colliders');
 
   // Unload Mine Hamlet
   stream.update(new Map());
+  shapes.update([away]);
   assert.equal(stream.places.length, 0);
   assert.equal(world.colliders.len(), 0, 'Unloading Mine Hamlet must leave zero colliders in physics world');
 

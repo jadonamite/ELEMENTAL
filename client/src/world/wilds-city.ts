@@ -11,6 +11,8 @@ import { lampPost, parkedCart } from './street.js';
 import { createPlants } from './trees.js';
 import { bench, firewood, planter, washingLine } from './walls.js';
 import { createCityWall } from './wilds-wall.js';
+import { cellSource } from './shape/sources.js';
+import type { ShapeStream } from './shape/stream.js';
 
 /**
  * Chromara round the walker in the open world: its houses in full near at hand, as plain blocks and roofs out to the
@@ -156,7 +158,8 @@ export function boat(b: WorldBuilder, x: number, z: number, yaw: number, water: 
   b.at(0, 0, 0);
 }
 
-export interface CityStreamOptions { lift?: number; quarter?: boolean }
+/** `shapes` takes the outer wall's solids (the wall is built with the quarter). */
+export interface CityStreamOptions { lift?: number; quarter?: boolean; shapes?: ShapeStream }
 
 export function createCityStream(scene: Scene, world: RAPIER.World, material: (bucket: Bucket) => Material, low: boolean,
   options: CityStreamOptions = {}): CityStream {
@@ -265,8 +268,8 @@ export function createCityStream(scene: Scene, world: RAPIER.World, material: (b
   };
 
   // --- The outer wall and its gates -------------------------------------------------------------------------------------
-  const wall = withQuarter ? createCityWall(world, material('ashlar_stone_blocks'), material('roof_tile_red')) : null;
-  if (wall) group.add(wall.group);
+  const wall = withQuarter ? createCityWall(material('ashlar_stone_blocks'), material('roof_tile_red')) : null;
+  if (wall) { group.add(wall.group); options.shapes?.addSource(cellSource('city-wall', { x: 0, z: 0 }, wall.solids)); }
 
   // --- The Edict Quarter, raised on the rock when the walker comes near ----------------------------------------------
   let quarter: { group: Group; colliders: RAPIER.Collider[] } | null = null;
@@ -293,7 +296,6 @@ export function createCityStream(scene: Scene, world: RAPIER.World, material: (b
     posts: () => [...near.values()].flatMap(c => c.posts),
     update(x, z) {
       const inCity = Math.hypot(x, z) < CHROMARA_CITY.radius + 2500;
-      wall?.update(x, z);
       if (withQuarter && !quarter && Math.hypot(x, z) < 1800) raiseQuarter();
       const ix = Math.floor(x / NEAR_CELL), iz = Math.floor(z / NEAR_CELL), nearKey = `${ix}:${iz}`;
       if (nearKey !== atNear) {

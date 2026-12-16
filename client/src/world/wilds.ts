@@ -5,7 +5,8 @@ import type { StreetArea } from '../life/town-manager.js';
 import type { CrowdNation } from '../life/crowd.js';
 import { createWaterMaterial } from './effects.js';
 import { createWalledTown } from './walled-town.js';
-import { createBridges } from './wilds-bridges.js';
+import { bridgeSolids, createBridges } from './wilds-bridges.js';
+import { cellSource } from './shape/sources.js';
 import { createCityStream } from './wilds-city.js';
 import { createCountryStream } from './wilds-country.js';
 import { createSeaTraffic } from './sea-traffic.js';
@@ -55,7 +56,7 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
       dayGround: new Color(0x8d826c), nightGround: new Color(0x22201a),
       dayFog: new Color(0xc4d0d8), duskFog: new Color(0xe3bf98), nightFog: new Color(0x161a24),
     },
-    extras: ({ scene, world, surface, material, low, placeProps, lights }) => {
+    extras: ({ scene, world, shapes, surface, material, low, placeProps, lights }) => {
       const terrain = new WildsTerrain(scene, world, surface('dirt_verge') as MeshStandardMaterial,
         surface('basalt_rock_face') as MeshStandardMaterial, material('fresh_water'), low);
       terrain.prime(spawn.x, spawn.z);
@@ -65,10 +66,11 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
       const sea = new Mesh(new PlaneGeometry(14000, 14000, 1, 1).rotateX(-Math.PI / 2), seaMaterial);
       sea.name = 'sea'; sea.receiveShadow = true; sea.position.set(spawn.x, 0, spawn.z);
       scene.add(sea);
-      const bridges = createBridges(world, surface('worn_flagstones'), surface('ashlar_stone_blocks'));
+      const bridges = createBridges(surface('worn_flagstones'), surface('ashlar_stone_blocks'));
       scene.add(bridges.group);
-      bridges.update(spawn.x, spawn.z);
-      const city = createCityStream(scene, world, material, low);
+      shapes.addSource(cellSource('bridges', { x: 0, z: 0 }, bridgeSolids()));
+      const city = createCityStream(scene, world, material, low, { shapes });
+      shapes.update([spawn]); shapes.settle();
       city.update(spawn.x, spawn.z);
       // The country between: woods, brush and boulders of each land, waystones and hamlets along the roads.
       const country = createCountryStream(scene, world, material, low, { placeProps, lights });
@@ -100,7 +102,7 @@ export function createWilds(canvas: HTMLCanvasElement, spawn: WildsSpawn): Promi
       return {
         update(dt, focus) {
           terrain.update(focus.x, focus.z);
-          bridges.update(focus.x, focus.z);
+          shapes.update([focus]);
           city.update(focus.x, focus.z);
           country.update(focus.x, focus.z);
           homes.update(focus.x, focus.z);

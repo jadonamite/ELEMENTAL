@@ -66,15 +66,16 @@ import { MINE_LENGTH, MINE_MAX_GRADE, minePointAt, VOLCANO, waterHeight } from '
 import { LEGACY_SINDR_ORIGIN as ORIGIN } from '../../../shared/src/world/ignis/coordinates.js';
 import { waterAt } from '../../../shared/src/world/ignis/market-slice.js';
 import { LOOKS, SurfaceLibrary, worldUv, type Surface } from './materials.js';
-import { buildSindr, sindrGround, SPAWN } from './sindr.js';
+import { SPAWN } from './sindr.js';
 import { createPlants } from './trees.js';
-import { addTownPhysics } from './town-physics.js';
-import { buildSindrScene } from './sindr-scene.js';
+import { buildSindrScene, sindrSceneGround } from './sindr-scene.js';
+import { sindrShapeSources, SINDR_FRAME } from './shape/sindr.js';
+import { solidsOf, type Solids } from './shape/solids.js';
+import { ShapeStream } from './shape/stream.js';
 import { installSpecularAA } from '../env/specular-aa.js';
 import { installHaze } from './haze.js';
 import { inTurn, warm } from './warmup.js';
-import { terraceTestAreas } from './terrace-test.js';
-import { buildStyleStreet, STYLES, type StreetStyle } from './style-streets.js';
+import { STYLES, type StreetStyle } from './style-streets.js';
 import { ResolutionGovernor } from '../env/resolution.js';
 
 export { SPAWN } from './sindr.js';
@@ -227,16 +228,16 @@ export async function createZone(canvas: HTMLCanvasElement): Promise<Zone> {
   const terraceTest = params.has('terraceTest');
   const styleParam = params.get('style') as StreetStyle | null;
   const style = styleParam && STYLES.includes(styleParam) ? styleParam : null;
-  // The town's built ground (terraces, flights, the keep road) and any trial street's are collected on a
-  // scratch build first, so the terrain is shaped to them before they are built.
-  const townAreas = buildSindr(new WorldBuilder());
-  const styleAreas = style ? buildStyleStreet(style, new WorldBuilder()) : [];
   const legacyEast = params.has('legacyEast');
-  const built = sindrGround([...townAreas, ...(terraceTest ? terraceTestAreas() : []), ...styleAreas], legacyEast);
-  const ground = (x: number, z: number): number => surfaceAt(x, z, built);
+  const trials = { legacyEast, roofTest: params.has('roofTest'), terraceTest, style };
+  // The terrain is shaped to the town's built ground before the town is built.
+  const { built, height: ground } = sindrSceneGround(trials);
+  // Every solid of the scene goes into the physics world through this one stream, as on the game server.
+  const shapes = new ShapeStream(world, { frame: SINDR_FRAME });
+  const offer = (id: string, solids: Solids): void => shapes.offer(id, solids);
   const landMap = createLandMap();
   const terrainMat = groundLayer(terrainAir(slopeBlend(lib.get('ash_cinder_ground'), lib.get('basalt_rock_face'), landMap), fog), 0.002);
-  const stream = new TerrainStream(world, ground, scene, terrainMat, low);
+  const stream = new TerrainStream(shapes, ground, scene, terrainMat, low);
   stream.initialize(SPAWN.x, SPAWN.z);
   stream.startWorker({
     x0: Math.min(...built.areas.map(a => a.bounds.x0)), x1: Math.max(...built.areas.map(a => a.bounds.x1)),
@@ -273,10 +274,10 @@ export async function createZone(canvas: HTMLCanvasElement): Promise<Zone> {
   updateNationalRoads(stream.near.cells);
   const turning = new Mesh(new CircleGeometry(22, 40).rotateX(-Math.PI / 2), roadMaterial);
   turning.position.set(10500 - ORIGIN.x, 740 - ORIGIN.y + 0.08, 7000 - ORIGIN.z); turning.name = 'cinderpit-turning-area'; scene.add(turning);
-  const nationalForest = await createNationalForest({ renderer, bark: lib.get('charred_timber_beams'), low, fog, world, origin: ORIGIN });
+  const nationalForest = await createNationalForest({ renderer, bark: lib.get('charred_timber_beams'), low, fog, offer, origin: ORIGIN });
   scene.add(nationalForest.group);
   // The march road and far way bridges off IGNIS's coasts, out over the straits to the open world.
-  const bridges = createBridges(world, lib.get('worn_flagstones'), lib.get('ashlar_stone_blocks'),
+  const bridges = createBridges(lib.get('worn_flagstones'), lib.get('ashlar_stone_blocks'),
     { x: ZONE_ORIGINS.sindr.x, y: ZONE_Y.sindr, z: ZONE_ORIGINS.sindr.z }, (x, z) => fromIgnis(x, z) > -2500);
   scene.add(bridges.group);
   nationalForest.update(stream.near.cells, stream.mid.cells, SPAWN);
@@ -323,7 +324,7 @@ export async function createZone(canvas: HTMLCanvasElement): Promise<Zone> {
   // The town.
   const builder = new WorldBuilder({ low });
   // The town, the Lord's coach to Chromara at the East Gate, and the lands east of it; the server builds its solids from the same plans.
-  buildSindrScene(builder, { legacyEast, roofTest: params.has('roofTest'), terraceTest, style });
+  buildSindrScene(builder, trials);
   const glows: Record<string, Material> = {
     window: createWindowMaterial(), forge: createForgeMaterial(), lava: createLavaMaterial(), ao: createAoMaterial(),
     wet: createWetMaterial(), water: createWaterMaterial(), fresh_water: createWaterMaterial('fresh'), paper: createPaperMaterial(),
@@ -331,7 +332,7 @@ export async function createZone(canvas: HTMLCanvasElement): Promise<Zone> {
   // The nearest lights: the town's braziers and lamps, plus those of whichever settlements are loaded.
   const pool = new LightPool(scene, builder.emitters, low ? 2 : 3);
   const placeProps = propKit(renderer, low, lib.get('blackened_rusted_iron'));
-  const settlements = new SettlementStream(world, bucket => glows[bucket] ?? lib.get(bucket as Surface), low, pool, placeProps);
+  const settlements = new SettlementStream(offer, bucket => glows[bucket] ?? lib.get(bucket as Surface), low, pool, placeProps);
   scene.add(settlements.group);
   // Every streamed settlement seen from afar, built from the same plan as its near build.
   const far = farSettlements(settlements.plans(), fog, low, params.has('farDebug'));
@@ -339,17 +340,18 @@ export async function createZone(canvas: HTMLCanvasElement): Promise<Zone> {
   if (debug) Object.assign(win.elements!, { far });
   settlements.update(stream.near.cells);
   if (debug) Object.assign(map, { settlements });
-  const quarry = new NationalQuarryStream({ world, material: bucket => glows[bucket] ?? lib.get(bucket as Surface), low, origin: ORIGIN, height: ground });
+  const quarry = new NationalQuarryStream({ offer, material: bucket => glows[bucket] ?? lib.get(bucket as Surface), low, origin: ORIGIN, height: ground });
   scene.add(quarry.group);
   quarry.update(stream.near.cells);
   if (debug) Object.assign(map, { quarry });
-  const waterworks = new NationalWaterworksStream(world, bucket => glows[bucket] ?? lib.get(bucket as Surface), low);
+  const waterworks = new NationalWaterworksStream(offer, bucket => glows[bucket] ?? lib.get(bucket as Surface), low);
   scene.add(waterworks.group);
   waterworks.update(stream.near.cells);
   if (debug) Object.assign(map, { waterworks });
   const town = builder.build((bucket: Bucket) => glows[bucket] ?? lib.get(bucket as Surface));
   scene.add(town);
-  addTownPhysics(world, null, builder.colliders, builder.shells);
+  for (const source of sindrShapeSources({ trials, town: solidsOf(builder), height: ground, offered: true })) shapes.addSource(source);
+  shapes.update([SPAWN]); shapes.settle();
   if (params.has('debug') && params.has('showColliders')) scene.add(colliderLines(builder.colliders));
   world.step();
 
@@ -417,17 +419,18 @@ export async function createZone(canvas: HTMLCanvasElement): Promise<Zone> {
       market: [...builder.browse, ...builder.posts.filter(post => post.kind === 'keeper')].map(spot => new Vector3(spot.x, spot.y, spot.z)),
       forge: builder.posts.filter(post => post.kind === 'smith').map(post => new Vector3(post.x, post.y, post.z)),
     },
-    physics: { world, step: () => world.step(), dispose: () => world.free() },
+    physics: { world, shapes, step: () => world.step(), dispose: () => { shapes.dispose(); world.free(); } },
     follow(point) { followed = point; },
-    prepareAt: (x, z) => { bridges.update(x, z); return stream.prepare(x, z); },
+    prepareAt: async (x, z) => { await stream.prepare(x, z); shapes.update([{ x, z }, SPAWN]); world.step(); },
     groundStep(controller) {
       const ready = stream.guard(controller);
-      bridges.update(controller.position.x, controller.position.z);
       settlements.update(stream.near.cells);
       quarry.update(stream.near.cells);
       waterworks.update(stream.near.cells);
       updateNationalRoads(stream.near.cells);
       nationalForest.update(stream.near.cells, stream.mid.cells, controller.position);
+      // The town round the gate stays solid while the hero travels, for the people who live there.
+      shapes.update([controller.position, SPAWN]);
       cover.update(controller.position);
       landAir.update(controller.position);
       return ready;

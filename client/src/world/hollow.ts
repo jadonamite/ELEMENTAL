@@ -39,6 +39,7 @@ import { installHaze } from './haze.js';
 import { createSky } from './landscape.js';
 import { SurfaceLibrary, type Surface } from './materials.js';
 import { addTownPhysics } from './town-physics.js';
+import { ShapeStream } from './shape/stream.js';
 import { inTurn, warm } from './warmup.js';
 import { ResolutionGovernor } from '../env/resolution.js';
 import { GRADE_SHADER, propKit, type Zone } from './zone.js';
@@ -121,6 +122,7 @@ export async function createHollow(canvas: HTMLCanvasElement): Promise<Zone> {
   await RAPIER.init();
   const world = new RAPIER.World({ x: 0, y: -balance.controller.gravity, z: 0 });
   world.timestep = balance.controller.fixedStep;
+  const shapes = new ShapeStream(world);
 
   const lib = new SurfaceLibrary(renderer, low ? '1k' : '2k');
   const builder = new WorldBuilder({ low });
@@ -178,7 +180,7 @@ export async function createHollow(canvas: HTMLCanvasElement): Promise<Zone> {
   let last = performance.now();
   return {
     scene, camera, renderer, clock,
-    physics: { world, step: () => world.step(), dispose: () => world.free() },
+    physics: { world, shapes, step: () => world.step(), dispose: () => { shapes.dispose(); world.free(); } },
     ready,
     sharpen: () => lib.sharpen((texture) => renderer.initTexture(texture)),
     posts: builder.posts,

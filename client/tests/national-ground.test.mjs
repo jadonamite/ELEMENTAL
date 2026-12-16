@@ -5,6 +5,16 @@ import { MeshBasicMaterial, Scene, Vector3 } from 'three';
 import { TerrainStream } from '../src/world/terrain-stream.ts';
 import { nationalSurface, surfaceAt } from '../src/world/landscape.ts';
 import { Levels, rectArea } from '../src/world/levels.ts';
+import { ShapeStream } from '../src/world/shape/stream.ts';
+import { groundSource, SINDR_FRAME } from '../src/world/shape/sindr.ts';
+
+/** A physics world whose shape stream takes the terrain's offered ground cells. */
+function shaped() {
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  const shapes = new ShapeStream(world, { frame: SINDR_FRAME });
+  shapes.addSource(groundSource(nationalSurface, true));
+  return { world, shapes };
+}
 
 test('built ground keeps canal beds and releases the national field at the six metre seam', () => {
   const built = new Levels([rectArea('bed', { x0: 0, x1: 4, z0: 0, z1: 4 }, 0, -3)]);
@@ -13,12 +23,12 @@ test('built ground keeps canal beds and releases the national field at the six m
   assert.ok(Math.abs(surfaceAt(10 - 1e-4, 2, built) - surfaceAt(10 + 1e-4, 2, built)) < 0.001);
 });
 
-test('initialize pins town collision that survives eviction; streaming cells are disposed', async () => {
+test('the town ground stays solid while the hero travels; streamed cells are drawn and dropped', async () => {
   await RAPIER.init();
-  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-  const material = new MeshBasicMaterial(), stream = new TerrainStream(world, nationalSurface, new Scene(), material, false);
+  const { world, shapes } = shaped();
+  const material = new MeshBasicMaterial(), stream = new TerrainStream(shapes, nationalSurface, new Scene(), material, false);
   try {
-    stream.initialize(225, 0); world.step();
+    stream.initialize(225, 0); shapes.update([{ x: 225, z: 0 }]); world.step();
     assert.equal(stream.near.step, 2);
     assert.equal(stream.near.cells.size, 9);
     const initialColliders = world.colliders.len();
@@ -30,20 +40,22 @@ test('initialize pins town collision that survives eviction; streaming cells are
       assert.ok(hit, `ground under ${x}`);
       assert.ok(Math.abs(y + 10 - hit.timeOfImpact - y) < 0.02);
     }
-    // Eviction removes cell entries but pinned town colliders survive for the hero's return.
+    // Eviction removes the drawn cells; the shape stream keeps the town's ground for the people who live there.
     stream.request(3200, -2300);
+    shapes.update([{ x: 3200, z: -2300 }, { x: 225, z: 0 }]);
     assert.equal(stream.near.cells.size, 0, 'cell entries evicted');
-    assert.equal(world.colliders.len(), 9, 'pinned town colliders retained');
+    assert.equal(world.colliders.len(), 9, 'town ground retained');
+    assert.ok(shapes.stats.waiting > 0, 'the far cells wait for their drawn height fields');
     assert.equal(stream.has(3200, -2300), false, 'distant cell not yet streamed');
   } finally { stream.dispose(); material.dispose(); world.free(); }
 });
 
 test('guard always returns true; movement is bounded by physical frontier, not by resets', async () => {
   await RAPIER.init();
-  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-  const material = new MeshBasicMaterial(), stream = new TerrainStream(world, nationalSurface, new Scene(), material, false);
+  const { world, shapes } = shaped();
+  const material = new MeshBasicMaterial(), stream = new TerrainStream(shapes, nationalSurface, new Scene(), material, false);
   try {
-    stream.initialize(225, 0); world.step();
+    stream.initialize(225, 0); shapes.update([{ x: 225, z: 0 }]); world.step();
     const controller = { position: new Vector3(225, 0, 0) };
     // Guard never resets position; it returns true and relies on physical barriers.
     const result = stream.guard(controller);
@@ -54,10 +66,10 @@ test('guard always returns true; movement is bounded by physical frontier, not b
 
 test('worker failure increments status, retries up to the limit, then stops', async () => {
   await RAPIER.init();
-  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  const { world, shapes } = shaped();
   const material = new MeshBasicMaterial();
   let workerCount = 0;
-  const stream = new TerrainStream(world, nationalSurface, new Scene(), material, false, {
+  const stream = new TerrainStream(shapes, nationalSurface, new Scene(), material, false, {
     retryLimit: 1,
     workerFactory: () => {
       workerCount++;
@@ -69,7 +81,7 @@ test('worker failure increments status, retries up to the limit, then stops', as
     },
   });
   try {
-    stream.initialize(225, 0); world.step();
+    stream.initialize(225, 0); shapes.update([{ x: 225, z: 0 }]); world.step();
     // Move far enough to trigger streaming jobs.
     stream.request(3200, -2300);
     // Start the worker; it will fail on postMessage and retry.
@@ -85,12 +97,12 @@ test('worker failure increments status, retries up to the limit, then stops', as
 
 test('dispose cleans up all colliders, cells, and frontier barriers', async () => {
   await RAPIER.init();
-  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-  const material = new MeshBasicMaterial(), stream = new TerrainStream(world, nationalSurface, new Scene(), material, false);
+  const { world, shapes } = shaped();
+  const material = new MeshBasicMaterial(), stream = new TerrainStream(shapes, nationalSurface, new Scene(), material, false);
   try {
-    stream.initialize(225, 0); world.step();
+    stream.initialize(225, 0); shapes.update([{ x: 225, z: 0 }]); world.step();
     assert.equal(world.colliders.len(), 9);
-    stream.dispose();
+    stream.dispose(); shapes.dispose();
     assert.equal(world.colliders.len(), 0, 'all colliders freed on dispose');
     assert.equal(stream.near.cells.size, 0, 'near cells cleared');
     assert.equal(stream.mid.cells.size, 0, 'mid cells cleared');
@@ -99,10 +111,10 @@ test('dispose cleans up all colliders, cells, and frontier barriers', async () =
 
 test('worker timeout increments failure count and re-queues the near job', async () => {
   await RAPIER.init();
-  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  const { world, shapes } = shaped();
   const material = new MeshBasicMaterial();
   // A worker that accepts postMessage but never calls onmessage (simulates a hung worker).
-  const stream = new TerrainStream(world, nationalSurface, new Scene(), material, false, {
+  const stream = new TerrainStream(shapes, nationalSurface, new Scene(), material, false, {
     jobTimeoutMs: 0,  // any in-flight job times out on the very next tick
     bootTimeoutMs: 0, // and a new worker gets no start-up allowance
     retryLimit: 0,    // no retries — one failure is enough to verify the path
@@ -113,7 +125,7 @@ test('worker timeout increments failure count and re-queues the near job', async
     }),
   });
   try {
-    stream.initialize(225, 0); world.step();
+    stream.initialize(225, 0); shapes.update([{ x: 225, z: 0 }]); world.step();
     stream.startWorker({ x0: 0, x1: 500, z0: -200, z1: 200 });
     // Move far from town so there is a pending mid job to dispatch.
     stream.request(3200, -2300);
@@ -128,12 +140,12 @@ test('worker timeout increments failure count and re-queues the near job', async
 
 test('walking across a cell boundary: ground collision exists on both sides', async () => {
   await RAPIER.init();
-  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  const { world, shapes } = shaped();
   const material = new MeshBasicMaterial();
-  const stream = new TerrainStream(world, nationalSurface, new Scene(), material, false);
+  const stream = new TerrainStream(shapes, nationalSurface, new Scene(), material, false);
   try {
     // Initialize around the east gate (225, 0); the 3×3 near ring covers adjacent cells.
-    stream.initialize(225, 0); world.step();
+    stream.initialize(225, 0); shapes.update([{ x: 225, z: 0 }]); world.step();
     assert.equal(stream.near.cells.size, 9, '3×3 near cells present');
     // Find a cell boundary: steps of SIZE=256 m in national coords → cell edge in render coords.
     // Cell ix=Math.floor((225+6550)/256) = Math.floor(26.46) = 26; boundary at ix=27 → x = 27*256-6550 = 362.

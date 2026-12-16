@@ -1,4 +1,3 @@
-import RAPIER from '@dimforge/rapier3d-compat';
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, SphereGeometry, TorusGeometry, Vector3, type Scene } from 'three';
 import { IGNIS_MISSION as M, CHROMARA_MISSION as C, MISSION_COPY as COPY, HOME_MEAL_PRICE, MEAL_ITEM, type MissionEvent } from '../../../shared/src/story/missions.js';
 import type { Loaders } from '../assets/loaders.js';
@@ -12,7 +11,7 @@ import type { DrawingResult } from '../opening.js';
 import './mission-flow.css';
 
 interface Options {
-  scene: Scene; world: RAPIER.World; loaders: Loaders; controller: HeroController;
+  scene: Scene; loaders: Loaders; controller: HeroController;
   notice(text: string): void;
   accountDrawing(drawing: DrawingResult): void;
   changed(snapshot: MissionSnapshot): void;
@@ -41,7 +40,6 @@ export class MissionFlow {
   private returnAt = 0;
   private readonly trail: Vector3[] = [];
   private readonly props = new Group();
-  private readonly coverCollider: RAPIER.Collider;
   private panel: HTMLElement | null = null;
   private lastFocus: HTMLElement | null = null;
   private busy = false;
@@ -75,7 +73,6 @@ export class MissionFlow {
     this.invitationButton.textContent = 'Inspect Arena invitation'; this.invitationButton.hidden = true;
     this.invitationButton.addEventListener('click', () => this.inspectInvitation()); document.body.appendChild(this.invitationButton);
     for (const actor of [this.registrar, this.neri, this.cook, this.master, this.kellan]) void actor.ready.catch(() => opts.notice('A story character could not load. Reload to retry.'));
-    this.coverCollider = opts.world.createCollider(RAPIER.ColliderDesc.cuboid(1.8, 0.75, 0.65).setTranslation(M.cover.x, 0.75, M.cover.z - 1));
     this.buildProps();
     opts.scene.add(this.props);
     this.api.onChange = snapshot => { opts.changed(snapshot); this.invitationButton.hidden = !snapshot.state.flags.arena_ticket_collected; };
@@ -429,13 +426,13 @@ export class MissionFlow {
 
   private buildProps(): void {
     const wood = new MeshStandardMaterial({ color: 0x543728, roughness: 0.95 });
+    // The cover's solid is part of the town's shape (world/shape/sindr.ts).
     const cover = new Mesh(new BoxGeometry(3.6, 1.5, 1.3), wood); cover.position.set(M.cover.x, 0.75, M.cover.z - 1); cover.castShadow = true; this.props.add(cover);
     const basket = new Mesh(new BoxGeometry(0.8, 0.4, 0.6), wood); basket.position.set(183, 0.25, 2.7); basket.rotation.z = 0.5; this.props.add(basket);
   }
 
   dispose(): void {
     this.disposed = true; this.close(); this.api.dispose(); this.registrar.dispose(); this.neri.dispose(); this.cook.dispose(); this.master.dispose(); this.kellan.dispose(); this.invitationButton.remove();
-    this.opts.world.removeCollider(this.coverCollider, true);
     this.props.removeFromParent();
     const geometries = new Set<import('three').BufferGeometry>(), materials = new Set<import('three').Material>();
     this.props.traverse(node => { const mesh = node as Mesh; if (!mesh.isMesh) return; geometries.add(mesh.geometry); for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material); });

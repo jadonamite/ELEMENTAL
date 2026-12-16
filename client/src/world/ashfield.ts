@@ -40,6 +40,7 @@ import { installHaze } from './haze.js';
 import { createSky } from './landscape.js';
 import { SurfaceLibrary, type Surface } from './materials.js';
 import { addTownPhysics } from './town-physics.js';
+import { ShapeStream } from './shape/stream.js';
 import { inTurn, warm } from './warmup.js';
 import { ResolutionGovernor } from '../env/resolution.js';
 import { GRADE_SHADER, propKit, type Zone } from './zone.js';
@@ -127,6 +128,7 @@ export async function createAshfield(canvas: HTMLCanvasElement): Promise<FieldZo
   await RAPIER.init();
   const world = new RAPIER.World({ x: 0, y: -balance.controller.gravity, z: 0 });
   world.timestep = balance.controller.fixedStep;
+  const shapes = new ShapeStream(world);
 
   const lib = new SurfaceLibrary(renderer, low ? '1k' : '2k');
   const builder = new WorldBuilder({ low });
@@ -149,7 +151,7 @@ export async function createAshfield(canvas: HTMLCanvasElement): Promise<FieldZo
   const placeProps = propKit(renderer, low, lib.get('blackened_rusted_iron'));
   const ready = Promise.all([placeProps(builder.props, props), lib.ready()]).then(() => { scene.add(props); });
   const material = (bucket: Bucket): Material => glows[bucket] ?? lib.get(bucket as Surface);
-  const plots = new FieldPlots({ scene, world, material, placeProps, lights: (extra) => pool.setExtra(extra), low });
+  const plots = new FieldPlots({ scene, shapes, material, placeProps, lights: (extra) => pool.setExtra(extra), low });
 
   const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType }));
   composer.addPass(new RenderPass(scene, camera));
@@ -181,7 +183,7 @@ export async function createAshfield(canvas: HTMLCanvasElement): Promise<FieldZo
   let last = performance.now();
   return {
     scene, camera, renderer, clock,
-    physics: { world, step: () => world.step(), dispose: () => world.free() },
+    physics: { world, shapes, step: () => world.step(), dispose: () => { shapes.dispose(); world.free(); } },
     ready,
     plots,
     sharpen: () => lib.sharpen((texture) => renderer.initTexture(texture)),

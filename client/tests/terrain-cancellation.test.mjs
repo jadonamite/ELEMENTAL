@@ -4,6 +4,8 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { MeshBasicMaterial, Scene } from 'three';
 import { TerrainStream, tileGeometry } from '../src/world/terrain-stream.ts';
 import { sampleField } from '../src/world/landscape.ts';
+import { ShapeStream } from '../src/world/shape/stream.ts';
+import { groundSource, SINDR_FRAME } from '../src/world/shape/sindr.ts';
 import { IGNIS, LEGACY_SINDR_ORIGIN as O } from '../../shared/src/world/ignis/coordinates.ts';
 
 const home = { x: 225, z: 0 }, away = { x: 3200, z: -2300 };
@@ -27,7 +29,9 @@ for (const phase of ['queued', 'in flight', 'completed before upload']) {
     const scene = new Scene(), material = new MeshBasicMaterial(), sent = [];
     const worker = { onmessage: null, onerror: null, onmessageerror: null,
       postMessage(message) { if (!message.patch) sent.push(message); }, terminate() {} };
-    const stream = new TerrainStream(world, height, scene, material, false, { workerFactory: () => worker });
+    const shapes = new ShapeStream(world, { frame: SINDR_FRAME });
+    shapes.addSource(groundSource(height, true));
+    const stream = new TerrainStream(shapes, height, scene, material, false, { workerFactory: () => worker });
     try {
       stream.startWorker({ x0: 0, x1: 2, z0: 0, z1: 2 });
       stream.request(home.x, home.z);
@@ -41,6 +45,7 @@ for (const phase of ['queued', 'in flight', 'completed before upload']) {
       stream.request(away.x, away.z);
       if (phase === 'in flight') worker.onmessage({ data: result(stale) });
       stream.tick(away.x, away.z);
+      shapes.update([away]);
       assert.equal(stream.near.cells.size + stream.mid.cells.size, 0, 'cancelled result never becomes a resident cell');
       assert.equal(world.colliders.len(), 0, 'cancelled result never creates collision');
       for (const tier of [stream.near, stream.mid]) for (const slot of tier.slots) {
@@ -57,6 +62,7 @@ for (const phase of ['queued', 'in flight', 'completed before upload']) {
         worker.onmessage({ data: result(job) });
         stream.tick(away.x, away.z);
       }
+      shapes.update([away]);
       const midJobs = sent.slice(phase === 'queued' ? 0 : 1).filter(job => job.step === stream.mid.step).length;
       assert.ok(stream.idle, 'no work left after the replacement ring');
       assert.equal(stream.near.cells.size, 9, 'replacement near ring finishes');

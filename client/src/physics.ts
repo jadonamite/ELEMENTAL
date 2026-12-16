@@ -2,9 +2,12 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import balance from '../../shared/balance.json';
 import type { Element } from '../../shared/src/index.js';
 import { getNationGeography } from './env/nations.js';
+import { ShapeStream } from './world/shape/stream.js';
 
 export interface PhysicsWorld {
   world: RAPIER.World;
+  /** Puts fixed solids into the world: the streamed scene's, and runtime ones (a bending wall, a plot's stalls). */
+  shapes: ShapeStream;
   step(): void;
   dispose(): void;
 }
@@ -59,5 +62,6 @@ export async function initPhysics(nation?: Element): Promise<PhysicsWorld> {
 
   // Populate the query broad phase before the first controller or camera query.
   world.step();
-  return { world, step: () => world.step(), dispose: () => world.free() };
+  const shapes = new ShapeStream(world);
+  return { world, shapes, step: () => world.step(), dispose: () => { shapes.dispose(); world.free(); } };
 }

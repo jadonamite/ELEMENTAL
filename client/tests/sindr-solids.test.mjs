@@ -24,3 +24,11 @@ test('a solids-only build keeps no drawn pieces', () => {
   buildSindrScene(b);
   assert.equal(b.build(() => null).children.length, 0);
 });
+
+test('low quality draws less but stops bodies at the same walls', () => {
+  const low = new WorldBuilder({ low: true });
+  buildSindrScene(low);
+  const solids = sindrSceneSolids();
+  assert.deepEqual(solids.colliders.map(boxKey), low.colliders.map(boxKey));
+  assert.equal(solids.shells.length, low.shells.length);
+});

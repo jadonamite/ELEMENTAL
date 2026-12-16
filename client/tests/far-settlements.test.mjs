@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import RAPIER from '@dimforge/rapier3d-compat';
 import { FogExp2, MeshBasicMaterial, Vector3 } from 'three';
 import { LEGACY_SINDR_ORIGIN as ORIGIN } from '../../shared/dist/world/ignis/coordinates.js';
 import { ROCK_HOUSE_GROUPS } from '../../shared/dist/world/ignis/rock-houses.js';
@@ -13,8 +12,7 @@ import { groundHeight } from '../../shared/dist/world/ignis/ground.js';
 import { ROCK_HOUSE_SITES } from '../../shared/dist/world/ignis/rock-sites.js';
 
 async function stream() {
-  await RAPIER.init();
-  return new SettlementStream(new RAPIER.World({ x: 0, y: -9.81, z: 0 }), () => new MeshBasicMaterial(), false, { add: () => {}, remove: () => {} });
+  return new SettlementStream(() => {}, () => new MeshBasicMaterial(), false, { add: () => {}, remove: () => {} });
 }
 
 test('every streamed settlement has a far plan of its own build, inside its own reach', async () => {

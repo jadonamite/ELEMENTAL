@@ -1,9 +1,10 @@
-import RAPIER from '@dimforge/rapier3d-compat';
 import { BatchedMesh, BoxGeometry, BufferAttribute, BufferGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, Vector3, type Material, type Scene } from 'three';
 import { IGNIS, LEGACY_SINDR_ORIGIN as ORIGIN } from '../../../shared/src/world/ignis/coordinates.js';
 import { landCell } from '../../../shared/src/world/ignis/ground.js';
 import { type Field, sampleField } from './landscape.js';
 import { tileGeometry } from './terrain-grid.js';
+import { noSolids } from './shape/solids.js';
+import type { ShapeStream } from './shape/stream.js';
 export { tileGeometry } from './terrain-grid.js';
 
 interface TerrainJob { tier: Tier; ix: number; iz: number; key: string }
@@ -16,7 +17,7 @@ interface StreamOptions {
   retryLimit?: number;
 }
 export interface TerrainResult { heights: Float32Array; positions: Float32Array; normals: Float32Array; uv: Float32Array; indices: Uint32Array | Uint16Array; cpuMs: number }
-interface Cell { key: string; ix: number; iz: number; slot: number; collider: RAPIER.Collider | null }
+interface Cell { key: string; ix: number; iz: number; slot: number }
 interface Slot { geometry: number; instance: number; used: boolean }
 interface Tier { batch: BatchedMesh; slots: Slot[]; cells: Map<string, Cell>; step: number }
 const SIZE = IGNIS.cellSize;
@@ -44,7 +45,7 @@ function tier(capacity: number, step: number, material: Material): Tier {
   return { batch, slots, cells: new Map(), step };
 }
 
-/** Owns near collision and the visible mid cells. National coordinates determine every cell ID. */
+/** Draws the near and mid cells and hands each near cell's height field to the shape stream. National coordinates determine every cell ID. */
 export class TerrainStream {
   readonly near: Tier;
   readonly mid: Tier;
@@ -58,7 +59,6 @@ export class TerrainStream {
   private busy = false;
   private generation = 0;
   private completed: { data: TerrainResult; job: TerrainJob } | null = null;
-  private pinned = new Map<string, RAPIER.Collider>();
   private active: TerrainJob | null = null;
   /** Time the current job has been waited on while this thread was free to hear the answer. */
   private waited = 0;
@@ -66,14 +66,14 @@ export class TerrainStream {
   /** A new worker is still loading its code until its first answer, and gets a start-up allowance instead of the job limit. */
   private warm = false;
   private patch: { x0: number; z0: number; nx: number; nz: number; heights: Float32Array } | null = null;
-  private frontier = new Map<string, RAPIER.Collider>();
+  private frontier = new Set<string>();
   private frontierDirty = true;
   private frontierX = NaN;
   private frontierZ = NaN;
   private disposed = false;
   private preparing: { x: number; z: number } | null = null;
 
-  constructor(private readonly world: RAPIER.World, private readonly height: (x: number, z: number) => number,
+  constructor(private readonly shapes: ShapeStream, private readonly height: (x: number, z: number) => number,
     scene: Scene, material: Material, low: boolean, private readonly options: StreamOptions = {}) {
     this.near = tier(9, 2, material); this.mid = tier((MID_REACH * 2 + 1) ** 2 - 9, low ? 16 : 8, material);
     this.near.batch.name = 'national-near'; this.mid.batch.name = 'national-mid';
@@ -90,23 +90,21 @@ export class TerrainStream {
     geometry.dispose();
     const pooled = into.slots[slot]!; pooled.used = true;
     into.batch.setMatrixAt(pooled.instance, matrix); into.batch.setVisibleAt(pooled.instance, true);
-    let collider: RAPIER.Collider | null = null;
     if (into === this.near) {
       const start = performance.now();
-      collider = this.pinned.get(key) ?? this.world.createCollider(RAPIER.ColliderDesc.heightfield(field.nz, field.nx, field.heights, { x: SIZE, y: 1, z: SIZE }).setTranslation(field.cx, 0, field.cz));
+      this.shapes.offer(`ground:${key}`, { ...noSolids(), fields: [{ cx: field.cx, cz: field.cz, width: SIZE, depth: SIZE, nx: field.nx, nz: field.nz, heights: field.heights }] });
       this.timing.maxUploadMs = Math.max(this.timing.maxUploadMs, performance.now() - start);
     }
-    into.cells.set(key, { ix, iz, key, slot, collider });
+    into.cells.set(key, { ix, iz, key, slot });
     this.frontierDirty = true;
   }
   private evict(into: Tier, wanted: Set<string>): void {
     for (const [key, cell] of into.cells) if (!wanted.has(key)) {
-      if (cell.collider && !this.pinned.has(key)) this.world.removeCollider(cell.collider, false);
       const slot = into.slots[cell.slot]!; slot.used = false; into.batch.setVisibleAt(slot.instance, false);
       into.cells.delete(key);
     }
   }
-  /** Initial collision is completed before the loader can enable Enter. */
+  /** The first near cells are sampled here, before the loader can enable Enter. */
   initialize(x: number, z: number): void {
     const start = performance.now();
     this.request(x, z);
@@ -116,8 +114,6 @@ export class TerrainStream {
       const cx = (p.ix + 0.5) * SIZE - ORIGIN.x, cz = (p.iz + 0.5) * SIZE - ORIGIN.z;
       this.create(sampleField(cx, cz, SIZE, SIZE, p.tier.step, this.height), p.tier, p.ix, p.iz, p.key);
     }
-    // Town simulation stays alive while the hero travels. Its ground has the same lifetime.
-    for (const [key, cell] of this.near.cells) if (cell.collider) this.pinned.set(key, cell.collider);
     this.timing.initialMs = performance.now() - start;
   }
   request(x: number, z: number): void {
@@ -237,7 +233,7 @@ export class TerrainStream {
         }
         this.tick(x, z); await new Promise(resolve => setTimeout(resolve, 0));
       }
-      this.world.step();
+      this.shapes.world.step();
     } finally { this.preparing = null; }
   }
   /** Physical loading barriers cover only nearby exposed edges of resident collision. */
@@ -255,14 +251,17 @@ export class TerrainStream {
       for (let k = -120; k <= 120; k += 16) {
         const bx = edgeX + (dz ? k : 0), bz = edgeZ + (dx ? k : 0);
         if (Math.hypot(bx - x, bz - z) > 224) continue;
-        const key = `${bx}:${bz}`, y = this.height(bx, bz), hx = dz ? 8 : 0.25, hz = dx ? 8 : 0.25;
+        const key = `frontier:${bx}:${bz}`, y = this.height(bx, bz), hx = dz ? 8 : 0.25, hz = dx ? 8 : 0.25;
         wanted.add(key);
-        if (!this.frontier.has(key)) this.frontier.set(key, this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, 3, hz).setTranslation(bx, y + 2, bz)));
+        if (!this.frontier.has(key)) {
+          this.frontier.add(key);
+          this.shapes.add(key, { ...noSolids(), boxes: [{ x: bx, y: y + 2, z: bz, hx, hy: 3, hz, q: { x: 0, y: 0, z: 0, w: 1 } }] });
+        }
         matrix.makeScale(hx * 2, 6, hz * 2); matrix.setPosition(bx, y + 2, bz);
         this.checkpoint.setMatrixAt(count++, matrix);
       }
     }
-    for (const [key, collider] of this.frontier) if (!wanted.has(key)) { this.world.removeCollider(collider, false); this.frontier.delete(key); }
+    for (const key of this.frontier) if (!wanted.has(key)) { this.shapes.remove(key); this.frontier.delete(key); }
     this.checkpoint.count = count; this.checkpoint.visible = count > 0; this.checkpoint.instanceMatrix.needsUpdate = true;
   }
   guard(controller: { position: Vector3 }): boolean {
@@ -275,9 +274,7 @@ export class TerrainStream {
   dispose(): void {
     this.disposed = true; this.worker?.terminate(); this.completed = null; this.pending.length = 0;
     for (const into of [this.near, this.mid]) { this.evict(into, new Set()); into.batch.removeFromParent(); into.batch.dispose(); }
-    for (const collider of this.pinned.values()) this.world.removeCollider(collider, false);
-    this.pinned.clear();
-    for (const collider of this.frontier.values()) this.world.removeCollider(collider, false);
+    for (const key of this.frontier) this.shapes.remove(key);
     this.frontier.clear();
     this.checkpoint.removeFromParent(); this.checkpoint.geometry.dispose(); (this.checkpoint.material as Material).dispose();
   }

@@ -1,21 +1,21 @@
-import RAPIER from '@dimforge/rapier3d-compat';
 import { Group, Mesh, type Material } from 'three';
 import { LEGACY_SINDR_ORIGIN as ORIGIN, type Point3 } from '../../../shared/src/world/ignis/coordinates.js';
 import { riverAt } from '../../../shared/src/world/ignis/ground.js';
 import { NATIONAL_WATERWORKS, PUBLIC_CROSSINGS, waterworkCells,
   type NationalWaterwork, type PublicCrossing, type PublicWaterway } from '../../../shared/src/world/ignis/waterworks.js';
 import { WorldBuilder, type Bucket } from './builder.js';
-import { addShells } from './town-physics.js';
+import { solidsOf, type Solids } from './shape/solids.js';
 
-interface Resident { group: Group; colliders: RAPIER.Collider[]; builder: WorldBuilder }
+interface Resident { group: Group; builder: WorldBuilder }
 
-/** Near-cell ownership keeps the same waterwork's drawing and collision resident together. */
+/** Each waterwork is drawn while its near cells are loaded; its solids go to the shape stream when built. */
 export class NationalWaterworksStream {
   readonly group = new Group();
   private readonly resident = new Map<string, Resident>();
   private readonly owners = NATIONAL_WATERWORKS.map(work => ({ work, cells: waterworkCells(work) }));
 
-  constructor(private readonly world: RAPIER.World, private readonly material: (bucket: Bucket) => Material,
+  /** `offer` hands each loaded waterwork's solids to the world's shape stream, which makes them solid. */
+  constructor(private readonly offer: (id: string, solids: Solids) => void, private readonly material: (bucket: Bucket) => Material,
     private readonly low: boolean) { this.group.name = 'ignis-waterworks'; }
 
   update(cells: ReadonlyMap<string, unknown>): void {
@@ -31,19 +31,14 @@ export class NationalWaterworksStream {
     buildNationalWaterwork(builder, work);
     const group = builder.build(this.material);
     group.name = `ignis:waterworks:${work.id}`;
-    const colliders = builder.colliders.map(c => this.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(c.hx, c.hy, c.hz).setTranslation(c.x, c.y, c.z)
-        .setRotation(c.q ?? { x: 0, y: Math.sin(c.yaw / 2), z: 0, w: Math.cos(c.yaw / 2) }),
-    ));
-    colliders.push(...addShells(this.world, builder.shells));
     this.group.add(group);
-    this.resident.set(work.id, { group, colliders, builder });
+    this.resident.set(work.id, { group, builder });
+    this.offer(`waterworks:${work.id}`, solidsOf(builder));
   }
 
   private unload(id: string): void {
     const content = this.resident.get(id);
     if (!content) return;
-    for (const collider of content.colliders) this.world.removeCollider(collider, false);
     content.group.removeFromParent();
     content.group.traverse(object => { if (object instanceof Mesh) object.geometry.dispose(); });
     this.resident.delete(id);

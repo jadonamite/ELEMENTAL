@@ -1,8 +1,8 @@
-import type RAPIER from '@dimforge/rapier3d-compat';
 import { Group, Mesh, type Material } from 'three';
 import { CITY_Y, MOAT_BED } from '../../../shared/src/world/atlas/ground.js';
 import { CHROMARA_CITY } from '../../../shared/src/world/atlas/world.js';
-import { CITY_GATES, Geo, solidStream, type BridgeSolid } from './wilds-bridges.js';
+import { CITY_GATES, Geo } from './wilds-bridges.js';
+import { noSolids, type Box, type Solids } from './shape/solids.js';
 
 /**
  * Chromara's outer wall: a sea wall standing out of the moat round the whole city, towered every few hundred metres,
@@ -16,14 +16,15 @@ const TOWER_EVERY = 480;
 const TOWER = 16;
 export const GATE_GAP = 36;
 
-const yawQ = (yaw: number): BridgeSolid['q'] => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+const yawQ = (yaw: number): Box['q'] => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
 
 /** Where along the wall the gates stand, as distances round it from east. */
 function gateArcs(r: number): number[] {
   return CITY_GATES.map(a => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) * r);
 }
 
-export function createCityWall(world: RAPIER.World, stone: Material, roof: Material): { group: Group; update(x: number, z: number): void; dispose(): void } {
+/** The wall drawn, and its solids for the scene's shape stream. */
+export function createCityWall(stone: Material, roof: Material): { group: Group; solids: Solids; dispose(): void } {
   const r = CHROMARA_CITY.radius - WALL_T / 2 - 2;
   const length = 2 * Math.PI * r, n = Math.round(length / SEGMENT), seg = length / n;
   const gates = gateArcs(r);
@@ -32,7 +33,7 @@ export function createCityWall(world: RAPIER.World, stone: Material, roof: Mater
     return d < GATE_GAP / 2 + pad;
   });
   const walls = new Geo(3.2), roofs = new Geo(2.4);
-  const solids: BridgeSolid[] = [];
+  const solids = noSolids();
   const bottom = MOAT_BED, height = WALL_TOP - bottom;
   // A box turned to a yaw, drawn and solid.
   const piece = (geo: Geo, x: number, y: number, z: number, sx: number, sy: number, sz: number, yaw: number, solid = true): void => {
@@ -45,7 +46,7 @@ export function createCityWall(world: RAPIER.World, stone: Material, roof: Mater
       const nx = geo.nor[i]!, nz = geo.nor[i + 2]!;
       geo.nor[i] = nx * c + nz * s; geo.nor[i + 2] = -nx * s + nz * c;
     }
-    if (solid) solids.push({ x, y, z, hx: sx / 2, hy: sy / 2, hz: sz / 2, q: yawQ(yaw) });
+    if (solid) solids.boxes.push({ x, y, z, hx: sx / 2, hy: sy / 2, hz: sz / 2, q: yawQ(yaw) });
   };
   for (let i = 0; i < n; i++) {
     const s = (i + 0.5) * seg, a = s / r;
@@ -84,10 +85,9 @@ export function createCityWall(world: RAPIER.World, stone: Material, roof: Mater
   group.name = 'city-wall';
   const wallMesh = new Mesh(walls.geometry(), stone), roofMesh = new Mesh(roofs.geometry(), roof);
   for (const m of [wallMesh, roofMesh]) { m.receiveShadow = true; m.frustumCulled = false; group.add(m); }
-  const stream = solidStream(world, solids);
   return {
     group,
-    update: (x, z) => { if (Math.abs(Math.hypot(x, z) - r) < 900) stream.update(x, z); },
-    dispose() { stream.dispose(); wallMesh.geometry.dispose(); roofMesh.geometry.dispose(); },
+    solids,
+    dispose() { wallMesh.geometry.dispose(); roofMesh.geometry.dispose(); },
   };
 }

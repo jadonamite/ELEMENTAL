@@ -1,15 +1,15 @@
-import RAPIER from '@dimforge/rapier3d-compat';
 import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, type Material } from 'three';
 import { IGNIS, LEGACY_SINDR_ORIGIN, type Point3 } from '../../../shared/src/world/ignis/coordinates.js';
 import { groundHeight } from '../../../shared/src/world/ignis/ground.js';
 import { WorldBuilder, seeded, type Bucket } from './builder.js';
-import { addShells } from './town-physics.js';
+import { solidsOf, type Solids } from './shape/solids.js';
 
 /** This workplace is separate from Cinderpit's mine and settlement. */
 export const NATIONAL_QUARRY = { id: 'ignis:quarry:basalt', x: 10100, z: 8100 } as const;
 
 export interface NationalQuarryOptions {
-  world: RAPIER.World;
+  /** Hands the quarry's solids to the world's shape stream, which makes them solid. */
+  offer: (id: string, solids: Solids) => void;
   /** Materials remain owned by the caller. */
   material: (bucket: Bucket) => Material;
   low: boolean;
@@ -18,7 +18,7 @@ export interface NationalQuarryOptions {
   height?: (x: number, z: number) => number;
 }
 
-interface Resident { group: Group; builder: WorldBuilder; colliders: RAPIER.Collider[] }
+interface Resident { group: Group; builder: WorldBuilder }
 const BOUNDS = { x0: -76, x1: 76, z0: -72, z1: 300 } as const;
 const STEP = 2;
 
@@ -26,7 +26,7 @@ function disposeGeometry(group: Group): void {
   group.traverse(object => { if (object instanceof Mesh) object.geometry.dispose(); });
 }
 
-/** Quarry geometry and physics share the lifetime of overlapping near terrain cells. */
+/** The quarry's drawing follows the overlapping near terrain cells; its solids go to the shape stream when built. */
 export class NationalQuarryStream {
   readonly group = new Group();
   private readonly origin: Point3;
@@ -39,11 +39,7 @@ export class NationalQuarryStream {
     this.origin = { ...(options.origin ?? LEGACY_SINDR_ORIGIN) };
     this.height = options.height ?? groundHeight;
     this.group.name = NATIONAL_QUARRY.id;
-    for (let ix = Math.floor((NATIONAL_QUARRY.x + BOUNDS.x0) / IGNIS.cellSize);
-      ix <= Math.floor((NATIONAL_QUARRY.x + BOUNDS.x1) / IGNIS.cellSize); ix++) {
-      for (let iz = Math.floor((NATIONAL_QUARRY.z + BOUNDS.z0) / IGNIS.cellSize);
-        iz <= Math.floor((NATIONAL_QUARRY.z + BOUNDS.z1) / IGNIS.cellSize); iz++) this.cells.push(`${ix}:${iz}`);
-    }
+    this.cells.push(...nationalQuarryCells());
   }
 
   update(near: ReadonlyMap<string, unknown>): void {
@@ -55,33 +51,19 @@ export class NationalQuarryStream {
 
   surfaceAt(x: number, y: number, z: number) { return this.resident?.builder.treads.at(x, y, z); }
   get loaded(): boolean { return this.resident !== null; }
-  get colliderCount(): number { return this.resident?.colliders.length ?? 0; }
 
   private load(): void {
     const b = new WorldBuilder({ low: this.options.low });
     buildQuarry(b, this.origin, this.height);
     const group = b.build(this.options.material);
     group.name = `${NATIONAL_QUARRY.id}:works`;
-    const colliders: RAPIER.Collider[] = [];
-    try {
-      for (const c of b.colliders) colliders.push(this.options.world.createCollider(
-        RAPIER.ColliderDesc.cuboid(c.hx, c.hy, c.hz).setTranslation(c.x, c.y, c.z)
-          .setRotation(c.q ?? { x: 0, y: Math.sin(c.yaw / 2), z: 0, w: Math.cos(c.yaw / 2) }),
-      ));
-      // Add one shell at a time so partial construction can be unwound.
-      for (const shell of b.shells) colliders.push(...addShells(this.options.world, [shell]));
-      this.group.add(group);
-      this.resident = { group, builder: b, colliders };
-    } catch (error) {
-      for (const collider of colliders) this.options.world.removeCollider(collider, false);
-      disposeGeometry(group);
-      throw error;
-    }
+    this.group.add(group);
+    this.resident = { group, builder: b };
+    this.options.offer(NATIONAL_QUARRY.id, solidsOf(b));
   }
 
   private unload(): void {
     if (!this.resident) return;
-    for (const collider of this.resident.colliders) this.options.world.removeCollider(collider, false);
     this.resident.group.removeFromParent();
     disposeGeometry(this.resident.group);
     this.resident = null;
@@ -94,7 +76,18 @@ export class NationalQuarryStream {
   }
 }
 
-function buildQuarry(b: WorldBuilder, origin: Point3, height: (x: number, z: number) => number): void {
+/** The nation cells the quarry's works stand in. */
+export function nationalQuarryCells(): string[] {
+  const cells: string[] = [];
+  for (let ix = Math.floor((NATIONAL_QUARRY.x + BOUNDS.x0) / IGNIS.cellSize);
+    ix <= Math.floor((NATIONAL_QUARRY.x + BOUNDS.x1) / IGNIS.cellSize); ix++) {
+    for (let iz = Math.floor((NATIONAL_QUARRY.z + BOUNDS.z0) / IGNIS.cellSize);
+      iz <= Math.floor((NATIONAL_QUARRY.z + BOUNDS.z1) / IGNIS.cellSize); iz++) cells.push(`${ix}:${iz}`);
+  }
+  return cells;
+}
+
+export function buildQuarry(b: WorldBuilder, origin: Point3, height: (x: number, z: number) => number): void {
   const terrain = (x: number, z: number): number => height(NATIONAL_QUARRY.x + x, NATIONAL_QUARRY.z + z);
   // The worked outcrop sits above unmodified terrain; it never excavates through the heightfield.
   let floor = -Infinity, base = Infinity;

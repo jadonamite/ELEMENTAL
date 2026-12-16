@@ -37,6 +37,7 @@ import { installHaze } from './haze.js';
 import { createSky } from './landscape.js';
 import { SurfaceLibrary, type Surface } from './materials.js';
 import { addTownPhysics } from './town-physics.js';
+import { ShapeStream } from './shape/stream.js';
 import type { Field } from './landscape.js';
 import { inTurn, warm } from './warmup.js';
 import { ResolutionGovernor } from '../env/resolution.js';
@@ -83,7 +84,7 @@ export interface WalledTownOptions {
   far?: number;
   fog?: number;
   /** Pieces raised after the town: the portcullis, a turning vane. */
-  extras?(ctx: { scene: Scene; world: RAPIER.World; surface(name: Surface): Material; material(bucket: Bucket): Material; low: boolean;
+  extras?(ctx: { scene: Scene; world: RAPIER.World; shapes: ShapeStream; surface(name: Surface): Material; material(bucket: Bucket): Material; low: boolean;
     /** Places scanned props (braziers, anvils, barrels) into a group, as the town's own are placed. */
     placeProps: PlaceProps;
     /** Hands the light pool the lights of pieces raised during play, besides the town's own. */
@@ -161,6 +162,7 @@ export async function createWalledTown(canvas: HTMLCanvasElement, opts: WalledTo
   await RAPIER.init();
   const world = new RAPIER.World({ x: 0, y: -balance.controller.gravity, z: 0 });
   world.timestep = balance.controller.fixedStep;
+  const shapes = new ShapeStream(world);
 
   const lib = new SurfaceLibrary(renderer, low ? '1k' : '2k');
   const builder = new WorldBuilder({ low });
@@ -185,7 +187,7 @@ export async function createWalledTown(canvas: HTMLCanvasElement, opts: WalledTo
   const placeProps = propKit(renderer, low, lib.get('blackened_rusted_iron'));
   const ready = Promise.all([placeProps(builder.props, props), lib.ready()]).then(() => { scene.add(props); });
   const material = (bucket: Bucket): Material => glows[bucket] ?? lib.get(bucket as Surface);
-  const plots = opts.plots ? new FieldPlots({ scene, world, material, placeProps, lights: (extra) => pool.setExtra(extra), low }) : null;
+  const plots = opts.plots ? new FieldPlots({ scene, shapes, material, placeProps, lights: (extra) => pool.setExtra(extra), low }) : null;
 
   const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType }));
   composer.addPass(new RenderPass(scene, camera));
@@ -212,14 +214,14 @@ export async function createWalledTown(canvas: HTMLCanvasElement, opts: WalledTo
     return inTurn(() => warm(renderer, into, camera, object, composer.renderTarget1, onProgress));
   };
 
-  const extras = opts.extras?.({ scene, world, surface: (name) => lib.get(name), material, low, placeProps, lights: (extra) => pool.setExtra(extra) }) ?? {};
+  const extras = opts.extras?.({ scene, world, shapes, surface: (name) => lib.get(name), material, low, placeProps, lights: (extra) => pool.setExtra(extra) }) ?? {};
 
   const focus = new Vector3(opts.focus.x, 0, opts.focus.z);
   let followed: Vector3 | null = null;
   let last = performance.now();
   return {
     scene, camera, renderer, clock,
-    physics: { world, step: () => world.step(), dispose: () => world.free() },
+    physics: { world, shapes, step: () => world.step(), dispose: () => { shapes.dispose(); world.free(); } },
     ready,
     sharpen: () => lib.sharpen((texture) => renderer.initTexture(texture)),
     get posts() { return extras.posts ? [...builder.posts, ...extras.posts()] : builder.posts; },

@@ -518,13 +518,12 @@ async function main(): Promise<void> {
     }
   }
   // A TERRA wall stops bodies for as long as it stands and physically blocks any elemental attacks.
+  let walls = 0;
   elementFx.onWall = (center, facing, size, seconds) => {
-    const collider = physics.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2)
-        .setTranslation(center.x, center.y, center.z)
-        .setRotation({ x: 0, y: Math.sin(facing / 2), z: 0, w: Math.cos(facing / 2) }),
-    );
-    setTimeout(() => { if (!disposed) physics.world.removeCollider(collider, false); }, seconds * 1000);
+    const id = `terra-wall:${walls++}`;
+    physics.shapes.add(id, { boxes: [{ x: center.x, y: center.y, z: center.z, hx: size.x / 2, hy: size.y / 2, hz: size.z / 2,
+      q: { x: 0, y: Math.sin(facing / 2), z: 0, w: Math.cos(facing / 2) } }], shells: [], fields: [], cylinders: [] });
+    setTimeout(() => { if (!disposed) physics.shapes.remove(id); }, seconds * 1000);
   };
   const space = new CombatSpace(physics.world);
   elementFx.space = space;
@@ -1392,7 +1391,7 @@ async function main(): Promise<void> {
   let nationIntro: NationIntroFlow | null = null;
   if (zone && lifeSystem && inSindr) {
     storyMission = new MissionFlow({
-      scene, world: physics.world, loaders: assets, controller, notice,
+      scene, loaders: assets, controller, notice,
       accountDrawing: account => {
         const held = getStoredDrawing();
         if (forcedElement || forcedHush || (account.role === held?.role && account.element === held?.element)) return;

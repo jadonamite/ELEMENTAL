@@ -1,13 +1,13 @@
-import RAPIER from '@dimforge/rapier3d-compat';
 import { BufferAttribute, BufferGeometry, Group, Mesh, type Material } from 'three';
 import { baseWorldGround, CITY_Y, gradedRoads, type RoadSample } from '../../../shared/src/world/atlas/ground.js';
 import { avenueHalf } from '../../../shared/src/world/atlas/city-plan.js';
 import { CHROMARA_CITY } from '../../../shared/src/world/atlas/world.js';
+import { noSolids, type Box, type Solids } from './shape/solids.js';
 
 /**
  * The world's bridges: the march roads and far ways where they cross water and hollows, on the graded line, and the
- * city's avenues over its three ring canals. Stone decks with parapets on piers, drawn whole and made solid round the
- * walker. A scene in its own frame (Sindr's) passes its origin, and gets the same bridges where they reach it.
+ * city's avenues over its three ring canals. Stone decks with parapets on piers, drawn whole; their solids go to the
+ * scene's shape stream. A scene in its own frame (Sindr's) passes its origin, and gets the same bridges where they reach it.
  */
 
 export interface BridgeSpan { id: string; width: number; samples: readonly RoadSample[]; city: boolean }
@@ -129,10 +129,8 @@ export class Geo {
   }
 }
 
-export interface BridgeSolid { x: number; y: number; z: number; hx: number; hy: number; hz: number; q: { x: number; y: number; z: number; w: number } }
-
 /** A segment's solid pieces: the deck and both parapets, turned to its heading and slope. */
-function segmentSolids(a: RoadSample, b: RoadSample, width: number): BridgeSolid[] {
+function segmentSolids(a: RoadSample, b: RoadSample, width: number): Box[] {
   const dx = b.x - a.x, dz = b.z - a.z, dy = b.y - a.y, flat = Math.hypot(dx, dz), len = Math.hypot(flat, dy);
   const yaw = Math.atan2(dx, dz), pitch = -Math.atan2(dy, flat);
   // Yaw about y, then pitch about the local x axis.
@@ -140,7 +138,7 @@ function segmentSolids(a: RoadSample, b: RoadSample, width: number): BridgeSolid
   const q = { x: cy * sp, y: sy * cp, z: -sy * sp, w: cy * cp };
   const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, my = (a.y + b.y) / 2;
   const rx = Math.cos(yaw), rz = -Math.sin(yaw);
-  const out: BridgeSolid[] = [{ x: mx, y: my - DECK / 2, z: mz, hx: width / 2, hy: DECK / 2, hz: len / 2 + 0.3, q }];
+  const out: Box[] = [{ x: mx, y: my - DECK / 2, z: mz, hx: width / 2, hy: DECK / 2, hz: len / 2 + 0.3, q }];
   for (const side of [-1, 1]) {
     const off = side * (width / 2 + PARAPET_T / 2);
     out.push({ x: mx + rx * off, y: my + PARAPET_H / 2, z: mz + rz * off, hx: PARAPET_T / 2, hy: PARAPET_H / 2, hz: len / 2 + 0.3, q });
@@ -148,22 +146,29 @@ function segmentSolids(a: RoadSample, b: RoadSample, width: number): BridgeSolid
   return out;
 }
 
-export interface Bridges {
-  group: Group;
-  /** Makes the bridges near a point solid (in the scene's own frame). */
-  update(x: number, z: number): void;
-  dispose(): void;
+export interface Bridges { group: Group; dispose(): void }
+
+type Keep = (x: number, z: number) => boolean;
+const keptSpans = (keep?: Keep): BridgeSpan[] => bridgeSpans().filter(s => !keep || s.samples.some(p => keep(p.x, p.z)));
+
+/** Every bridge's deck and parapets as solid boxes, in a scene whose origin stands at `frame` in world metres. */
+export function bridgeSolids(frame = { x: 0, y: 0, z: 0 }, keep?: Keep): Solids {
+  const solids = noSolids();
+  for (const span of keptSpans(keep)) {
+    const pts = span.samples.map(p => ({ ...p, x: p.x - frame.x, y: p.y - frame.y, z: p.z - frame.z }));
+    for (let i = 1; i < pts.length; i++) solids.boxes.push(...segmentSolids(pts[i - 1]!, pts[i]!, span.width));
+  }
+  return solids;
 }
 
 /**
- * Draws and makes solid every bridge, in a scene whose origin stands at `frame` in world metres. `keep` limits the
- * spans to those with a sample it keeps (world metres): Sindr's scene takes only the ones off its own coast.
+ * Draws every bridge, in a scene whose origin stands at `frame` in world metres. `keep` limits the spans to those
+ * with a sample it keeps (world metres): Sindr's scene takes only the ones off its own coast.
  */
-export function createBridges(world: RAPIER.World, deck: Material, stone: Material, frame = { x: 0, y: 0, z: 0 },
-  keep?: (x: number, z: number) => boolean, tiles = { deck: 7, stone: 3.2 }): Bridges {
-  const spans = bridgeSpans().filter(s => !keep || s.samples.some(p => keep(p.x, p.z)));
+export function createBridges(deck: Material, stone: Material, frame = { x: 0, y: 0, z: 0 },
+  keep?: Keep, tiles = { deck: 7, stone: 3.2 }): Bridges {
+  const spans = keptSpans(keep);
   const top = new Geo(tiles.deck), sides = new Geo(tiles.stone);
-  const solids: BridgeSolid[] = [];
   const local = (p: RoadSample): RoadSample => ({ ...p, x: p.x - frame.x, y: p.y - frame.y, z: p.z - frame.z });
   for (const span of spans) {
     const pts = span.samples.map(local), w = span.width;
@@ -221,7 +226,6 @@ export function createBridges(world: RAPIER.World, deck: Material, stone: Materi
           piers.push({ s: b.s, bed });
         }
       }
-      solids.push(...segmentSolids(a, b, w));
     }
     // Arches between the piers: the soffit curving down to each pier and the spandrel walls over it on both faces.
     for (let k = 1; k < piers.length; k++) arch(sides, pts, right, piers[k - 1]!, piers[k]!, w / 2 + PARAPET_T);
@@ -231,12 +235,9 @@ export function createBridges(world: RAPIER.World, deck: Material, stone: Materi
   const deckMesh = new Mesh(top.geometry(), deck), stoneMesh = new Mesh(sides.geometry(), stone);
   for (const m of [deckMesh, stoneMesh]) { m.receiveShadow = true; m.castShadow = false; m.frustumCulled = false; group.add(m); }
 
-  const stream = solidStream(world, solids);
   return {
     group,
-    update: (x, z) => stream.update(x, z),
     dispose() {
-      stream.dispose();
       deckMesh.geometry.dispose(); stoneMesh.geometry.dispose();
     },
   };
@@ -276,34 +277,4 @@ function arch(g: Geo, pts: readonly RoadSample[], right: readonly number[][], p0
       g.quad(side > 0 ? face : face.slice().reverse(), n, a.s, b.s, a.soffit, a.under);
     }
   }
-}
-
-/** Solid boxes made real only round the walker: those in the 5x5 cells of 256 m about them. */
-export function solidStream(world: RAPIER.World, list: readonly BridgeSolid[]): { update(x: number, z: number): void; dispose(): void } {
-  const CELL = 256, cells = new Map<string, BridgeSolid[]>();
-  for (const solid of list) {
-    const key = `${Math.floor(solid.x / CELL)}:${Math.floor(solid.z / CELL)}`;
-    (cells.get(key) ?? cells.set(key, []).get(key)!).push(solid);
-  }
-  const live = new Map<string, RAPIER.Collider[]>();
-  let at = '';
-  return {
-    update(x, z) {
-      const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), key = `${cx}:${cz}`;
-      if (key === at) return;
-      at = key;
-      const want = new Set<string>();
-      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) want.add(`${cx + a}:${cz + b}`);
-      for (const [k, colliders] of live) if (!want.has(k)) { for (const c of colliders) world.removeCollider(c, false); live.delete(k); }
-      for (const k of want) {
-        if (live.has(k) || !cells.has(k)) continue;
-        live.set(k, cells.get(k)!.map(s => world.createCollider(RAPIER.ColliderDesc.cuboid(s.hx, s.hy, s.hz)
-          .setTranslation(s.x, s.y, s.z).setRotation(s.q))));
-      }
-    },
-    dispose() {
-      for (const colliders of live.values()) for (const c of colliders) world.removeCollider(c, false);
-      live.clear();
-    },
-  };
 }
