@@ -1,4 +1,3 @@
-import { coachCarriage } from './coach-carriage.js';
 import { fromIgnis, ZONE_Y } from '../../../shared/src/world/atlas/ground.js';
 import { ZONE_ORIGINS } from '../../../shared/src/world/atlas/world.js';
 import { createBridges } from './wilds-bridges.js';
@@ -70,15 +69,11 @@ import { LOOKS, SurfaceLibrary, worldUv, type Surface } from './materials.js';
 import { buildSindr, sindrGround, SPAWN } from './sindr.js';
 import { createPlants } from './trees.js';
 import { addTownPhysics } from './town-physics.js';
+import { buildSindrScene } from './sindr-scene.js';
 import { installSpecularAA } from '../env/specular-aa.js';
 import { installHaze } from './haze.js';
 import { inTurn, warm } from './warmup.js';
-import { buildGorge } from './gorge.js';
-import { buildWildLands } from './wild-lands.js';
-import { buildBarrens } from './barrens.js';
-import { buildFort } from './fort.js';
-import { buildRoofTestRow } from './roof-test.js';
-import { buildTerraceTest, terraceTestAreas } from './terrace-test.js';
+import { terraceTestAreas } from './terrace-test.js';
 import { buildStyleStreet, STYLES, type StreetStyle } from './style-streets.js';
 import { ResolutionGovernor } from '../env/resolution.js';
 
@@ -327,15 +322,8 @@ export async function createZone(canvas: HTMLCanvasElement): Promise<Zone> {
 
   // The town.
   const builder = new WorldBuilder({ low });
-  buildSindr(builder);
-  // The Lord's coach to Chromara waits on the road just out of the East Gate; its stop is inside the gate.
-  coachCarriage(builder, 235, -5.2);
-  if (legacyEast) { buildGorge(builder); buildBarrens(builder); buildFort(builder); } else buildWildLands(builder);
-  if (new URLSearchParams(window.location.search).has('roofTest')) {
-    buildRoofTestRow(builder);
-  }
-  if (terraceTest) buildTerraceTest(builder);
-  if (style) buildStyleStreet(style, builder);
+  // The town, the Lord's coach to Chromara at the East Gate, and the lands east of it; the server builds its solids from the same plans.
+  buildSindrScene(builder, { legacyEast, roofTest: params.has('roofTest'), terraceTest, style });
   const glows: Record<string, Material> = {
     window: createWindowMaterial(), forge: createForgeMaterial(), lava: createLavaMaterial(), ao: createAoMaterial(),
     wet: createWetMaterial(), water: createWaterMaterial(), fresh_water: createWaterMaterial('fresh'), paper: createPaperMaterial(),

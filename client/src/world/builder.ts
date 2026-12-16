@@ -183,6 +183,8 @@ export interface PlannedPiece { bucket: Bucket; matrix: Matrix4; min: Vector3; m
 export class WorldBuilder {
   /** A planning builder records where every piece goes and makes no geometry (far versions are built from this). */
   readonly plan: boolean;
+  /** A solids builder keeps only what bodies stop at (colliders and shells) and drops every drawn piece. */
+  readonly solidsOnly: boolean;
   readonly pieces: PlannedPiece[] = [];
   /** Pieces by material and ground cell. */
   private readonly buckets = new Map<string, { bucket: Bucket; list: BufferGeometry[] }>();
@@ -209,13 +211,15 @@ export class WorldBuilder {
   private restyle: Partial<Record<Surface, Surface>> | null = null;
   readonly low: boolean;
 
-  constructor(options?: { low?: boolean; plan?: boolean }) {
+  constructor(options?: { low?: boolean; plan?: boolean; solids?: boolean }) {
     this.plan = options?.plan ?? false;
+    this.solidsOnly = options?.solids ?? false;
     this.low = options?.low ?? (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('fxQuality') === 'low');
   }
 
   /** Adds a piece in the current frame. Local UVs keep a box face's own 0..1 range scaled by size/tile. */
   add(bucket: Bucket, geometry: BufferGeometry, local: Matrix4, localUv?: { u: number; v: number }): void {
+    if (this.solidsOnly) { geometry.dispose(); return; }
     if (this.restyle && !GLOWS.includes(bucket as Glow)) bucket = this.restyle[bucket as Surface] ?? bucket;
     if (this.low && (bucket === 'wet' || bucket === 'ao' || bucket === 'dirt_verge')) return;
     if (this.plan) {
