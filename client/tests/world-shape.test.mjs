@@ -156,3 +156,37 @@ test('a fixed set of solids is split by cell, and a long solid is solid from eve
   assert.equal(source.at('0:0')[0].id, source.at('1:0')[0].id);
   assert.equal(source.at('5:5').length, 0);
 });
+
+test('with an install budget a big piece goes in a few solids per update, and counts as solid only when whole', () => {
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  const shapes = new ShapeStream(world, { frame: { x: 0, z: 0 }, reach: 0, installMs: 0 });
+  const boxes = (n, x) => ({ ...noSolids(), boxes: Array.from({ length: n }, (_, i) => ({ x: x + i, y: 0, z: 0, hx: 0.4, hy: 1, hz: 0.4, q: { x: 0, y: 0, z: 0, w: 1 } })) });
+  shapes.addSource({ name: 'drawn', at: cell => cell === '0:0' ? [{ id: 'big', cells: [cell] }] : [] });
+  shapes.update([{ x: 10, z: 10 }]);
+  shapes.offer('big', boxes(5, 0));
+  assert.equal(world.colliders.len(), 0, 'offering only queues the solids');
+  assert.deepEqual(shapes.waitingPieces, [], 'a queued piece is not asked for again');
+  shapes.update([{ x: 10, z: 10 }]);
+  assert.equal(world.colliders.len(), 1, 'one solid per update at a zero budget');
+  assert.ok(!shapes.isLive('big') && shapes.stats.waiting === 1, 'not solid until whole');
+  for (let i = 0; i < 4; i++) shapes.update([{ x: 10, z: 10 }]);
+  assert.ok(shapes.isLive('big') && shapes.stats.waiting === 0);
+  // A new version of a solid piece goes in beside the old one, which stays until the new one is whole.
+  shapes.offer('big', boxes(3, 100));
+  shapes.update([{ x: 10, z: 10 }]);
+  assert.ok(shapes.isLive('big'));
+  assert.equal(world.colliders.len(), 6, 'old five and the first new one');
+  shapes.update([{ x: 10, z: 10 }]); shapes.update([{ x: 10, z: 10 }]);
+  assert.equal(world.colliders.len(), 3, 'the old version went once the new one was whole');
+  // Walking away part way through takes the half-built piece away.
+  shapes.offer('big', boxes(5, 200));
+  shapes.update([{ x: 10, z: 10 }]);
+  shapes.update([{ x: 5000, z: 5000 }]);
+  assert.equal(world.colliders.len(), 0);
+  // settle puts everything in at once.
+  shapes.update([{ x: 10, z: 10 }]);
+  assert.ok(shapes.settle() && shapes.isLive('big'));
+  shapes.dispose();
+  assert.equal(world.colliders.len(), 0);
+  world.free();
+});

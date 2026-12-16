@@ -19,9 +19,17 @@ export interface ShapeStreamOptions {
   cache?: number;
   /** Building time allowed per update, in milliseconds; at least one piece is built each update. `settle` builds all. */
   budgetMs?: number;
+  /**
+   * Time allowed per update for making pieces solid, in milliseconds; at least one solid goes in each update, and a
+   * piece counts as solid once all of its solids are in. Unset, each piece goes in whole as it arrives (the browser).
+   * A game server sets it: one town cell is hundreds of solids, too many to add between two ticks.
+   */
+  installMs?: number;
 }
 
 interface Live { colliders: RAPIER.Collider[]; solids: Solids }
+/** A piece whose solids are going in a few at a time: `next` counts the ones made so far. */
+interface Installing extends Live { next: number }
 
 /**
  * The only thing that puts the world's fixed shape into a physics world. Each update it works out the cells round
@@ -33,6 +41,7 @@ export class ShapeStream {
   private readonly reach: number;
   private readonly cacheLimit: number;
   private readonly budgetMs: number;
+  private readonly installMs: number | undefined;
   private readonly sources: ShapeSource[] = [];
   private readonly live = new Map<string, Live>();
   private readonly runtime = new Map<string, Live>();
@@ -40,6 +49,8 @@ export class ShapeStream {
   private readonly cache = new Map<string, Solids>();
   /** Wanted pieces not yet solid: waiting for a build within budget, or for their solids to be offered. */
   private readonly waiting = new Map<string, ShapePiece>();
+  /** Pieces with solids in hand, going in a few at a time (with `installMs` only). A live id here is being replaced. */
+  private readonly installing = new Map<string, Installing>();
   private wanted = new Map<string, ShapePiece>();
   private cellsAt = '';
 
@@ -48,6 +59,7 @@ export class ShapeStream {
     this.reach = options.reach ?? 1;
     this.cacheLimit = options.cache ?? 96;
     this.budgetMs = options.budgetMs ?? 4;
+    this.installMs = options.installMs;
   }
 
   addSource(source: ShapeSource): void { this.sources.push(source); this.cellsAt = ''; }
@@ -66,20 +78,21 @@ export class ShapeStream {
       for (const cell of cells) for (const source of this.sources) for (const piece of source.at(cell)) wanted.set(piece.id, piece);
       for (const id of [...this.live.keys()]) if (!wanted.has(id)) this.drop(id);
       for (const id of [...this.waiting.keys()]) if (!wanted.has(id)) this.waiting.delete(id);
+      for (const id of [...this.installing.keys()]) if (!wanted.has(id)) this.cancel(id);
       for (const [id, piece] of wanted) if (!this.live.has(id)) this.waiting.set(id, piece);
       this.wanted = wanted;
     }
     this.fill(this.budgetMs);
+    this.pace(this.installMs ?? Infinity);
   }
 
   /** Builds every wanted piece now. True when nothing is left waiting for offered solids. */
-  settle(): boolean { this.fill(Infinity); return this.waiting.size === 0; }
+  settle(): boolean { this.fill(Infinity); this.pace(Infinity); return this.waiting.size === 0; }
 
-  /** Solids a drawing stream already built for a piece: kept, and made solid at once if the piece is wanted. */
+  /** Solids a drawing stream already built for a piece: kept, and made solid if the piece is wanted. */
   offer(id: string, solids: Solids): void {
     this.remember(id, solids);
-    if (this.live.has(id)) { this.drop(id); this.install(id, solids); return; }
-    if (this.waiting.delete(id)) this.install(id, solids);
+    if (this.live.has(id) || this.waiting.has(id)) this.install(id, solids);
   }
 
   /** A runtime shape, solid until removed. Adding an id again replaces it. */
@@ -99,15 +112,17 @@ export class ShapeStream {
     let colliders = 0;
     for (const entry of this.live.values()) colliders += entry.colliders.length;
     for (const entry of this.runtime.values()) colliders += entry.colliders.length;
+    for (const entry of this.installing.values()) colliders += entry.colliders.length;
     return { pieces: this.live.size, waiting: this.waiting.size, runtime: this.runtime.size, colliders, cached: this.cache.size };
   }
   isLive(id: string): boolean { return this.live.has(id); }
   /** Wanted pieces not yet solid, with the cells they stand in: what a builder elsewhere should offer next. */
-  get waitingPieces(): ShapePiece[] { return [...this.waiting.values()]; }
+  get waitingPieces(): ShapePiece[] { return [...this.waiting.values()].filter(p => !this.installing.has(p.id)); }
   get liveIds(): string[] { return [...this.live.keys()]; }
 
   dispose(): void {
     for (const id of [...this.live.keys()]) this.drop(id);
+    for (const id of [...this.installing.keys()]) this.cancel(id);
     for (const id of [...this.runtime.keys()]) this.remove(id);
     this.waiting.clear(); this.cache.clear(); this.wanted.clear(); this.cellsAt = '';
   }
@@ -116,19 +131,53 @@ export class ShapeStream {
     const start = performance.now();
     let built = 0;
     for (const [id, piece] of this.waiting) {
+      if (this.installing.has(id)) continue;
       const cached = this.cache.get(id);
-      if (cached) { this.remember(id, cached); this.waiting.delete(id); this.install(id, cached); continue; }
+      if (cached) { this.remember(id, cached); this.install(id, cached); continue; }
       if (!piece.build) continue;
       if (built++ > 0 && performance.now() - start >= budget) continue;
       const solids = piece.build();
       this.remember(id, solids);
-      this.waiting.delete(id);
       this.install(id, solids);
     }
   }
 
+  /** Makes a wanted piece solid: at once, or (with `installMs`) queued for `pace`. A live piece stays until replaced. */
   private install(id: string, solids: Solids): void {
-    this.live.set(id, { solids, colliders: this.colliders(solids) });
+    if (this.installMs === undefined) {
+      this.drop(id);
+      this.waiting.delete(id);
+      this.live.set(id, { solids, colliders: this.colliders(solids) });
+      return;
+    }
+    this.cancel(id);
+    this.installing.set(id, { solids, colliders: [], next: 0 });
+  }
+
+  /** Adds queued solids until `budget` ms have passed (at least one); a piece goes live once all of it is in. */
+  private pace(budget: number): void {
+    const start = performance.now();
+    let made = 0;
+    for (const [id, entry] of this.installing) {
+      const { fields, boxes, shells, cylinders } = entry.solids;
+      const total = fields.length + boxes.length + shells.length + cylinders.length;
+      while (entry.next < total) {
+        if (made++ > 0 && performance.now() - start >= budget) return;
+        entry.colliders.push(this.collider(entry.solids, entry.next++));
+      }
+      this.installing.delete(id);
+      this.drop(id);
+      this.waiting.delete(id);
+      this.live.set(id, { solids: entry.solids, colliders: entry.colliders });
+    }
+  }
+
+  /** Takes away a piece's solids that were still going in. */
+  private cancel(id: string): void {
+    const entry = this.installing.get(id);
+    if (!entry) return;
+    for (const c of entry.colliders) this.world.removeCollider(c, false);
+    this.installing.delete(id);
   }
 
   private drop(id: string): void {
@@ -148,13 +197,26 @@ export class ShapeStream {
 
   private colliders(s: Solids): RAPIER.Collider[] {
     const out: RAPIER.Collider[] = [];
-    for (const f of s.fields) out.push(this.world.createCollider(RAPIER.ColliderDesc.heightfield(f.nz, f.nx, f.heights, { x: f.width, y: 1, z: f.depth })
-      .setTranslation(f.cx, 0, f.cz)));
-    for (const b of s.boxes) out.push(this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz)
-      .setTranslation(b.x, b.y, b.z).setRotation(b.q)));
-    for (const shell of s.shells) out.push(this.world.createCollider(RAPIER.ColliderDesc.trimesh(shell.vertices, shell.indices)));
-    for (const c of s.cylinders) out.push(this.world.createCollider(RAPIER.ColliderDesc.cylinder(c.halfHeight, c.radius)
-      .setTranslation(c.x, c.y, c.z)));
+    const total = s.fields.length + s.boxes.length + s.shells.length + s.cylinders.length;
+    for (let k = 0; k < total; k++) out.push(this.collider(s, k));
     return out;
+  }
+
+  /** The k-th solid of a piece, counting its height fields, then boxes, shells and cylinders. */
+  private collider(s: Solids, k: number): RAPIER.Collider {
+    if (k < s.fields.length) {
+      const f = s.fields[k]!;
+      return this.world.createCollider(RAPIER.ColliderDesc.heightfield(f.nz, f.nx, f.heights, { x: f.width, y: 1, z: f.depth })
+        .setTranslation(f.cx, 0, f.cz));
+    }
+    k -= s.fields.length;
+    if (k < s.boxes.length) {
+      const b = s.boxes[k]!;
+      return this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation(b.q));
+    }
+    k -= s.boxes.length;
+    if (k < s.shells.length) { const shell = s.shells[k]!; return this.world.createCollider(RAPIER.ColliderDesc.trimesh(shell.vertices, shell.indices)); }
+    const c = s.cylinders[k - s.shells.length]!;
+    return this.world.createCollider(RAPIER.ColliderDesc.cylinder(c.halfHeight, c.radius).setTranslation(c.x, c.y, c.z));
   }
 }
