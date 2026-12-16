@@ -22,6 +22,12 @@ for (const out of outputs) {
   mkdirSync(resolve(server, out), { recursive: true });
   writeFileSync(resolve(server, out, 'world-shape.js'), code);
 }
+// The game loop's part: the shape stream alone (Rapier stays external), small enough to load without holding it up.
+const stream = await build({
+  entryPoints: [resolve(root, 'client/src/world/shape/stream.ts')], bundle: true, platform: 'node', format: 'esm',
+  target: 'node22', external: ['@dimforge/rapier3d-compat'], tsconfig, write: false, legalComments: 'none', logLevel: 'warning',
+});
+for (const out of outputs) writeFileSync(resolve(server, out, 'world-stream.js'), stream.outputFiles[0].contents);
 // The builder thread (src/net/world-shape-worker.ts) as one plain file next to the shape, so it starts without
 // any TypeScript loader; it carries its own copy of the shape code and never touches Rapier.
 const worker = await build({

@@ -1,24 +1,51 @@
 import RAPIER from '@dimforge/rapier3d-compat';
+import { setFlagsFromString } from 'node:v8';
 import { Worker } from 'node:worker_threads';
 import { balance } from './balance.js';
-import type { ShapePiece, ShapeSource, ShapeStream, Solids } from '../generated/world-shape.js';
-import type { BuilderReply, PieceIndex } from './world-shape-protocol.js';
+import type { Frame, ShapePiece, ShapeSource, ShapeStream, Solids } from '../generated/world-shape.js';
+import type { BuilderReply } from './world-shape-protocol.js';
 
-/** The bundled world shape (server/scripts/bundle-world-shape.mjs), loaded when a room first needs it. */
-export type ShapeModule = typeof import('../generated/world-shape.js');
-const loadBundle = (): Promise<ShapeModule> => import('../generated/world-shape.js');
+/**
+ * The game loop's part of the world shape: the shape stream alone (server/scripts/bundle-world-shape.mjs). The rest
+ * of the world's code stays on the builder thread; loading all of it here held the loop up about 290 ms.
+ */
+export type ShapeModule = typeof import('../generated/world-stream.js');
+const loadBundle = (): Promise<ShapeModule> => import('../generated/world-stream.js');
 
-/** Time the game loop may spend per update making delivered pieces solid; at least one piece goes in each update. */
-export const INSTALL_BUDGET_MS = 3;
+/**
+ * Time the game loop may spend per update making delivered pieces solid, a few solids at a time (at least one per
+ * update). Pass mark for the whole update, step included, with a player running across Sindr
+ * (scripts/measure-world-shape.ts): no update over 4 ms, and the loop never held up 16 ms or more.
+ */
+export const INSTALL_BUDGET_MS = 1;
+
+let rapierReady: Promise<void> | null = null;
+/**
+ * Loads Rapier with all of its code compiled up front, off the game loop. Node compiles WebAssembly lazily, one
+ * function on its first call, on the calling thread: the first world.step() alone took about 70 ms that way. Eager
+ * compiling runs on Node's background threads while init() is awaited; laziness is restored afterwards, so other
+ * WebAssembly (the Zama tools) is compiled as before. A timer holds the process open meanwhile, since background
+ * compiling alone does not.
+ */
+export function loadRapier(): Promise<void> {
+  return rapierReady ??= (async () => {
+    const hold = setInterval(() => {}, 1000);
+    setFlagsFromString('--no-wasm-lazy-compilation');
+    try { await RAPIER.init(); } finally { setFlagsFromString('--wasm-lazy-compilation'); clearInterval(hold); }
+  })();
+}
 
 /**
  * Builds the world's pieces on a thread of its own, so the game loop never waits on it. One per process, shared by
  * every room on the same zone: the Sindr sources (about 1.6 s) and each piece (a ground cell is about 100 ms) are
  * built there once, and the game loop only receives the finished solids.
  */
+/** Per source, in the builder's order: per cell, the pieces standing there. One object per piece, shared by its cells. */
+type PieceIndex = Map<string, Map<string, ShapePiece[]>>;
+
 class ShapeBuilder {
   private readonly pending = new Map<string, { resolve(s: Solids): void; reject(e: Error): void }[]>();
-  readonly ready: Promise<{ index: PieceIndex; frame: { x: number; z: number } }>;
+  readonly ready: Promise<{ index: PieceIndex; frame: Frame }>;
   private readonly worker: Worker;
   private indexed = false;
 
@@ -28,9 +55,21 @@ class ShapeBuilder {
   constructor() {
     // Bundled by scripts/bundle-world-shape.mjs into generated/, beside the shape, in src/ and dist/ alike.
     this.worker = new Worker(new URL('../generated/world-shape-worker.js', import.meta.url));
+    const index: PieceIndex = new Map(), byId = new Map<string, ShapePiece>();
     this.ready = new Promise((resolve, reject) => {
       this.worker.on('message', (reply: BuilderReply) => {
-        if (reply.kind === 'index') { resolve(reply); this.idle(); return; }
+        if (reply.kind === 'index-part') {
+          let byCell = index.get(reply.source);
+          if (!byCell) index.set(reply.source, byCell = new Map());
+          for (const [cell, id, cells] of reply.entries) {
+            let piece = byId.get(id);
+            if (!piece) byId.set(id, piece = { id, cells: cells ?? [cell] });
+            const here = byCell.get(cell);
+            if (here) here.push(piece); else byCell.set(cell, [piece]);
+          }
+          return;
+        }
+        if (reply.kind === 'index') { resolve({ index, frame: reply.frame }); this.idle(); return; }
         const waiters = this.pending.get(reply.id) ?? [];
         this.pending.delete(reply.id);
         this.idle();
@@ -59,19 +98,18 @@ class ShapeBuilder {
   }
 }
 let builder: ShapeBuilder | null = null;
+const startBuilder = (): ShapeBuilder => builder ??= new ShapeBuilder();
 
 /** A source answering from the builder's index: the same pieces, with no build of their own (they are offered). */
-function indexedSource(name: string, byCell: PieceIndex[string]): ShapeSource {
-  const pieces = new Map<string, ShapePiece[]>();
-  for (const [cell, list] of Object.entries(byCell)) pieces.set(cell, list.map(p => ({ id: p.id, cells: p.cells })));
-  return { name, at: cell => pieces.get(cell) ?? [] };
+function indexedSource(name: string, byCell: Map<string, ShapePiece[]>): ShapeSource {
+  return { name, at: cell => byCell.get(cell) ?? [] };
 }
 
 /**
  * A room's solid world: the same walls, roofs, ground and trunks the browser stands on, built from the same code,
  * kept only in the cells near the given points. Sindr has one so far; the other zones follow.
  * Pieces are built on the builder thread; each update the game loop asks for the ones now wanted and makes the
- * delivered ones solid, never spending more than INSTALL_BUDGET_MS on it after the first.
+ * delivered ones solid a few solids at a time, never spending more than INSTALL_BUDGET_MS on it after the first.
  */
 export class RoomShape {
   private readonly asked = new Set<string>();
@@ -85,13 +123,13 @@ export class RoomShape {
   static async forZone(zone: string, load: () => Promise<ShapeModule> = loadBundle): Promise<RoomShape | null> {
     if (zone !== 'sindr') return null;
     const shape = await load();
-    await RAPIER.init();
-    const b = builder ??= new ShapeBuilder();
+    await loadRapier();
+    const b = startBuilder();
     const { index, frame } = await b.ready;
     const world = new RAPIER.World({ x: 0, y: -balance.controller.gravity, z: 0 });
     world.timestep = balance.controller.fixedStep;
-    const shapes = new shape.ShapeStream(world, { frame });
-    for (const [name, byCell] of Object.entries(index)) shapes.addSource(indexedSource(name, byCell));
+    const shapes = new shape.ShapeStream(world, { frame, installMs: INSTALL_BUDGET_MS });
+    for (const [name, byCell] of index) shapes.addSource(indexedSource(name, byCell));
     return new RoomShape(world, shapes, b);
   }
 
@@ -109,8 +147,20 @@ export class RoomShape {
     }
   }
 
+  /**
+   * Done once when the server starts, before any room runs: loads the stream and Rapier (about 80 ms the loop cannot
+   * avoid: Rapier decodes its own code) and starts the builder thread, so Sindr's index is ready before the first
+   * player and no running room waits on any of it. Never fails; a room that then cannot load logs why (see load).
+   */
+  static async warm(log: (message: string) => void = console.error): Promise<void> {
+    try { await loadBundle(); await loadRapier(); startBuilder(); }
+    catch (err) { log(`world shape not warmed: ${err instanceof Error ? err.message : String(err)}`); }
+  }
+
   /** Keeps the cells near these points solid; queries see the change after the world's next step. */
   update(points: readonly { x: number; z: number }[]): void {
+    // Delivered solids are only queued here; the stream adds them within its budget.
+    for (const { id, solids } of this.arrived.splice(0)) { this.asked.delete(id); this.shapes.offer(id, solids); }
     this.shapes.update(points);
     for (const piece of this.shapes.waitingPieces) {
       if (this.asked.has(piece.id)) continue;
@@ -118,13 +168,6 @@ export class RoomShape {
       this.builder.build(piece.id).then(
         solids => { if (!this.disposed) this.arrived.push({ id: piece.id, solids }); },
         err => { this.asked.delete(piece.id); if (this.failures++ < 5) console.error(`world shape piece ${piece.id}: ${err.message}`); });
-    }
-    const start = performance.now();
-    while (this.arrived.length) {
-      const { id, solids } = this.arrived.shift()!;
-      this.asked.delete(id);
-      this.shapes.offer(id, solids);
-      if (performance.now() - start >= INSTALL_BUDGET_MS) break;
     }
     this.world.step();
   }

@@ -11,6 +11,7 @@ import { isGuest } from './net/money.js';
 import { EmptyRoom } from './rooms/EmptyRoom.js';
 import { tickRumours } from './story/rumourService.js';
 import { ZoneRoom } from './rooms/ZoneRoom.js';
+import { RoomShape } from './net/world-shape.js';
 
 try {
   process.loadEnvFile(path.resolve(process.cwd(), '.env'));
@@ -55,6 +56,8 @@ export function buildServer(): { server: Server; transport: WebSocketTransport }
 const { server, transport } = buildServer();
 
 const host = process.env.HOST || '127.0.0.1';
+// The world's shape loads before anyone plays, so no room waits on it later.
+await RoomShape.warm();
 await server.listen(port, host);
 startEconomyLoop();
 startZama();
