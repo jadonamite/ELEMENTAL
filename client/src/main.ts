@@ -2361,9 +2361,9 @@ async function main(): Promise<void> {
       const stopAt = fightingStyle === 'weapon' ? balance.combat.lungeStopDistance : balance.combat.bareLungeStopDistance;
       const stop = combat.current !== 'dodge' && fight.nearestDistance(controller.position) < stopAt;
       const lunge = stop ? 0 : combat.lunge;
-      // A clip that carries the body itself closes to arm's length, never into the foe it is striking.
+      // A clip that carries the body itself stops at the same distance as a lunge, never into the foe it is striking.
       const drive = combat.drive(balance.controller.fixedStep);
-      if (drive && fight.nearestDistance(controller.position) < balance.combat.rootStopDistance) drive.forward = Math.min(0, drive.forward);
+      if (drive && stop) drive.forward = Math.min(0, drive.forward);
       // A shove from the boss carries the hero for a moment, whatever they are doing.
       const shoved = bossFight?.impulseFor(balance.controller.fixedStep);
       if (groundReady && !onlineSession?.crossing) controller.step(wish, shoulderCamera.yaw, shoved ? 0 : lunge, speedMultiplier,

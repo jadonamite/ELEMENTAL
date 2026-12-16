@@ -516,7 +516,10 @@ export class Fight {
 
   /** Distance to the closest living villain, for the stance. */
   nearestDistance(from: Vector3): number {
-    return [...this.enemies, ...this.monsters].reduce((d, e) => e.alive ? Math.min(d, e.controller.position.distanceTo(from)) : d, Infinity);
+    let d = [...this.enemies, ...this.monsters].reduce((n, e) => e.alive ? Math.min(n, e.controller.position.distanceTo(from)) : n, Infinity);
+    // Bodies the server moves count the same, so steps stop short of them and the stance sees them.
+    for (const target of this.remoteTargets?.() ?? []) d = Math.min(d, target.feet.distanceTo(from));
+    return d;
   }
 
   /** Find the next or nearest living lock target. Cycles through targets and toggles off when done. */

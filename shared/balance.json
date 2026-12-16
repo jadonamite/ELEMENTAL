@@ -324,7 +324,6 @@
     "aimAssistCastRange": 7,
     "aimAssistTurnRate": 9,
     "bareLungeStopDistance": 0.85,
-    "rootStopDistance": 0.7,
     "reachInside": 0.2,
     "starterMoves": {
       "dodge": {
