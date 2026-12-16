@@ -22,6 +22,13 @@ for (const out of outputs) {
   mkdirSync(resolve(server, out), { recursive: true });
   writeFileSync(resolve(server, out, 'world-shape.js'), code);
 }
+// The builder thread (src/net/world-shape-worker.ts) as one plain file next to the shape, so it starts without
+// any TypeScript loader; it carries its own copy of the shape code and never touches Rapier.
+const worker = await build({
+  entryPoints: [resolve(server, 'src/net/world-shape-worker.ts')], bundle: true, platform: 'node', format: 'esm',
+  target: 'node22', external: ['@dimforge/rapier3d-compat'], write: false, legalComments: 'none', logLevel: 'warning',
+});
+for (const out of outputs) writeFileSync(resolve(server, out, 'world-shape-worker.js'), worker.outputFiles[0].contents);
 // Every source file the bundle read, so the deploy watch list can be checked against it.
 const inputs = [...Object.keys(result.metafile.inputs).map(p => relative(root, resolve(process.cwd(), p))), 'client/tsconfig.json', 'tsconfig.base.json'].sort();
 writeFileSync(resolve(server, 'src/generated/world-shape.inputs.json'), JSON.stringify(inputs, null, 1) + '\n');

@@ -24,8 +24,7 @@ test("Sindr's room stands on the browser's walls, only where someone is", async 
   assert.ok(shape);
   try {
     const spot = { x: 120.6, z: 0 };
-    shape.update([spot]);
-    shape.shapes.settle(); shape.world.step();
+    await shape.settle([spot]);
     const ray = (dx: number, dy: number, dz: number, y = 1) =>
       shape.world.castRay(new RAPIER.Ray({ x: spot.x, y, z: spot.z }, { x: dx, y: dy, z: dz }), 100, true)?.timeOfImpact ?? null;
     // From spot 1 in the street, as walked in the browser.
@@ -35,8 +34,7 @@ test("Sindr's room stands on the browser's walls, only where someone is", async 
     const near = shape.shapes.stats.colliders;
     assert.ok(near > 1000, `the town's solids (${near})`);
     // Nobody in Sindr: its cells are dropped; the safety floor goes with them.
-    shape.update([{ x: 6000, z: 6000 }]);
-    shape.shapes.settle(); shape.world.step();
+    await shape.settle([{ x: 6000, z: 6000 }]);
     assert.ok(shape.shapes.stats.colliders < near / 4, `far from town (${shape.shapes.stats.colliders})`);
     assert.equal(ray(0, 0, -1), null, 'no walls are left in the empty town');
   } finally { shape.dispose(); }

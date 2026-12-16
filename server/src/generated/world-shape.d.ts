@@ -25,6 +25,7 @@ export declare class ShapeStream {
   get stats(): { pieces: number; waiting: number; runtime: number; colliders: number; cached: number };
   isLive(id: string): boolean;
   get liveIds(): string[];
+  get waitingPieces(): ShapePiece[];
   dispose(): void;
 }
 

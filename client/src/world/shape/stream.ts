@@ -102,6 +102,8 @@ export class ShapeStream {
     return { pieces: this.live.size, waiting: this.waiting.size, runtime: this.runtime.size, colliders, cached: this.cache.size };
   }
   isLive(id: string): boolean { return this.live.has(id); }
+  /** Wanted pieces not yet solid, with the cells they stand in: what a builder elsewhere should offer next. */
+  get waitingPieces(): ShapePiece[] { return [...this.waiting.values()]; }
   get liveIds(): string[] { return [...this.live.keys()]; }
 
   dispose(): void {
