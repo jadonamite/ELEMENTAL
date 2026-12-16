@@ -17,6 +17,8 @@ COPY server server
 COPY client/tsconfig.json client/tsconfig.json
 COPY client/src client/src
 RUN npm run build --workspace @elemental/holdings && npm run build --workspace @elements/shared && npm run build --workspace @elements/server
+# The robbers' walk map for Sindr's town, built ahead so rooms load it from disk (tiles elsewhere are built on demand).
+RUN npx tsx server/scripts/prebuild-nav.ts
 RUN mkdir -p /data
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=2567 ELEMENTS_DB_PATH=/data/elements-server.sqlite
 EXPOSE 2567
