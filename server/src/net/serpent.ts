@@ -1,5 +1,6 @@
 import { SERPENT_TUNING as T, serpentSwims, type SerpentState } from '@elements/shared';
 import { ServerEnemy, surge, type Quarry, type Strike } from './enemies.js';
+import { SwimMap } from './swim-map.js';
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const turnToward = (from: number, to: number, step: number): number => {
@@ -10,7 +11,8 @@ const turnToward = (from: number, to: number, step: number): number => {
 /**
  * A river serpent the game server plays, in the open world's waters (world metres): the same creature the browser
  * plays offline (see the client's river-serpent), its phases, reach and blows from the shared SERPENT_TUNING. It
- * never leaves deep water within its range of the lair; (x, z) is its head on the surface, which a blade meets.
+ * never leaves deep water within its range of the lair, and swims round bends and islands through it (its SwimMap) to
+ * reach someone on its banks; (x, z) is its head on the surface, which a blade meets.
  * It does not come back once killed: the road encounter that raised it clears it.
  */
 export class ServerSerpent extends ServerEnemy {
@@ -44,16 +46,11 @@ export class ServerSerpent extends ServerEnemy {
     return killed;
   }
 
-  /** Where it can swim toward (x, z): as far along the line from its lair as the water and its range allow. */
-  private waterToward(x: number, z: number): { x: number; z: number } {
-    const dx = x - this.lair.x, dz = z - this.lair.z, d = Math.hypot(dx, dz) || 1;
-    let best = 0;
-    for (let r = 0; r <= Math.min(d, T.range); r += 1) {
-      if (!this.swims(this.lair.x + (dx / d) * r, this.lair.z + (dz / d) * r)) break;
-      best = r;
-    }
-    return { x: this.lair.x + (dx / d) * best, z: this.lair.z + (dz / d) * best };
-  }
+  /** The deep water round its lair, made when it first moves. */
+  private map: SwimMap | null = null;
+
+  /** The water it swims, round its lair. */
+  get swimMap(): SwimMap { return this.map ??= new SwimMap(this.lair, T.range, this.swims); }
 
   override step(dt: number, now: number, players: readonly Quarry[]): Strike[] {
     const strikes: Strike[] = [];
@@ -86,7 +83,7 @@ export class ServerSerpent extends ServerEnemy {
     let target: { x: number; z: number } | null = null;
     switch (this.phase) {
       case 'lurk':
-        target = quarry ? this.waterToward(quarry.x, quarry.z)
+        target = quarry ? { x: quarry.x, z: quarry.z }
           : { x: this.lair.x + Math.sin(this.clock * 0.3) * 6, z: this.lair.z + Math.cos(this.clock * 0.3) * 6 };
         if (near && this.phaseTime > 1.2) {
           if (distance < T.lashReach) this.go('lash-windup');
@@ -129,7 +126,9 @@ export class ServerSerpent extends ServerEnemy {
         break;
     }
     if (target) {
-      const tx = target.x - this.x, tz = target.z - this.z, d = Math.hypot(tx, tz);
+      // Through the water toward it: the next corner of the way round, ending at the water's nearest reach to it.
+      const next = this.swimMap.toward({ x: this.x, z: this.z }, target, dt);
+      const tx = next.x - this.x, tz = next.z - this.z, d = Math.hypot(tx, tz);
       if (d > 0.05) {
         const speed = Math.min(T.swimSpeed, d * 2);
         this.facing = turnToward(this.facing, Math.atan2(tx, tz), dt * 2.4);
@@ -139,6 +138,8 @@ export class ServerSerpent extends ServerEnemy {
           this.vz = (nz - this.z) / dt;
           this.x = nx;
           this.z = nz;
+        } else {
+          this.swimMap.lost();
         }
       }
     }

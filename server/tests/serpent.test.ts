@@ -77,3 +77,20 @@ test('a blow does little under the water and most at its open gills; stone hurts
   for (let t = 0; t < 60; t += 1) s.step(1, t, []);
   assert.equal(s.alive, false);
 });
+
+test('it swims round an island to a walker on the far bank, where the straight line from its lair meets land', () => {
+  // A ring of deep water round an island: the lair on its east side, a walker on the far bank to the west.
+  const swims = (x: number, z: number): boolean => { const r = Math.hypot(x, z); return r >= 8 && r <= 14; };
+  const s = new ServerSerpent({ id: 'ring', x: 11, z: 0 }, 0, swims, () => 0.5);
+  const quarry = { id: 'W', x: -16, z: 0, y: 0, alive: true };
+  let strikes = 0, nearest = Infinity, corners = 0;
+  for (let t = 0; t < 25 && !strikes; t += 0.05) {
+    strikes += s.step(0.05, t, [quarry]).length;
+    corners = Math.max(corners, s.swimMap.corners.length);
+    nearest = Math.min(nearest, Math.hypot(s.x - quarry.x, s.z - quarry.z));
+    assert.ok(swims(s.x, s.z), `it stays in the water (${s.x.toFixed(1)}, ${s.z.toFixed(1)})`);
+  }
+  assert.ok(corners >= 2, `it took a way with corners round the island (${corners})`);
+  assert.ok(nearest < SERPENT_TUNING.riseReach, `it came within reach of the walker (${nearest.toFixed(1)} m)`);
+  assert.ok(strikes > 0, 'and struck them from the far side');
+});
