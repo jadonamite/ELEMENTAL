@@ -139,11 +139,12 @@ function indexedSource(name: string, byCell: Map<string, ShapePiece[]>): ShapeSo
  * The scene a room stands in and where the scene's origin lies in the room's own metres. Sindr's room keeps Sindr's
  * metres; each IGNIS region room (where players walk the nation online) keeps its region's, so Sindr's scene is moved
  * by the difference: a wall stands at the same place on the nation's ground in both. A home town's room keeps its
- * town's metres.
+ * town's metres, and the Hollow's room the arena's.
  */
 export function roomScene(zone: string): { scene: SceneName; place: { x: number; y: number; z: number } } | null {
   if (zone === 'sindr') return { scene: 'sindr', place: { x: 0, y: 0, z: 0 } };
   if (isHomeZone(zone)) return { scene: zone, place: { x: 0, y: 0, z: 0 } };
+  if (zone === 'hollow') return { scene: 'hollow', place: { x: 0, y: 0, z: 0 } };
   const region = nationalRegion(zone);
   if (!region) return null;
   const o = LEGACY_SINDR_ORIGIN, r = region.origin;

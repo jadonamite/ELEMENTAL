@@ -44,8 +44,12 @@ export declare const HOME_FRAME: Frame;
 export declare function homeTownShapeSources(zone: HomeZone, options?: { town?: Solids }): ShapeSource[];
 export declare function homeWaterAt(zone: HomeZone): (x: number, z: number) => number | null;
 
+/** The Hollow, the world boss's arena, in its own metres. */
+export declare const HOLLOW_FRAME: Frame;
+export declare function hollowShapeSources(): ShapeSource[];
+
 /** The scenes a room can stand in. */
-export type SceneName = 'sindr' | HomeZone;
+export type SceneName = 'sindr' | HomeZone | 'hollow';
 export declare const SCENE_NAMES: readonly SceneName[];
 export declare function isSceneName(name: string): name is SceneName;
 export interface CellRange { x0: number; x1: number; z0: number; z1: number }

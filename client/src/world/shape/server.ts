@@ -6,4 +6,5 @@ export { ShapeStream, type ShapePiece, type ShapeSource, type ShapeStreamOptions
 export { sindrShapeSources, sindrWaterAt, SINDR_FRAME, type SindrShapeOptions } from './sindr.js';
 export type { Solids, Frame } from './solids.js';
 export { homeTownShapeSources, homeWaterAt, HOME_FRAME } from './home-town.js';
+export { hollowShapeSources, HOLLOW_FRAME } from './hollow.js';
 export { isSceneName, SCENE_NAMES, worldScene, type CellRange, type SceneName, type WorldScene } from './scenes.js';
