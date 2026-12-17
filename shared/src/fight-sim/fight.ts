@@ -22,6 +22,11 @@ const BOLT_OUT = 0.8;
 const SWING_PROBE = 0.15;
 /** Radius of the ball swept to see whether a robber can walk straight at its quarry, metres. */
 const SIGHT_PROBE = 0.3;
+/** A settling robber looks for its floor from this far above its feet first (a step up, a kerb), metres... */
+const SETTLE_NEAR = 2;
+/** ...then from this far above, for a robber placed below the ground, and this far down in all. */
+const SETTLE_FAR = 60;
+const SETTLE_DEPTH = 200;
 
 export interface FightSimOptions {
   /** The Rapier module the world was made with. */
@@ -55,6 +60,8 @@ export interface PlayerBlow {
   /** Bending strength (meter and tier) and a meter chain, from state the room holds. */
   bendScale?: number;
   chained?: boolean;
+  /** Extra share the room adds to a blow that lands (a held relic), 1 by default. */
+  scale?: number;
 }
 
 /**
@@ -122,12 +129,12 @@ export class FightSim {
    * Runs the fight for `dt` seconds in whole fixed steps (the rest is carried to the next call). `now` is the room's
    * clock at the end of the call, for the pose records hits are judged against. Returns the number of steps run.
    */
-  step(dt: number, now: number, quarries: readonly Quarry[]): number {
+  step(dt: number, now: number, quarries: readonly Quarry[], quarriesFor?: (robber: Robber) => readonly Quarry[] | null): number {
     this.owed += Math.max(0, dt);
     let steps = 0;
     const h = BODY.step;
     while (this.owed + 1e-9 >= h) { this.owed -= h; steps++; }
-    for (let i = 0; i < steps; i++) this.fixedStep(now - (steps - 1 - i) * h, quarries);
+    for (let i = 0; i < steps; i++) this.fixedStep(now - (steps - 1 - i) * h, quarries, quarriesFor);
     return steps;
   }
 
@@ -144,7 +151,8 @@ export class FightSim {
     if (!verdict.ok || !robber) return verdict;
     const { attacker } = blow;
     const move = blow.claim.m;
-    const hp = robber.hp - verdict.damage;
+    const damage = blow.scale !== undefined && blow.scale !== 1 ? Math.min(robber.hp, Math.round(verdict.damage * blow.scale)) : verdict.damage;
+    const hp = robber.hp - damage;
     const from = attacker.history.at(blow.now) ?? verdict.attacker;
     const kit: Kit = { element: attacker.element, weapon: attacker.weapon, hush: attacker.hush };
     const finish = isBendMove(move) ? undefined : this.rules.moveFor(move as MoveId, kit).finish;
@@ -161,7 +169,7 @@ export class FightSim {
       move, hp, by: attacker.id, from: { x: from.x, y: from.y, z: from.z }, lit, effect, finish: finish ?? null,
       ...(blow.strike ? { strike: blow.strike } : {}), ...(blow.at ? { at: blow.at } : {}),
     });
-    return { ...verdict, killed };
+    return { ...verdict, damage, killed };
   }
 
   /** A player's raised guard met a robber's swing in time: the swing is cancelled and the robber reels. */
@@ -179,12 +187,13 @@ export class FightSim {
     else this.burns.set(robber, { left: seconds, tick: 0 });
   }
 
-  private fixedStep(now: number, quarries: readonly Quarry[]): void {
+  private fixedStep(now: number, quarries: readonly Quarry[], quarriesFor?: (robber: Robber) => readonly Quarry[] | null): void {
     const dt = BODY.step;
     this.clock += dt;
     this.direct(dt, quarries);
     for (const robber of this.robbers.values()) {
-      const quarry = robber.step(quarries, now);
+      if (robber.waiting && !this.settle(robber)) { robber.hold(now); continue; }
+      const quarry = robber.step(quarriesFor?.(robber) ?? quarries, now);
       const thrown = robber.takeThrow();
       if (thrown) this.throwBolt(thrown, quarries);
       if (!quarry) continue;
@@ -203,6 +212,19 @@ export class FightSim {
     this.flyBolts(dt, quarries);
     this.burn(dt);
     if (this.stepWorld) this.world.step();
+  }
+
+  /**
+   * A robber waiting for its floor: true once a floor shows under it and it stands on it. Looked for just above the
+   * feet first, so a robber in a street is not put on a roof; from high up only when nothing is near.
+   */
+  private settle(robber: Robber): boolean {
+    const at = robber.position;
+    const y = this.space.floor(at.x, at.y + SETTLE_NEAR, at.z, SETTLE_DEPTH)
+      ?? this.space.floor(at.x, at.y + SETTLE_FAR, at.z, SETTLE_FAR - SETTLE_NEAR);
+    if (y === null) return false;
+    robber.land(y);
+    return true;
   }
 
   /** Spreads the robbers fighting each player round them and hands out attack turns, one director per player. */

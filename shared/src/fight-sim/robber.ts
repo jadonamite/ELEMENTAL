@@ -93,6 +93,11 @@ export interface RobberSpawn {
   notice?: number;
   /** How far from home it follows a player before it gives up. */
   leash?: number;
+  /**
+   * The ground under it may not be solid yet (the room's world is still loading there): it stands still until a floor
+   * shows below its feet, then is put down on it. Without this it is placed at its spawn and moves at once.
+   */
+  settle?: boolean;
 }
 
 /** A blow a player landed on a robber, already accepted by the rules. */
@@ -150,6 +155,8 @@ export class Robber {
   mayAttack = false;
   /** Damage of the swing in progress. */
   attackDamage = 0;
+  /** Waiting for a floor to show below it before it moves (see RobberSpawn.settle; set again on revive). */
+  waiting: boolean;
   private timer = 0;
   private length = 0;
   /** The swing or cast in progress, with its seconds for turning, landing and recovery. */
@@ -177,6 +184,7 @@ export class Robber {
     this.revives = spawn.revives ?? false;
     this.notice = spawn.notice ?? NOTICE;
     this.leash = spawn.leash ?? LEASH;
+    this.waiting = spawn.settle ?? false;
     this.mover = new Mover(ctx.rapier, ctx.world, spawn, { walkSpeed: this.fit.walkSpeed, runSpeed: this.fit.runSpeed });
     this.mover.facing = spawn.facing ?? Math.atan2(-spawn.x, -spawn.z);
     this.swayAt = ctx.rand() * Math.PI * 2;
@@ -508,6 +516,20 @@ export class Robber {
     return landed;
   }
 
+  /** A step spent waiting for its floor: it stays where it is, and its record says so. */
+  hold(now: number): void {
+    const here = this.mover.position;
+    this.history.push(now, here.x, here.z, this.mover.facing, here.y);
+  }
+
+  /** Puts it down on the floor found under it; the first landing at home sets home's height too. */
+  land(y: number): void {
+    const here = this.mover.position;
+    if (Math.hypot(here.x - this.home.x, here.z - this.home.z) < 0.01) this.home.y = y;
+    this.mover.place(here.x, y, here.z);
+    this.waiting = false;
+  }
+
   /** Burning or bleeding damage with no attacker: a light flinch, as the browser's burn ticks do. */
   sear(hp: number): boolean { return this.takeBlow({ move: 'light_1', hp }); }
 
@@ -616,6 +638,7 @@ export class Robber {
 
   private revive(): void {
     this.mover.place(this.home.x, this.home.y, this.home.z);
+    this.waiting = true;
     this.mover.solid = true;
     this.knock.x = this.knock.y = this.knock.z = 0;
     this.airborne = this.knockedDown = false;
