@@ -319,3 +319,43 @@ test('Chain blows: each press the server judges by its own numbers and cooldown'
   const again = fresh.hit('A', hit('heavy_4', 2, 10.4), 10.42)[0]!;
   assert.equal(again.type === 'hit_result' && again.reason, 'cooldown');
 });
+
+test('Bending chain online: a bending move chained inside the window skips its cooldown; unchained it is refused', () => {
+  // A tier-5 bender with a full meter: a second Pyre 0.6 s after the first is a chain link the meter pays for.
+  const chain = (meter: number) => {
+    const world = new ZoneWorld('arena', () => 0.5);
+    const hound = world.enemies.get('hound_1')!;
+    hound.history.push(9, hound.x, hound.z, Math.PI);
+    hound.history.push(10, hound.x, hound.z, Math.PI);
+    const a = world.join('A', { ...shaper, tier: 5 }, 10);
+    world.move('A', { t: 10, x: 0, y: 0, z: 6, vx: 0, vz: 0, f: 0, a: 'idle', r: 1 }, 10);
+    a.bend.meter = meter;
+    // The browser tells the room each bending move as it starts (as it does online), then claims its hit.
+    const results = [10, 10.6].map((t, i) => {
+      world.act('A', { k: 'move', m: 'uppercut', sw: i + 1, t }, t);
+      return world.hit('A', hit('uppercut', i + 1, t), t + 0.02)[0]!;
+    });
+    return { results, meter: a.bend.meter };
+  };
+  const full = chain(100);
+  assert.equal(full.results[0]!.type === 'hit_result' && full.results[0]!.ok, true, JSON.stringify(full.results[0]));
+  assert.equal(full.results[1]!.type === 'hit_result' && full.results[1]!.ok, true, `chained: ${JSON.stringify(full.results[1])}`);
+  const empty = chain(0);
+  assert.equal(empty.results[1]!.type === 'hit_result' && empty.results[1]!.reason, 'cooldown', 'no meter, no chain');
+});
+
+test('Bending chain online: the server works the chain out itself when the browser never said the move started', () => {
+  const world = new ZoneWorld('arena', () => 0.5);
+  const hound = world.enemies.get('hound_1')!;
+  hound.history.push(9, hound.x, hound.z, Math.PI);
+  hound.history.push(10, hound.x, hound.z, Math.PI);
+  const a = world.join('A', { ...shaper, tier: 5 }, 10);
+  world.move('A', { t: 10, x: 0, y: 0, z: 6, vx: 0, vz: 0, f: 0, a: 'idle', r: 1 }, 10);
+  a.bend.meter = 100;
+  const first = world.hit('A', hit('uppercut', 1, 10), 10.02)[0]!;
+  const second = world.hit('A', hit('uppercut', 2, 10.6), 10.62)[0]!;
+  assert.equal(first.type === 'hit_result' && first.ok, true);
+  assert.equal(second.type === 'hit_result' && second.ok, true, JSON.stringify(second));
+  // The meter paid for one link (the first Pyre spent its own cost from it).
+  assert.ok(a.bend.meter < 100 - 25);
+});

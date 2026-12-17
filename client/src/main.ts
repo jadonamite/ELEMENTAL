@@ -1174,7 +1174,9 @@ async function main(): Promise<void> {
     (move) => move === chainPass || (fight.ready(move, isLit) && sustain.canStartMove(move)),
     (move, swingAt) => {
       fight.startMove(move, swingAt, isLit);
-      if (sustain.startedMove(move)) onlineSession?.act('move', move, combat.swing);
+      // Online, the server keeps its own bending meter, so it hears of every bending move as it starts: that is how
+      // it knows a chain link from a move still on cooldown.
+      if (sustain.startedMove(move) || isBendMove(move)) onlineSession?.act('move', move, combat.swing);
       controls?.usedMove(move);
       if (move !== 'dodge' && move !== 'hit' && move !== 'death') {
         alignToTarget();
