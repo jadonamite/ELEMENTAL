@@ -186,7 +186,7 @@ export class ZoneRoom extends Room {
     openZone(zone);
     // The zone's solid world is built into the room's fight, where people stand on it and swings meet its walls.
     const fight = this.world.fight;
-    if (RoomShape.zones.has(zone)) {
+    if (RoomShape.covers(zone)) {
       fight.expectShape();
       void RoomShape.load(zone, console.error, undefined, fight.world).then(shape => {
         if (shape) fight.attachShape(shape);

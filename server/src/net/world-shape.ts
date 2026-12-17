@@ -1,7 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { setFlagsFromString } from 'node:v8';
 import { Worker } from 'node:worker_threads';
+import { LEGACY_SINDR_ORIGIN } from '@elements/shared';
 import { balance } from './balance.js';
+import { nationalRegion } from './coordinates.js';
 import type { Frame, ShapePiece, ShapeSource, ShapeStream, Solids } from '../generated/world-shape.js';
 import type { BuilderReply } from './world-shape-protocol.js';
 
@@ -106,8 +108,21 @@ function indexedSource(name: string, byCell: Map<string, ShapePiece[]>): ShapeSo
 }
 
 /**
+ * The scene a room stands in and where the scene's origin lies in the room's own metres. Sindr's room keeps Sindr's
+ * metres; each IGNIS region room (where players walk the nation online) keeps its region's, so Sindr's scene is moved
+ * by the difference: a wall stands at the same place on the nation's ground in both.
+ */
+export function roomScene(zone: string): { scene: 'sindr'; place: { x: number; y: number; z: number } } | null {
+  if (zone === 'sindr') return { scene: 'sindr', place: { x: 0, y: 0, z: 0 } };
+  const region = nationalRegion(zone);
+  if (!region) return null;
+  const o = LEGACY_SINDR_ORIGIN, r = region.origin;
+  return { scene: 'sindr', place: { x: o.x - r.x, y: o.y - r.y, z: o.z - r.z } };
+}
+
+/**
  * A room's solid world: the same walls, roofs, ground and trunks the browser stands on, built from the same code,
- * kept only in the cells near the given points. Sindr has one so far; the other zones follow.
+ * kept only in the cells near the given points. Sindr's room and IGNIS's region rooms have one.
  * Pieces are built on the builder thread; each update the game loop asks for the ones now wanted and makes the
  * delivered ones solid a few solids at a time, never spending more than INSTALL_BUDGET_MS on it after the first.
  */
@@ -120,22 +135,23 @@ export class RoomShape {
   private constructor(readonly world: RAPIER.World, readonly shapes: ShapeStream, private readonly builder: ShapeBuilder,
     private readonly ownsWorld: boolean) {}
 
-  /** Zones with a solid world so far. */
-  static readonly zones: ReadonlySet<string> = new Set(['sindr']);
+  /** True for a zone with a solid world. */
+  static covers(zone: string): boolean { return roomScene(zone) !== null; }
 
   /**
    * The zone's solid world, or null for a zone that has none yet. Resolves once the builder has its index. Given a
    * world (the room's fight), the solids are made in it and it stays the giver's to free; otherwise one is made.
    */
   static async forZone(zone: string, load: () => Promise<ShapeModule> = loadBundle, into?: RAPIER.World): Promise<RoomShape | null> {
-    if (!RoomShape.zones.has(zone)) return null;
+    const scene = roomScene(zone);
+    if (!scene) return null;
     const shape = await load();
     await loadRapier();
     const b = startBuilder();
     const { index, frame } = await b.ready;
     const world = into ?? new RAPIER.World({ x: 0, y: -balance.controller.gravity, z: 0 });
     if (!into) world.timestep = balance.controller.fixedStep;
-    const shapes = new shape.ShapeStream(world, { frame, installMs: INSTALL_BUDGET_MS });
+    const shapes = new shape.ShapeStream(world, { frame, installMs: INSTALL_BUDGET_MS, place: scene.place });
     for (const [name, byCell] of index) shapes.addSource(indexedSource(name, byCell));
     return new RoomShape(world, shapes, b, !into);
   }

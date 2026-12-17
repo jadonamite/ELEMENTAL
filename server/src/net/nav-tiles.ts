@@ -9,6 +9,7 @@ import {
   NAV_MAX_POLYS, NAV_MAX_TILES, NAV_RECAST, RECAST_VERSION, NAV_TILE, tileKey, tilesOver, type NavReply, type NavSolid, type TileId,
 } from './nav-config.js';
 import { recast, type NavMesh, type RecastModule } from './recast-api.js';
+import { roomScene } from './world-shape.js';
 
 /**
  * The robbers' walk map on the game loop: a Recast navigation mesh made of 32 m tiles, loaded only near where robbers
@@ -59,6 +60,7 @@ const REACH = 1;
 const KEEP_SECONDS = 60;
 
 interface Loaded { ref: number; lastWanted: number }
+type Place = { x: number; y: number; z: number };
 
 export class NavTiles {
   readonly routes: Routes;
@@ -75,27 +77,37 @@ export class NavTiles {
   private workerReady: Promise<void> | null = null;
   private disposed = false;
 
+  /**
+   * `place` is where the scene's origin lies in the room's metres (see roomScene): the walk map is built in the
+   * scene's metres, so the points a room asks about are moved into them, and its routes moved back.
+   */
   private constructor(private readonly R: Recast, readonly dir: string | null, private readonly key: string,
-    private readonly log: (message: string) => void, readonly seed: string | null = null) {
+    private readonly log: (message: string) => void, readonly seed: string | null = null,
+    private readonly place: Place = { x: 0, y: 0, z: 0 }) {
     const { NavMesh, NavMeshParams, NavMeshQuery } = R;
     this.navMesh = new NavMesh();
     const params = NavMeshParams.create({ orig: { x: 0, y: 0, z: 0 }, tileWidth: NAV_TILE, tileHeight: NAV_TILE, maxTiles: NAV_MAX_TILES, maxPolys: NAV_MAX_POLYS });
     if (!this.navMesh.initTiled(params)) throw new Error('walk map: tiled navigation mesh not made');
-    this.routes = recastRoutes(new NavMeshQuery(this.navMesh));
+    const inScene = recastRoutes(new NavMeshQuery(this.navMesh)), o = place;
+    this.routes = o.x === 0 && o.y === 0 && o.z === 0 ? inScene : {
+      route: (from, to) => inScene.route({ x: from.x - o.x, y: from.y - o.y, z: from.z - o.z }, { x: to.x - o.x, y: to.y - o.y, z: to.z - o.z })
+        .map(p => ({ x: p.x + o.x, y: p.y + o.y, z: p.z + o.z })),
+    };
   }
 
   /**
-   * The walk map for a zone, or null for a zone with no solid world yet (only Sindr has one). `dir` is the tile store
+   * The walk map for a zone, or null for a zone with no solid world (see roomScene). `dir` is the tile store
    * (null keeps nothing on disk); `seed` is a store only read, for tiles not in `dir` yet (by default the built-in one,
    * when `dir` is elsewhere).
    */
   static async forZone(zone: string, options: { dir?: string | null; seed?: string | null; log?: (message: string) => void } = {}): Promise<NavTiles | null> {
-    if (zone !== 'sindr') return null;
+    const scene = roomScene(zone);
+    if (!scene) return null;
     const R = await loadRecast();
     const key = await navStoreKey();
     const store = options.dir === undefined ? NAV_STORE : options.dir;
     const seed = options.seed === undefined ? (store !== null && resolve(store) !== resolve(NAV_BUILT_IN) ? NAV_BUILT_IN : null) : options.seed;
-    return new NavTiles(R, store === null ? null : join(store, key), key, options.log ?? console.error, seed === null ? null : join(seed, key));
+    return new NavTiles(R, store === null ? null : join(store, key), key, options.log ?? console.error, seed === null ? null : join(seed, key), scene.place);
   }
 
   /** Like forZone, but never fails: without a walk map robbers walk straight, as they did before. */
@@ -111,7 +123,8 @@ export class NavTiles {
 
   /** Keeps the tiles near these points loaded and asks for the missing ones; lets go of tiles nobody wanted lately. */
   want(points: readonly { x: number; z: number }[], now = Date.now()): void {
-    for (const p of points) {
+    for (const { x, z } of points) {
+      const p = { x: x - this.place.x, z: z - this.place.z };
       for (const t of tilesOver({ x0: p.x - REACH * NAV_TILE, z0: p.z - REACH * NAV_TILE, x1: p.x + REACH * NAV_TILE, z1: p.z + REACH * NAV_TILE })) {
         const k = tileKey(t);
         this.lastWanted.set(k, now);
@@ -130,7 +143,8 @@ export class NavTiles {
    */
   invalidate(square: { x0: number; z0: number; x1: number; z1: number }, changes: readonly NavSolid[] = []): void {
     if (changes.length) this.post({ kind: 'solids', changes: [...changes] });
-    for (const t of tilesOver(square)) {
+    const o = this.place;
+    for (const t of tilesOver({ x0: square.x0 - o.x, z0: square.z0 - o.z, x1: square.x1 - o.x, z1: square.z1 - o.z })) {
       const k = tileKey(t);
       this.fromBuilder.add(k);
       if (this.loaded.has(k) || this.pending.has(k)) this.ask(t);

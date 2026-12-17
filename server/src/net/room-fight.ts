@@ -81,8 +81,8 @@ export interface FightOutcome {
 
 /**
  * A room's fight against people: the shared fight (shared/src/fight-sim) in a Rapier world of the room's own, with the
- * room's real walls where the zone has a solid world (Sindr), and its land under their feet everywhere else. People
- * are robbers of this fight; the room steps it with its players as the quarries.
+ * room's real walls where the zone has a solid world (Sindr's room and IGNIS's region rooms), and its land under their
+ * feet everywhere else. People are robbers of this fight; the room steps it with its players as the quarries.
  */
 export class RoomFight {
   readonly world: RAPIER.World;

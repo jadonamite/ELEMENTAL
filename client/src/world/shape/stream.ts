@@ -25,6 +25,11 @@ export interface ShapeStreamOptions {
    * A game server sets it: one town cell is hundreds of solids, too many to add between two ticks.
    */
   installMs?: number;
+  /**
+   * Where the scene's origin stands in the physics world, when the world is kept in other metres (a game server's
+   * region room keeps the region's): every solid is moved by it, and the points given to `update` are world points.
+   */
+  place?: { x: number; y: number; z: number };
 }
 
 interface Live { colliders: RAPIER.Collider[]; solids: Solids }
@@ -42,6 +47,7 @@ export class ShapeStream {
   private readonly cacheLimit: number;
   private readonly budgetMs: number;
   private readonly installMs: number | undefined;
+  private readonly place: { x: number; y: number; z: number };
   private readonly sources: ShapeSource[] = [];
   private readonly live = new Map<string, Live>();
   private readonly runtime = new Map<string, Live>();
@@ -60,15 +66,16 @@ export class ShapeStream {
     this.cacheLimit = options.cache ?? 96;
     this.budgetMs = options.budgetMs ?? 4;
     this.installMs = options.installMs;
+    this.place = options.place ?? { x: 0, y: 0, z: 0 };
   }
 
   addSource(source: ShapeSource): void { this.sources.push(source); this.cellsAt = ''; }
 
-  /** Keeps the pieces near these scene points solid and drops the rest. Cheap when no point has changed cell. */
+  /** Keeps the pieces near these points (in the physics world's metres) solid and drops the rest. Cheap when no point has changed cell. */
   update(points: readonly { x: number; z: number }[]): void {
     const cells = new Set<string>();
     for (const p of points) {
-      const ix = Math.floor((p.x + this.frame.x) / CELL), iz = Math.floor((p.z + this.frame.z) / CELL);
+      const ix = Math.floor((p.x - this.place.x + this.frame.x) / CELL), iz = Math.floor((p.z - this.place.z + this.frame.z) / CELL);
       for (let dx = -this.reach; dx <= this.reach; dx++) for (let dz = -this.reach; dz <= this.reach; dz++) cells.add(cellKey(ix + dx, iz + dz));
     }
     const signature = [...cells].sort().join(' ');
@@ -202,21 +209,25 @@ export class ShapeStream {
     return out;
   }
 
-  /** The k-th solid of a piece, counting its height fields, then boxes, shells and cylinders. */
+  /** The k-th solid of a piece, counting its height fields, then boxes, shells and cylinders, moved to the scene's place. */
   private collider(s: Solids, k: number): RAPIER.Collider {
+    const o = this.place;
     if (k < s.fields.length) {
       const f = s.fields[k]!;
       return this.world.createCollider(RAPIER.ColliderDesc.heightfield(f.nz, f.nx, f.heights, { x: f.width, y: 1, z: f.depth })
-        .setTranslation(f.cx, 0, f.cz));
+        .setTranslation(f.cx + o.x, o.y, f.cz + o.z));
     }
     k -= s.fields.length;
     if (k < s.boxes.length) {
       const b = s.boxes[k]!;
-      return this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation(b.q));
+      return this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x + o.x, b.y + o.y, b.z + o.z).setRotation(b.q));
     }
     k -= s.boxes.length;
-    if (k < s.shells.length) { const shell = s.shells[k]!; return this.world.createCollider(RAPIER.ColliderDesc.trimesh(shell.vertices, shell.indices)); }
+    if (k < s.shells.length) {
+      const shell = s.shells[k]!;
+      return this.world.createCollider(RAPIER.ColliderDesc.trimesh(shell.vertices, shell.indices).setTranslation(o.x, o.y, o.z));
+    }
     const c = s.cylinders[k - s.shells.length]!;
-    return this.world.createCollider(RAPIER.ColliderDesc.cylinder(c.halfHeight, c.radius).setTranslation(c.x, c.y, c.z));
+    return this.world.createCollider(RAPIER.ColliderDesc.cylinder(c.halfHeight, c.radius).setTranslation(c.x + o.x, c.y + o.y, c.z + o.z));
   }
 }

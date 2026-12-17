@@ -10,7 +10,10 @@ export interface Solids { boxes: Box[]; shells: Shell[]; fields: HeightField[]; 
 
 export interface ShapePiece { id: string; cells: readonly string[]; build?: (() => Solids) | undefined }
 export interface ShapeSource { name: string; at(cell: string): readonly ShapePiece[] }
-export interface ShapeStreamOptions { frame?: Frame; reach?: number; cache?: number; budgetMs?: number; installMs?: number }
+export interface ShapeStreamOptions {
+  frame?: Frame; reach?: number; cache?: number; budgetMs?: number; installMs?: number;
+  place?: { x: number; y: number; z: number };
+}
 
 export declare class ShapeStream {
   readonly world: RAPIER.World;

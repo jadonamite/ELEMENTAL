@@ -190,3 +190,22 @@ test('with an install budget a big piece goes in a few solids per update, and co
   assert.equal(world.colliders.len(), 0);
   world.free();
 });
+
+test("a stream with a place moves every solid there, and reads points in the world's metres", () => {
+  const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+  const place = { x: -125, y: -20, z: 40 };
+  const solids = noSolids();
+  solids.boxes.push({ x: 10, y: 1, z: 10, hx: 1, hy: 1, hz: 1, q: { x: 0, y: 0, z: 0, w: 1 } });
+  solids.cylinders.push({ x: 20, y: 2, z: 10, halfHeight: 2, radius: 0.5 });
+  const stream = new ShapeStream(world, { place });
+  stream.addSource(cellSource('test', { x: 0, z: 0 }, solids));
+  // A point in the world's metres, at the scene's (10, 10): the cell holding the box is wanted.
+  stream.update([{ x: 10 + place.x, z: 10 + place.z }]);
+  stream.settle();
+  world.step();
+  const hit = (x, z) => world.castRay(new RAPIER.Ray({ x, y: 30, z }, { x: 0, y: -1, z: 0 }), 60, true)?.timeOfImpact ?? null;
+  assert.equal(round(30 - hit(10 + place.x, 10 + place.z)), round(2 + place.y), "the box's top, moved");
+  assert.equal(round(30 - hit(20 + place.x, 10 + place.z)), round(4 + place.y), "the trunk's top, moved");
+  assert.equal(hit(10, 10), null, 'nothing where the scene itself puts it');
+  stream.dispose(); world.free();
+});

@@ -9,7 +9,8 @@ import { NavTiles } from '../src/net/nav-tiles.js';
 import { WADE } from '../src/net/nav-build.js';
 import { sindrWaterAt } from '../src/generated/world-shape.js';
 import { NAV_TILE, PREBUILT, RECAST_VERSION, tileAt } from '../src/net/nav-config.js';
-import { RoomShape } from '../src/net/world-shape.js';
+import { roomScene, RoomShape } from '../src/net/world-shape.js';
+import { LEGACY_SINDR_ORIGIN, regionFor, toGlobal } from '@elements/shared';
 
 /** A spot in Sindr's street (as in world-shape.test.ts): a wall 5 m south, another 35 m north. */
 const SPOT = { x: 120.6, z: 0 };
@@ -27,6 +28,32 @@ test('the walk map is built with the Recast the server pins', () => {
 
 test('a zone with no solid world has no walk map', async () => {
   assert.equal(await NavTiles.forZone('ashfield', { dir: null }), null);
+});
+
+test("online, Sindr's region room walks the same map: the same tiles, its routes moved to the region's metres", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nav-'));
+  const region = regionFor(toGlobal({ x: SPOT.x, y: 0, z: SPOT.z }, LEGACY_SINDR_ORIGIN)).id;
+  const place = roomScene(region)!.place;
+  const sindr = await NavTiles.forZone('sindr', { dir });
+  const online = await NavTiles.forZone(region, { dir });
+  assert.ok(sindr && online);
+  try {
+    await sindr.settle([SPOT]);
+    const at = { x: SPOT.x + place.x, z: SPOT.z + place.z };
+    await online.settle([at]);
+    assert.equal(online.stats.loaded, 9, 'the same 3x3 tiles, from the store');
+    assert.equal(online.building, false, 'none built again');
+    const from = { x: SPOT.x, y: 0.2, z: SPOT.z }, to = { x: SPOT.x - 15, y: 0.2, z: SPOT.z + 17.5 };
+    const there = sindr.routes.route(from, to);
+    const move = (p: Vec3): Vec3 => ({ x: p.x + place.x, y: p.y + place.y, z: p.z + place.z });
+    const here = online.routes.route(move(from), move(to));
+    assert.ok(there.length >= 3, `a route with corners (${there.length})`);
+    assert.equal(here.length, there.length);
+    here.forEach((p, i) => {
+      const q = move(there[i]!);
+      assert.ok(Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) < 1e-3, `corner ${i} is the same place on the nation's ground`);
+    });
+  } finally { sindr.dispose(); online.dispose(); rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("robbers' routes go round Sindr's walls, built off the loop and kept on disk", async () => {
