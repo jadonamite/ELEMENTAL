@@ -14,7 +14,7 @@ import { nationalRegion, persistentPosition } from './coordinates.js';
 
 export const WILDS = 'wilds';
 
-/** The walk scene a room's ground belongs to, or null for rooms nobody walks out of (the Hollow, a field, the arena). */
+/** The walk scene a room's ground belongs to, or null for rooms nobody walks out of (the Hollow, a field). */
 export function sceneOfRoom(zone: string): WalkScene | null {
   if (zone === WILDS) return 'wilds';
   if (zone === 'sindr' || nationalRegion(zone)) return 'sindr';

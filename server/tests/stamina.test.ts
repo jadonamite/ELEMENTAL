@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { YARD, HOUND_YARD } from './yard.js';
 import { ZoneWorld } from '../src/net/world.js';
 import { balance } from '../src/net/balance.js';
 
@@ -10,7 +11,7 @@ const at = (world: ZoneWorld, g = false, now = 0) =>
   world.move('A', { t: now, x: 0, y: 0, z: 2, vx: 0, vz: 0, f: 0, a: g ? 'block' : 'idle', r: 1, g }, now);
 
 test('Stamina online: a paid dodge lets a blow pass; a dodge the player cannot afford does not', () => {
-  const world = new ZoneWorld('arena', () => 0.5);
+  const world = new ZoneWorld(YARD, () => 0.5, HOUND_YARD);
   const p = world.join('A', shaper, 0);
   at(world);
   assert.equal(world.act('A', { k: 'move', m: 'dodge', sw: 1, t: 1 }, 1), true);
@@ -24,7 +25,7 @@ test('Stamina online: a paid dodge lets a blow pass; a dodge the player cannot a
 });
 
 test('Stamina online: the same swing is charged once, and an unpaid heavy never lands', () => {
-  const world = new ZoneWorld('arena', () => 0.5);
+  const world = new ZoneWorld(YARD, () => 0.5, HOUND_YARD);
   const p = world.join('A', shaper, 0);
   at(world);
   world.act('A', { k: 'move', m: 'heavy_1', sw: 3, t: 0 }, 0);
@@ -37,7 +38,7 @@ test('Stamina online: the same swing is charged once, and an unpaid heavy never 
 });
 
 test('Stamina online: a guard soaks for stamina, parries refund, and a winded guard breaks', () => {
-  const world = new ZoneWorld('arena', () => 0.5);
+  const world = new ZoneWorld(YARD, () => 0.5, HOUND_YARD);
   const p = world.join('A', shaper, 0);
   at(world, true, 0);
   assert.equal(p.takeStrike(blow, 1), 18 * balance.hero.blockDamageScale);
@@ -55,7 +56,7 @@ test('Stamina online: a guard soaks for stamina, parries refund, and a winded gu
 });
 
 test('Stamina online: running drains on the server and the player hears their count', () => {
-  const world = new ZoneWorld('arena', () => 0.5);
+  const world = new ZoneWorld(YARD, () => 0.5, HOUND_YARD);
   const p = world.join('A', shaper, 0);
   let heard = 0;
   for (let i = 1; i <= 20; i++) {

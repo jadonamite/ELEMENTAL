@@ -9,7 +9,7 @@ import { ServerEnemy, surge, type BeastKind, type Strike } from './enemies.js';
 import { PoseHistory } from './history.js';
 import { judgeHit, parseHit, REWIND_LIMIT, type Attacker, type HitClaim } from './hit-check.js';
 import { reportKill, type KillReport } from './kill-hook.js';
-import { layoutFor } from './zones.js';
+import { layoutFor, type ZoneLayout } from './zones.js';
 import { isPersonKind, Person, type PersonSpawn } from './people.js';
 import { RoomFight } from './room-fight.js';
 import type { TimedRobberEvent } from '@elements/shared/fight-sim';
@@ -421,8 +421,9 @@ export class ZoneWorld {
   /** People already reported dead, so a fall from burning is reported once, as a blow's is. */
   private readonly reported = new Set<string>();
 
-  constructor(readonly zone: string, rand: () => number = Math.random) {
-    this.layout = layoutFor(zone);
+  /** `layout` stands in for the zone's own layout in tests. */
+  constructor(readonly zone: string, rand: () => number = Math.random, layout: ZoneLayout = layoutFor(zone)) {
+    this.layout = layout;
     this.fight = new RoomFight(zone, rand);
     this.enemies = new Foes().bind(this.fight);
     for (const spawn of this.layout.enemies) {

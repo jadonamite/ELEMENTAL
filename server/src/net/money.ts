@@ -40,7 +40,7 @@ export const PURSE_LOCK_SECONDS = 3600;
 export const isGuest = (accountId: string): boolean => accountId.startsWith('guest:');
 
 /** The nation each zone belongs to, for its monsters' drops. */
-const ZONE_NATION: Record<string, string> = { sindr: 'IGNIS', arena: 'IGNIS', keld: 'AQUES', rauk: 'TERRA', hjall: 'AURA' };
+const ZONE_NATION: Record<string, string> = { sindr: 'IGNIS', keld: 'AQUES', rauk: 'TERRA', hjall: 'AURA' };
 
 /** What each server enemy counts as for the loot rules. */
 const LOOT_KIND: Record<string, string> = { brawler: 'miscreant', armed: 'robber', robber: 'robber', deserter: 'soldier', bender: 'soldier' };
@@ -90,7 +90,7 @@ const isBeast = (kind: string): boolean => kind === 'hound' || kind === 'serpent
 
 /**
  * Whose shards a kill drops: a serpent's are AQUES's; in the open world, the nation whose land it fell on (the
- * capital's wards and the wild isles count as IGNIS's, as the arena does); otherwise the room's own nation.
+ * capital's wards and the wild isles count as IGNIS's); otherwise the room's own nation.
  */
 function killNation(kill: KillReport): string {
   if (kill.kind === 'serpent') return 'AQUES';

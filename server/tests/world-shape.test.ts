@@ -19,7 +19,7 @@ test('the server pins the same Rapier and three as the browser', () => {
 });
 
 test("Sindr's room stands on the browser's walls, only where someone is", async () => {
-  assert.equal(await RoomShape.forZone('arena'), null);
+  assert.equal(await RoomShape.forZone('ashfield'), null);
   const shape = await RoomShape.forZone('sindr');
   assert.ok(shape);
   try {
@@ -47,7 +47,7 @@ test('a world shape that fails to load is logged, and the room runs without one'
   assert.equal(logged.length, 1);
   assert.match(logged[0]!, /sindr.*Cannot find module/);
   // A zone with no shape asks for nothing, so nothing fails.
-  assert.equal(await RoomShape.load('arena', m => logged.push(m), missing), null);
+  assert.equal(await RoomShape.load('ashfield', m => logged.push(m), missing), null);
   assert.equal(logged.length, 1);
 });
 

@@ -145,7 +145,7 @@ export class ZoneRoom extends Room {
 
   override onCreate(options: { zone?: string; minute?: number; clock?: number; night?: number; speed?: number; streetWait?: number }): void {
     this.started = performance.now();
-    const zone = typeof options?.zone === 'string' ? currentZone(options.zone) : 'arena';
+    const zone = typeof options?.zone === 'string' ? currentZone(options.zone) : 'sindr';
     this.world = new ZoneWorld(zone);
     this.economy = new ZoneEconomy(this.world);
     // The forge writes books and ledger rows, so it keeps the wall clock.
@@ -543,7 +543,7 @@ export class ZoneRoom extends Room {
     if (typeof options?.zone === 'string' && currentZone(options.zone) !== this.world.zone) throw new Error(`This room holds ${this.world.zone}`);
     const who = await identify(options, context?.token);
     // Out in the open world: that is the only room to resume in until they walk into a place.
-    if (!isGuest(who.accountId) && this.world.zone !== WILDS && this.world.zone !== 'arena' && wildsResumeOf(who.accountId)) throw new Error(`Resume in ${WILDS}`);
+    if (!isGuest(who.accountId) && this.world.zone !== WILDS && wildsResumeOf(who.accountId)) throw new Error(`Resume in ${WILDS}`);
     if (this.world.zone === WILDS) {
       if (isGuest(who.accountId)) throw new Error('Sign in to walk the roads between the nations');
       if (!wildsResumeOf(who.accountId)) {

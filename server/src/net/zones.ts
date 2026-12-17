@@ -51,12 +51,6 @@ export const ZONES: Record<string, ZoneLayout> = {
     respawn: { x: CHROMARA_CITY.quarter.x1 + 40, y: CITY_Y, z: 0 },
     enemies: [],
   },
-  arena: {
-    respawn: { x: 0, z: 0 },
-    enemies: [
-      { id: 'hound_1', kind: 'hound', x: 0, z: 8 },
-    ],
-  },
 };
 
 export function layoutFor(zone: string): ZoneLayout {

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { YARD, HOUND_YARD } from './yard.js';
 import { ZoneWorld, MAX_PLAYER_SPEED } from '../src/net/world.js';
 import { onKill, type KillReport } from '../src/net/kill-hook.js';
 import { REWIND_LIMIT } from '../src/net/hit-check.js';
@@ -14,7 +15,7 @@ const other = { accountId: 'acct_b', role: 'Shaper' as const, element: 'AQUES' a
 
 /** A world with the arena hound held still at (0, 8), and a player standing in reach facing it. */
 function arena(now = 10) {
-  const world = new ZoneWorld('arena', () => 0.5);
+  const world = new ZoneWorld(YARD, () => 0.5, HOUND_YARD);
   const hound = world.enemies.get('hound_1')!;
   // Keep the hound idle and far from noticing: tests place it by hand.
   hound.history.push(now - 1, hound.x, hound.z, Math.PI);
@@ -99,7 +100,7 @@ test('Forged hit: a view time older than the rewind limit, or in the future, is 
 });
 
 test('Forged hit: a Hush cannot bend, an unknown move and a malformed message are refused', () => {
-  const world = new ZoneWorld('arena', () => 0.5);
+  const world = new ZoneWorld(YARD, () => 0.5, HOUND_YARD);
   const hound = world.enemies.get('hound_1')!;
   hound.history.push(10, 0, 8, Math.PI);
   world.join('H', { accountId: 'hush', role: 'Hush', element: 'TERRA' }, 10);
@@ -150,7 +151,7 @@ test('Two players hit the same hound: one health, seen by both, and the kill goe
   assert.equal(kills.length, 1);
   const k = kills[0]!;
   assert.equal(k.kind, 'hound');
-  assert.equal(k.zone, 'arena');
+  assert.equal(k.zone, YARD);
   assert.ok(k.damageBy.acct_a! > 0 && k.damageBy.acct_b! > 0);
   assert.equal(k.damageBy.acct_a! + k.damageBy.acct_b!, hound.tune.maxHealth);
   // A dead hound takes no more hits.
@@ -159,7 +160,7 @@ test('Two players hit the same hound: one health, seen by both, and the kill goe
 });
 
 test('Movement: a report farther than a body can run is refused and counted', () => {
-  const world = new ZoneWorld('arena', () => 0.5);
+  const world = new ZoneWorld(YARD, () => 0.5, HOUND_YARD);
   const p = world.join('A', shaper, 0);
   assert.equal(world.move('A', { t: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, f: 0, a: 'idle', r: 1 }, 0), true);
   assert.equal(world.move('A', { t: 0.05, x: 0.3, y: 0, z: 0, vx: 6, vz: 0, f: 0, a: 'run', r: 1 }, 0.05), true);
@@ -173,7 +174,7 @@ test('Movement: a report farther than a body can run is refused and counted', ()
 });
 
 test('Enemies: the hound notices, closes in and bites a player standing near it', () => {
-  const world = new ZoneWorld('arena', () => 0.5);
+  const world = new ZoneWorld(YARD, () => 0.5, HOUND_YARD);
   world.join('A', shaper, 0);
   world.move('A', { t: 0, x: 0, y: 0, z: 2, vx: 0, vz: 0, f: 0, a: 'idle', r: 1 }, 0);
   let hurt = 0;
@@ -185,7 +186,7 @@ test('Enemies: the hound notices, closes in and bites a player standing near it'
 });
 
 test('Enemies: a raised guard facing the hound takes the guard share of a bite', () => {
-  const world = new ZoneWorld('arena', () => 0.5);
+  const world = new ZoneWorld(YARD, () => 0.5, HOUND_YARD);
   const p = world.join('A', shaper, 0);
   world.move('A', { t: 0, x: 0, y: 0, z: 2, vx: 0, vz: 0, f: 0, a: 'block', r: 1, g: true }, 0);
   const taken = p.takeStrike({ enemy: 'hound_1', target: 'A', damage: 18, fromX: 0, fromZ: 3 }, 1);
@@ -248,7 +249,7 @@ test('Smoothing: the server clock estimate trusts the quickest round trip', () =
 
 test('Forged hit: a move above the player\'s tier is refused; a move within it lands', () => {
   const now = 10;
-  const world = new ZoneWorld('arena', () => 0.5);
+  const world = new ZoneWorld(YARD, () => 0.5, HOUND_YARD);
   const hound = world.enemies.get('hound_1')!;
   hound.history.push(now - 1, hound.x, hound.z, Math.PI);
   hound.history.push(now, hound.x, hound.z, Math.PI);
@@ -323,7 +324,7 @@ test('Chain blows: each press the server judges by its own numbers and cooldown'
 test('Bending chain online: a bending move chained inside the window skips its cooldown; unchained it is refused', () => {
   // A tier-5 bender with a full meter: a second Pyre 0.6 s after the first is a chain link the meter pays for.
   const chain = (meter: number) => {
-    const world = new ZoneWorld('arena', () => 0.5);
+    const world = new ZoneWorld(YARD, () => 0.5, HOUND_YARD);
     const hound = world.enemies.get('hound_1')!;
     hound.history.push(9, hound.x, hound.z, Math.PI);
     hound.history.push(10, hound.x, hound.z, Math.PI);
@@ -345,7 +346,7 @@ test('Bending chain online: a bending move chained inside the window skips its c
 });
 
 test('Bending chain online: the server works the chain out itself when the browser never said the move started', () => {
-  const world = new ZoneWorld('arena', () => 0.5);
+  const world = new ZoneWorld(YARD, () => 0.5, HOUND_YARD);
   const hound = world.enemies.get('hound_1')!;
   hound.history.push(9, hound.x, hound.z, Math.PI);
   hound.history.push(10, hound.x, hound.z, Math.PI);

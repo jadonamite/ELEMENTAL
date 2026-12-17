@@ -56,7 +56,7 @@ test('Minds come from the world data: fifteen keepers in Sindr, everyone a perso
   assert.equal(crowdMindsIn('sindr').length, 8, 'one mind per trade for the crowd');
   const names = [...keepers, ...folk].map((m) => m.name).join(' ');
   for (const invented of ['Boris', 'Martha', 'Orin', 'Darius', 'Althea', 'Theresa']) assert.ok(!names.includes(invented), `${invented} is gone`);
-  assert.deepEqual(keepersIn('arena'), [], 'a zone without shops has no keepers');
+  assert.deepEqual(keepersIn('ashfield'), [], 'a zone without shops has no keepers');
 });
 
 test('Minds: the capital\'s crowd can be spoken to but is not planned', () => {
@@ -64,7 +64,7 @@ test('Minds: the capital\'s crowd can be spoken to but is not planned', () => {
   assert.ok(!mindPlaces().includes('chromara'), 'no named townsfolk or keepers there, so the world loop plans nothing');
   assert.equal(crowdMindsIn('chromara').length, 8);
   assert.equal(findMind('crowd:chromara:sentry')?.place, 'chromara');
-  assert.deepEqual(crowdMindsIn('arena'), [], 'no town, no crowd');
+  assert.deepEqual(crowdMindsIn('ashfield'), [], 'no town, no crowd');
 });
 
 test('Router: free providers in order, past a busy one', async () => {

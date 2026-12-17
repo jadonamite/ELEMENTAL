@@ -26,7 +26,7 @@ test('the walk map is built with the Recast the server pins', () => {
 });
 
 test('a zone with no solid world has no walk map', async () => {
-  assert.equal(await NavTiles.forZone('arena', { dir: null }), null);
+  assert.equal(await NavTiles.forZone('ashfield', { dir: null }), null);
 });
 
 test("robbers' routes go round Sindr's walls, built off the loop and kept on disk", async () => {
