@@ -219,10 +219,14 @@ export class ServerEnemy {
     if (this.alive) this.enter('flee');
   }
 
-  /** Moves toward (tx, tz) at `speed`, stopping at the point. */
-  head(tx: number, tz: number, speed: number, dt: number): void {
-    const dx = tx - this.x;
-    const dz = tz - this.z;
+  /**
+   * Moves toward (tx, tz) at `speed`, stopping at the point. A beast with a body goes round what stands in the way, by
+   * the next corner of a way round along the room's walk map; `ty` is the point's height there, where it is known.
+   */
+  head(tx: number, tz: number, speed: number, dt: number, ty?: number): void {
+    const to = this.body ? this.body.toward(tx, ty ?? this.y, tz, dt) : { x: tx, z: tz };
+    const dx = to.x - this.x;
+    const dz = to.z - this.z;
     const d = Math.hypot(dx, dz);
     if (d < 0.05) { this.vx = 0; this.vz = 0; return; }
     const step = Math.min(d, speed * dt);
@@ -274,7 +278,7 @@ export class ServerEnemy {
       case 'idle':
         break;
       case 'return':
-        this.head(this.home.x, this.home.z, tune.walk * 1.5, dt);
+        this.head(this.home.x, this.home.z, tune.walk * 1.5, dt, this.spawnY);
         if (fromHome < 0.5) this.enter('idle');
         break;
       case 'notice':
@@ -286,7 +290,7 @@ export class ServerEnemy {
         // Circle to a point off the player's flank, then charge in when ready.
         const around = Math.atan2(-dx, -dz) + this.flank;
         const ring = (hound.stalkDistanceMin + hound.stalkDistanceMax) / 2;
-        this.head(quarry.x + Math.sin(around) * ring, quarry.z + Math.cos(around) * ring, tune.walk, dt);
+        this.head(quarry.x + Math.sin(around) * ring, quarry.z + Math.cos(around) * ring, tune.walk, dt, quarry.y);
         if (this.cooldown === 0 && dist <= hound.stalkDistanceMax + 1.5 && this.timer > 0.8) {
           this.enter('charge', hound.chargeDistance / hound.speeds.charge + 0.3);
         }
@@ -300,14 +304,14 @@ export class ServerEnemy {
           this.cooldown = tune.cooldown;
           this.enter('stalk');
         } else {
-          this.head(quarry.x, quarry.z, tune.run, dt);
+          this.head(quarry.x, quarry.z, tune.run, dt, quarry.y);
         }
         break;
       case 'chase':
         if (!quarry) break;
         // Close in and swing.
         if (dist <= tune.reach * 0.9 && this.cooldown === 0) this.startStrike();
-        else if (dist > tune.reach * 0.8) this.head(quarry.x, quarry.z, dist > 4 ? tune.run : tune.walk, dt);
+        else if (dist > tune.reach * 0.8) this.head(quarry.x, quarry.z, dist > 4 ? tune.run : tune.walk, dt, quarry.y);
         else this.facing = Math.atan2(dx, dz);
         break;
       case 'strike':
@@ -341,7 +345,7 @@ export class ServerEnemy {
             this.facing = Math.atan2(dx, dz);
           }
         } else {
-          this.head(this.home.x, this.home.z, tune.run, dt);
+          this.head(this.home.x, this.home.z, tune.run, dt, this.spawnY);
         }
         break;
     }

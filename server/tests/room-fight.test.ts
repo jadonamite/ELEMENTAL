@@ -7,6 +7,8 @@ import { networkPosition } from '../src/net/coordinates.js';
 import { ZoneWorld, type WorldEvent } from '../src/net/world.js';
 import { RoomShape } from '../src/net/world-shape.js';
 import { ServerEnemy } from '../src/net/enemies.js';
+import { NavTiles } from '../src/net/nav-tiles.js';
+import type { BeastBody } from '../src/net/beast-body.js';
 
 /**
  * Stage 4's proof: the room runs the shared fight for people, on Sindr's own solid world. A robber sent at a player
@@ -292,5 +294,38 @@ test('a hound in the open world walks its slopes: its feet keep to the ground th
     assert.ok(best > 1, `a slope of ${best.toFixed(1)} m over 20 m`);
     assert.ok(moved > 5, `the hound walked ${moved.toFixed(1)} m`);
     assert.ok(worst < 0.35, `its feet stayed on the land (worst ${worst.toFixed(2)} m off)`);
+  } finally { world.dispose(); }
+});
+
+test("with Sindr's walk map a hound goes round the house to the player behind it, and bites only once round", async t => {
+  const { world, floor, clear, solid } = await sindr([BEFORE, { x: 113, z: 21.5 }, BEHIND]);
+  const nav = await NavTiles.forZone('sindr', { dir: null });
+  assert.ok(nav);
+  try {
+    await nav.settle([BEFORE, BEHIND]);
+    world.fight.attachRoutes(nav);
+    const target = { x: BEHIND.x, y: floor(BEHIND.x, BEHIND.z), z: BEHIND.z };
+    const start = { x: BEFORE.x, y: floor(BEFORE.x, BEFORE.z), z: BEFORE.z };
+    assert.equal(clear(start, target), false, 'a wall stands on the straight line');
+    const p = hero(world, target);
+    const hound = new ServerEnemy({ id: 'hound_round', kind: 'hound', x: start.x, y: start.y, z: start.z });
+    world.enemies.set(hound.id, hound);
+    hound.target = p.id;
+    const body = world.fight.beasts.get(hound.id) as BeastBody;
+    let corners = 0, firstBite = -1;
+    const track: Vec3[] = [];
+    for (let now = 0; now < 20 && firstBite < 0; now += STEP) {
+      const events = world.step(STEP, now);
+      corners = Math.max(corners, body.corners.length);
+      track.push({ x: hound.x, y: hound.y, z: hound.z });
+      if (events.some(e => e.type === 'hurt')) firstBite = now;
+    }
+    const last = track.at(-1)!;
+    t.diagnostic(`the hound took a way with up to ${corners} corners and bit at ${firstBite.toFixed(1)} s, ${Math.hypot(last.x - target.x, last.z - target.z).toFixed(2)} m from the player`);
+    assert.ok(corners >= 1, 'it found a way round on the walk map');
+    assert.ok(firstBite > 0, 'it reached the player and bit');
+    for (const at of track) assert.equal(solid(at), false, `inside a wall at (${at.x.toFixed(2)}, ${at.z.toFixed(2)})`);
+    assert.equal(clear(last, target), true, 'it bit in the open, with no wall between them');
+    world.enemies.delete(hound.id);
   } finally { world.dispose(); }
 });

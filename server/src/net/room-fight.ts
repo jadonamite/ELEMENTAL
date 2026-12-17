@@ -154,7 +154,7 @@ export class RoomFight {
   addBeast(id: string, x: number, z: number, size: { radius: number; height: number }, y?: number): BeastBody {
     this.removeBeast(id);
     const body = new BeastBody(this.world, (px, from, pz, depth) => this.sim.space.floor(px, from, pz, depth),
-      x, y ?? this.ground(x, z), z, size);
+      x, y ?? this.ground(x, z), z, size, { routes: () => this.sim.routes, clear: (a, b, r) => this.sim.space.clear(a, b, r) });
     this.beasts.set(id, body);
     return body;
   }
@@ -175,7 +175,9 @@ export class RoomFight {
     // A beast's surroundings are built as a person's are: the land and walls round where it stands.
     for (const b of this.beasts.values()) standing.push(b.at);
     points.push(...standing);
-    const fighting = [...this.people.values()].filter(p => p.alive).map(p => p.robber.position);
+    const fighting: { x: number; z: number }[] = [...this.people.values()].filter(p => p.alive).map(p => p.robber.position);
+    // A beast finding its way keeps the walk map loaded round it, as a fighting person does.
+    for (const b of this.beasts.values()) if (b.solid && b.seeking) fighting.push(b.at);
     this.patches?.update(standing, this.clock);
     this.shape?.update(points, false);
     if (fighting.length) this.nav?.want(fighting);
