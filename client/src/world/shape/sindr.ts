@@ -4,6 +4,8 @@ import { LEGACY_SINDR_ORIGIN as ORIGIN } from '../../../../shared/src/world/igni
 import { landCell } from '../../../../shared/src/world/ignis/land-form.js';
 import { rockGroupCells } from '../../../../shared/src/world/ignis/rock-sites.js';
 import { landmarkCells, settlementCells } from '../../../../shared/src/world/ignis/settlements.js';
+import { waterHeight } from '../../../../shared/src/world/ignis/ground.js';
+import { waterAt } from '../../../../shared/src/world/ignis/market-slice.js';
 import { NATIONAL_WATERWORKS, waterworkCells } from '../../../../shared/src/world/ignis/waterworks.js';
 import { IGNIS_MISSION } from '../../../../shared/src/story/missions.js';
 import { WorldBuilder } from '../builder.js';
@@ -21,6 +23,17 @@ import type { ShapePiece, ShapeSource } from './stream.js';
 
 /** The Sindr scene's frame: its origin in nation metres. */
 export const SINDR_FRAME: Frame = { x: ORIGIN.x, z: ORIGIN.z };
+/**
+ * The water's surface at a point of the Sindr scene (scene metres), or null on dry land: the market canal, the public
+ * races, the river, the lake and the sea. A bridge leaves the water under it in place.
+ */
+export function sindrWaterAt(x: number, z: number): number | null {
+  const canal = waterAt(x, z);
+  if (canal) return canal.surface;
+  const surface = waterHeight(x + ORIGIN.x, z + ORIGIN.z);
+  return surface === null ? null : surface - ORIGIN.y;
+}
+
 /** Ground cells are sampled every 2 m, as the near terrain is drawn. */
 const GROUND_STEP = 2;
 

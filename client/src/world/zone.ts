@@ -62,14 +62,13 @@ import { nationalRoadChunks, nationalRoadMesh } from './national-roads.js';
 import { groundLayer, mineRoadMesh, nationalView, terrainAir } from './national-view.js';
 import { farSettlements } from './far-settlements.js';
 import { createLandMap, type LandMap } from './land-map.js';
-import { MINE_LENGTH, MINE_MAX_GRADE, minePointAt, VOLCANO, waterHeight } from '../../../shared/src/world/ignis/ground.js';
+import { MINE_LENGTH, MINE_MAX_GRADE, minePointAt, VOLCANO } from '../../../shared/src/world/ignis/ground.js';
 import { LEGACY_SINDR_ORIGIN as ORIGIN } from '../../../shared/src/world/ignis/coordinates.js';
-import { waterAt } from '../../../shared/src/world/ignis/market-slice.js';
 import { LOOKS, SurfaceLibrary, worldUv, type Surface } from './materials.js';
 import { SPAWN } from './sindr.js';
 import { createPlants } from './trees.js';
 import { buildSindrScene, sindrSceneGround } from './sindr-scene.js';
-import { sindrShapeSources, SINDR_FRAME } from './shape/sindr.js';
+import { sindrShapeSources, sindrWaterAt, SINDR_FRAME } from './shape/sindr.js';
 import { solidsOf, type Solids } from './shape/solids.js';
 import { ShapeStream } from './shape/stream.js';
 import { installSpecularAA } from '../env/specular-aa.js';
@@ -297,7 +296,7 @@ export async function createZone(canvas: HTMLCanvasElement): Promise<Zone> {
     far: national.stats, timing: stream.timing, streamStatus: stream.status,
     prepare: (x: number, z: number) => stream.prepare(x, z),
     waterAt(x: number, z: number) {
-      return waterAt(x, z)?.surface ?? ((waterHeight(x + ORIGIN.x, z + ORIGIN.z) ?? NaN) - ORIGIN.y);
+      return sindrWaterAt(x, z) ?? NaN;
     },
     probeClear(x: number, y: number, z: number, dx: number, dz: number, distance: number): boolean {
       const length = Math.hypot(dx, dz); if (!length) return false;

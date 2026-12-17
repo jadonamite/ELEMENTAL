@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { ShapeStream, sindrShapeSources, SINDR_FRAME, type Solids } from '../generated/world-shape.js';
+import { ShapeStream, sindrShapeSources, sindrWaterAt, SINDR_FRAME, type Solids } from '../generated/world-shape.js';
 import { generators, recast, type GeneratorsModule, type RecastModule } from './recast-api.js';
 import { NAV_RECAST, NAV_TILE, NAV_Y_MARGIN, tileSquare, type NavSolid, type TileId } from './nav-config.js';
 
@@ -58,7 +58,7 @@ export class TileBuilder {
     this.shapes.update([{ x: b.x0, z: b.z0 }, { x: b.x1, z: b.z0 }, { x: b.x0, z: b.z1 }, { x: b.x1, z: b.z1 }]);
     this.shapes.settle();
     this.world.step();
-    const mesh = triangles(this.world, b);
+    const mesh = triangles(this.world, b, sindrWaterAt);
     if (!mesh.count) return { data: null, polys: 0 };
     const verts = new this.R.VerticesArray(), tris = new this.R.TrianglesArray(), chunky = new this.R.RecastChunkyTriMesh();
     try {
@@ -91,10 +91,27 @@ function moved(q: RAPIER.Rotation, p: RAPIER.Vector, x: number, y: number, z: nu
 }
 
 /**
- * Every solid over the square as triangles. Recast walks only on triangles whose face points up (clockwise seen from
- * above), so boxes and drums are given that way, and mesh shells, drawn with either facing, are given both ways.
+ * How far under the water a floor may lie and still be walked: wet stone at the water's edge, as for the townsfolk's
+ * walk map. Deeper floors (a canal's bed, a river's) are left out, so a robber never wades across.
  */
-export function triangles(world: RAPIER.World, b: { x0: number; z0: number; x1: number; z1: number }): {
+export const WADE = 0.3;
+
+/** True for a triangle no steeper than a ramp (45 degrees), either facing: a floor, not a wall. */
+function flat(xs: number[], ys: number[], zs: number[]): boolean {
+  const ux = xs[1]! - xs[0]!, uy = ys[1]! - ys[0]!, uz = zs[1]! - zs[0]!;
+  const vx = xs[2]! - xs[0]!, vy = ys[2]! - ys[0]!, vz = zs[2]! - zs[0]!;
+  const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+  return Math.abs(ny) >= Math.SQRT1_2 * Math.hypot(nx, ny, nz);
+}
+
+/**
+ * Every solid over the square as triangles, leaving out floors that lie under water (`water` gives its surface, or
+ * null on dry land), so no route crosses a river bed or a canal floor; a bridge's deck stands above and stays, and walls
+ * stay whatever their depth. Recast walks only on triangles whose face points up (clockwise seen from above), so boxes
+ * and drums are given that way, and mesh shells, drawn with either facing, are given both ways.
+ */
+export function triangles(world: RAPIER.World, b: { x0: number; z0: number; x1: number; z1: number },
+  water: (x: number, z: number) => number | null = () => null): {
   positions: Float32Array; indices: Int32Array; count: number; y0: number; y1: number;
 } {
   const pos: number[] = [], idx: number[] = [];
@@ -105,6 +122,9 @@ export function triangles(world: RAPIER.World, b: { x0: number; z0: number; x1: 
   const tri = (a: number, c: number, d: number): void => {
     const xs = [pos[a * 3]!, pos[c * 3]!, pos[d * 3]!], zs = [pos[a * 3 + 2]!, pos[c * 3 + 2]!, pos[d * 3 + 2]!];
     if (!over(xs, zs)) return;
+    const ys = [pos[a * 3 + 1]!, pos[c * 3 + 1]!, pos[d * 3 + 1]!];
+    const surface = water((xs[0]! + xs[1]! + xs[2]!) / 3, (zs[0]! + zs[1]! + zs[2]!) / 3);
+    if (surface !== null && (ys[0]! + ys[1]! + ys[2]!) / 3 < surface - WADE && flat(xs, ys, zs)) return;
     idx.push(a, c, d);
     for (const v of [a, c, d]) { const y = pos[v * 3 + 1]!; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   };

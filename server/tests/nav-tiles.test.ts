@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { Vec3 } from '@elements/shared/fight-sim';
 import { NavTiles } from '../src/net/nav-tiles.js';
+import { WADE } from '../src/net/nav-build.js';
+import { sindrWaterAt } from '../src/generated/world-shape.js';
 import { NAV_TILE, PREBUILT, RECAST_VERSION, tileAt } from '../src/net/nav-config.js';
 import { RoomShape } from '../src/net/world-shape.js';
 
@@ -92,6 +94,41 @@ test("robbers' routes go round Sindr's walls, built off the loop and kept on dis
     shape?.dispose(); nav?.dispose();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('robbers do not wade across the river: the route goes round by the bridge', async () => {
+  // Two dry banks of the river south-east of the town, 28 m apart; the water between is 1.5 m deep.
+  const A = { x: 212, z: 72 }, B = { x: 188, z: 88 };
+  assert.equal(sindrWaterAt(A.x, A.z), null);
+  assert.equal(sindrWaterAt(B.x, B.z), null);
+  const nav = await NavTiles.forZone('sindr', { dir: null });
+  const shape = await RoomShape.forZone('sindr');
+  assert.ok(nav && shape);
+  try {
+    await nav.settle([A, B]);
+    await shape.settle([A, B]);
+    const floor = (x: number, z: number, top = 40): number =>
+      top - shape.world.castRay(new RAPIER.Ray({ x, y: top, z }, { x: 0, y: -1, z: 0 }), 80, true)!.timeOfImpact;
+    const from = { x: A.x, y: floor(A.x, A.z), z: A.z }, to = { x: B.x, y: floor(B.x, B.z), z: B.z };
+    const route = nav.routes.route(from, to);
+    const end = route.at(-1)!;
+    assert.ok(Math.hypot(end.x - to.x, end.z - to.z) < 0.5, 'it reaches the far bank');
+    assert.ok(length(from, route) > 2 * Math.hypot(to.x - from.x, to.z - from.z), 'it goes round, not across');
+    // Every half metre of the route stands on dry ground or wet stone at the edge, never on the river bed.
+    let prev: Vec3 = from, over = 0;
+    for (const q of route) {
+      const d = Math.hypot(q.x - prev.x, q.z - prev.z);
+      for (let s = 0; s <= d; s += 0.5) {
+        const t = d ? s / d : 0, x = prev.x + (q.x - prev.x) * t, z = prev.z + (q.z - prev.z) * t, y = prev.y + (q.y - prev.y) * t;
+        const surface = sindrWaterAt(x, z);
+        if (surface === null) continue;
+        over++;
+        assert.ok(floor(x, z, y + 1) >= surface - WADE - 0.05, `dry at ${x.toFixed(1)},${z.toFixed(1)}`);
+      }
+      prev = q;
+    }
+    assert.ok(over > 0, 'the route crosses the water somewhere (by the bridge)');
+  } finally { shape?.dispose(); nav?.dispose(); }
 });
 
 test('tiles are 32 m squares starting at the origin', () => {

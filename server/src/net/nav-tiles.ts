@@ -37,12 +37,14 @@ function loadRecast(): Promise<Recast> {
 export const NAV_STORE = process.env.ELEMENTS_NAV_CACHE ?? fileURLToPath(new URL('../../nav-cache/', import.meta.url));
 
 /**
- * The store's folder for this world and these settings: tiles built from another version of the world's shape or
- * with other settings are never loaded, since they would not match the walls robbers bump into.
+ * The store's folder for this world, this builder and these settings: tiles built from another version of the world's
+ * shape, by another tile builder (which decides what is floor, such as what lies under water) or with other settings
+ * are never loaded, since they would not match the walls robbers bump into.
  */
 export async function navStoreKey(): Promise<string> {
-  const shape = await readFile(fileURLToPath(new URL('../generated/world-shape.js', import.meta.url)));
-  return createHash('sha256').update(shape).update(JSON.stringify({ NAV_RECAST, NAV_TILE, RECAST_VERSION })).digest('hex').slice(0, 16);
+  const hash = createHash('sha256');
+  for (const file of ['world-shape.js', 'nav-tiles-worker.js']) hash.update(await readFile(fileURLToPath(new URL(`../generated/${file}`, import.meta.url))));
+  return hash.update(JSON.stringify({ NAV_RECAST, NAV_TILE, RECAST_VERSION })).digest('hex').slice(0, 16);
 }
 
 /** Tiles kept loaded round each point, in tiles each way: 1 is the 3x3 square, every point at least 32 m inside. */

@@ -32,4 +32,6 @@ export declare class ShapeStream {
 export interface SindrTrials { legacyEast?: boolean; roofTest?: boolean; terraceTest?: boolean; style?: 'hill' | 'warren' | 'cliff' | null }
 export interface SindrShapeOptions { trials?: SindrTrials; town?: Solids; height?: (x: number, z: number) => number; offered?: boolean }
 export declare const SINDR_FRAME: Frame;
+/** The water's surface at a point of the Sindr scene (scene metres), or null on dry land. */
+export declare function sindrWaterAt(x: number, z: number): number | null;
 export declare function sindrShapeSources(options?: SindrShapeOptions): ShapeSource[];

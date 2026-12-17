@@ -3,5 +3,5 @@
  * this file (server/scripts/bundle-world-shape.mjs); nothing here may touch a page, a canvas or a worker.
  */
 export { ShapeStream, type ShapePiece, type ShapeSource, type ShapeStreamOptions } from './stream.js';
-export { sindrShapeSources, SINDR_FRAME, type SindrShapeOptions } from './sindr.js';
+export { sindrShapeSources, sindrWaterAt, SINDR_FRAME, type SindrShapeOptions } from './sindr.js';
 export type { Solids, Frame } from './solids.js';
