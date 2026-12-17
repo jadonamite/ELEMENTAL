@@ -2,13 +2,13 @@ import { type Group, type Scene, Vector3 } from 'three';
 import type { Loaders } from '../assets/loaders.js';
 import type { AnimationPlayer } from '../anim/player.js';
 import { buildMasterBody, releaseMaster } from './master-body.js';
-import type { Enemy, VillainKind } from '../enemy.js';
 import type { TownVoices } from '../life/town-voices.js';
 import type { ContextOffer } from '../ui/context-action.js';
 import type { SpeechMemory } from '../../../shared/src/story/speech.js';
 import type { NationMasterConfig } from '../../../shared/src/story/nation-intro.js';
 import type { ClimbTerms, EnrolOutcome } from '../economy/api.js';
-import { CLIMB, acceptSituation, refusalSituation, type ClimbRefusal } from '../../../shared/src/growth/climb.js';
+import type { TrialNews } from '../net/online.js';
+import { acceptSituation, refusalSituation, type ClimbRefusal } from '../../../shared/src/growth/climb.js';
 
 export interface MasterPostOptions {
   scene: Scene;
@@ -22,9 +22,13 @@ export interface MasterPostOptions {
   tierNames: readonly string[];
   /** How close the player stands to ask, metres. */
   reach: number;
-  climb: { terms(): Promise<ClimbTerms>; enrol(): Promise<EnrolOutcome>; trialWon(): Promise<{ tier: number }> };
-  spawnTrial(at: { x: number; z: number }, kind: VillainKind, health: number): Enemy;
-  heroAlive(): boolean;
+  climb: { terms(): Promise<ClimbTerms>; enrol(): Promise<EnrolOutcome> };
+  /** Whether the world server is there to run a trial (it sets the challenger and judges the win). */
+  trialsHeld(): boolean;
+  /** Asks the room for the trial whose fee is paid; its answer comes back through `heard`. */
+  startTrial(): void;
+  /** Turns the camera onto the room's challenger once it stands. */
+  lockOn(enemyId: string): void;
   applyTier(tier: number): void;
   notice(text: string): void;
   /** True while something else (the intro) has the master. */
@@ -41,13 +45,14 @@ export function studentLine(master: string, students: number, already: boolean):
 /**
  * A nation's master at their post in town, where a fighter climbs the tiers (LORE 7, 11): ask to train, and
  * the master tells you the fee rose if it did, then takes you on for the named tier (the fee is paid) or turns
- * you away with the real reason. Taken on, you fight the master's trial; win it and the tier is yours.
+ * you away with the real reason. Taken on, you fight the master's trial, which the world server runs: its
+ * challenger is the room's, and only the room's judged kill raises the tier.
  */
 export class MasterPost {
   private model: Group | null = null;
   private anim: AnimationPlayer | null = null;
   private busy = false;
-  private trial: { enemy: Enemy; next: number } | null = null;
+  private trial: { next: number } | null = null;
   private disposed = false;
   private readonly at: Vector3;
   private readonly offerAt = new Vector3();
@@ -72,18 +77,20 @@ export class MasterPost {
     this.model.visible = !this.o.hidden();
     this.anim?.update(delta);
     if (Math.hypot(hero.x - this.at.x, hero.z - this.at.z) < 8) this.model.rotation.y = Math.atan2(hero.x - this.at.x, hero.z - this.at.z);
-    const trial = this.trial;
-    if (!trial) return;
-    if (!trial.enemy.alive) {
-      this.trial = null;
-      void this.o.climb.trialWon().then(({ tier }) => {
-        this.o.applyTier(tier);
-        this.o.notice(`Trial won. You are ${this.o.tierNames[tier - 1] ?? `tier ${tier}`} now.`);
-      }).catch(() => this.o.notice('The trial could not be recorded'));
-    } else if (!this.o.heroAlive()) {
-      this.trial = null;
-      this.o.notice('Trial lost. The fee stands; ask the master again when you are ready.');
+  }
+
+  /** What the room said of the trial. */
+  heard(news: TrialNews): void {
+    if (news.outcome === 'started') {
+      this.o.lockOn(news.enemyId);
+      return;
     }
+    this.trial = null;
+    if (news.outcome === 'refused') this.o.notice(news.error);
+    else if (news.outcome === 'won') {
+      this.o.applyTier(news.tier);
+      this.o.notice(`Trial won. You are ${this.tierName(news.tier)} now.`);
+    } else this.o.notice('Trial lost. The fee stands; ask the master again when you are ready.');
   }
 
   /** "Train with the master" when the player stands at the post; nothing while the master is busy or a trial runs. */
@@ -105,6 +112,11 @@ export class MasterPost {
         await this.refuse(early, terms, 0, said);
         return said;
       }
+      // No fee is taken where no trial can be fought for it.
+      if (!this.o.trialsHeld()) {
+        await this.refuse('no_trials', terms, 0, said);
+        return said;
+      }
       if (terms.feeRose && !terms.paid) said.push(await this.say('fee_rising'));
       const r = await this.o.climb.enrol();
       if (r.outcome === 'refused') {
@@ -114,9 +126,8 @@ export class MasterPost {
       const name = this.tierName(r.next);
       said.push(await this.say(acceptSituation(name), 'accept_student'));
       this.o.notice(`${r.fee > 0 ? `Paid ${r.fee} CHROMA. ` : ''}Trial for ${name}: defeat the master's challenger.${studentLine(this.o.master.name, terms.students ?? 0, terms.student ?? false)}`);
-      const side = new Vector3(Math.sin(this.o.master.post.facing), 0, Math.cos(this.o.master.post.facing)).multiplyScalar(6).add(this.at);
-      const enemy = this.o.spawnTrial({ x: side.x, z: side.z }, CLIMB.trialKind as VillainKind, CLIMB.trialHealth[String(r.next)] ?? 200);
-      this.trial = { enemy, next: r.next };
+      this.trial = { next: r.next };
+      this.o.startTrial();
       return said;
     } catch {
       this.o.notice(`${this.o.master.name} cannot be reached right now.`);
@@ -134,7 +145,7 @@ export class MasterPost {
       reason === 'no_master' ? (terms.master ? `${this.o.master.name} trains only the Shapers of ${this.o.nation}.` : 'A Hush climbs with a master smith, not a fighting master.')
       : reason === 'top' ? 'You stand at the top of the climb.'
       : reason === 'short' ? `The fee for ${name} is ${fee} CHROMA.`
-      : reason === 'no_trials' ? `${this.o.master.name} is not holding trials yet.`
+      : reason === 'no_trials' ? `${this.o.master.name} holds trials on the world server: sign in to train.`
       : `Win ${Math.max(0, terms.winsNeeded - terms.wins)} more fights before the trial for ${name}.`);
   }
 

@@ -12,10 +12,7 @@ import './opening/drawing-reveal.css';
 import './story/nation-intro.css';
 import './threat-arrows.css';
 import balance from '../../shared/balance.json';
-import dialogueData from '../../shared/dialogue.json';
-import { dialogueRules } from '../../shared/src/story/dialogue.js';
 import { stallFacts } from '../../shared/src/story/stall-talk.js';
-import { SpeechMemory } from '../../shared/src/story/speech.js';
 import { disposeObject } from './scene.js';
 import { loaders } from './assets/loaders.js';
 import { inTurn } from './world/warmup.js';
@@ -62,9 +59,8 @@ import { Controls } from './controls/index.js';
 import { GripHand, shaftRange } from './anim/grip-hand.js';
 import { Combat, comboWords, finisherOf, strikeKind, type CombatAction, type FightingStyle } from './combat.js';
 import { ComboCount } from './combo-count.js';
-import { loadEnemyTemplate, villainLooks, type EnemyTemplate, type VillainKind } from './enemy.js';
+import { loadEnemyTemplate, villainLooks, type EnemyTemplate } from './enemy.js';
 import { Fight, type HeroView } from './fight.js';
-import { inFront } from './hits.js';
 import { FightHud } from './hud.js';
 import { Sustain } from './sustain.js';
 import { ThreatArrows } from './threat-arrows.js';
@@ -74,7 +70,7 @@ import { BendingEffects, type BendingType } from './bending-fx.js';
 import { OpeningFlow, getStoredDrawing, type DrawingResult } from './opening.js';
 import type { CharacterConfig } from './creator/index.js';
 import type { Enemy } from './enemy.js';
-import { createCombatRules, ELEMENTS, isBendMove, MARK_RULES, WEAPONS, NIGHT_FROM, SINDR_STREET_BOUNDS, sindrSentryDistance, sindrStreet, type BendMoveId, type CombatBalance, type Element, type Kit, type MoveId } from '../../shared/src/index.js';
+import { createCombatRules, ELEMENTS, isBendMove, MARK_RULES, WEAPONS, type BendMoveId, type CombatBalance, type Element, type Kit, type MoveId } from '../../shared/src/index.js';
 import { BendState, type BendRefusal } from './bend-state.js';
 import { ElementEffects } from './fx/elements.js';
 import { FighterSelect, lastFighter, type FighterChoice } from './ui/fighter-select.js';
@@ -83,7 +79,6 @@ import { TownEconomy } from './economy/town-economy.js';
 import { talkToAgent } from './economy/api.js';
 import { ContextAction } from './ui/context-action.js';
 import { ForgeStation } from './economy/forge-station.js';
-import { StreetChallenges } from './life/street-challenges.js';
 import { nightness } from './world/effects.js';
 import { createSkyBirds } from './life/birds.js';
 import { NationalEncounterManager, homeEncounters, wildsEncounters } from './world/national-encounters.js';
@@ -96,13 +91,9 @@ import { MissionTracker } from './story/mission-tracker.js';
 import { playerPerson } from './life/crowd.js';
 import { MasterPost } from './story/master-post.js';
 import { getNationIntroConfig } from '../../shared/src/story/nation-intro.js';
-import { enrolClimb, useWalletPayer, fetchAllborn, fetchClimb, fetchRumours, readAllbornRecord, reportTrialWon } from './economy/api.js';
-import { Group, MeshStandardMaterial, Vector3 } from 'three';
+import { enrolClimb, useWalletPayer, fetchAllborn, fetchClimb, fetchRumours, readAllbornRecord } from './economy/api.js';
+import { MeshStandardMaterial, Vector3 } from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { ClientRobberGang } from './agents/outlaws/robberGang.js';
-import { ClientDeserterBand } from './agents/outlaws/deserterBand.js';
-import type { OutlawSenses } from '../../shared/src/agents/types.js';
-import type { Quarry } from './enemy.js';
 import { CombatSpace } from './attacks/space.js';
 import { fetchTravel, getStoredAuthToken, hasGameServer, shouldPlayOnline } from './auth/server-api.js';
 import type { OnlineSession } from './net/online.js';
@@ -375,8 +366,8 @@ async function main(): Promise<void> {
   const initialBoneRotations = new Map<string, { x: number; y: number; z: number }>();
   let wasWindskiffActive = false;
   loader.setProgress(0.42, 'Forging the hero');
-  // The villains come in after play starts (bringInLater), and everything waiting on this promise (robber gang,
-  // online) gets them then.
+  // The villains' bodies come in after play starts (bringInLater); the online session, which draws the room's
+  // people with them, waits on this promise.
   let villainsArrived: (template: EnemyTemplate) => void = () => undefined;
   let villainsFailed: (error: unknown) => void = () => undefined;
   const villains = new Promise<EnemyTemplate>((resolve, reject) => { villainsArrived = resolve; villainsFailed = reject; });
@@ -466,7 +457,16 @@ async function main(): Promise<void> {
   let lifeSystem: SindrLifeSystem | null = null;
   let townEconomy: TownEconomy | null = null;
   let remoteLock: NetEnemy | null = null;
-  let pendingDuelLock: string | null = null;
+  /** A room foe set on the hero (a duel partner, a master's challenger) that the camera locks onto once it shows. */
+  let pendingLock: string | null = null;
+  const lockOnline = (enemyId: string): void => {
+    pendingLock = enemyId;
+    const foe = onlineSession?.enemies.get(enemyId);
+    if (!foe) return;
+    remoteLock = foe;
+    shoulderCamera.lockTarget = foe.model.position;
+    pendingLock = null;
+  };
   // Debug builds expose the live objects for frame sampling.
   if (fps) Object.assign(window, { elements: { ...(window as unknown as { elements?: object }).elements, hero, controller, camera, renderer, shoulderCamera, input, get remoteLock() { return remoteLock; }, get economy() { return townEconomy; }, clock: zone.clock, land: zone.land, surfaceAt: zone.surfaceAt, sounds: zone.sounds, get life() { return lifeSystem; }, get hud() { return fightHud; }, get slowMotion() { return slowMotion; }, get fight() { return fight; }, get combat() { return combat; }, get sword() { return sword; }, get bending() { return bending; }, get setFightingStyle() { return setFightingStyle; }, locomotion: { get turnInPlace() { return turnInPlace; }, set turnInPlace(v: boolean) { turnInPlace = v; } } } });
   if (fps) cleanup.push(() => fps.dispose());
@@ -696,9 +696,9 @@ async function main(): Promise<void> {
   fight.isAttackCountered = (element) =>
     (element === 'IGNIS' || element === 'TERRA') && (heroElement === 'AURA' || heroElement === 'AQUES')
     && (isLit || combat.blocking || bend.windskiffActive);
-  // Out on the roads: IGNIS's hounds and villains round Sindr, and each home nation's own beasts and villains on its
-  // land (river serpents in the delta, hounds in the canyon and on the heights).
-  // Online the open road's foes are the server's, as on Sindr's roads.
+  // Out on the roads, offline: IGNIS's hounds round Sindr, and each home nation's own beasts on its land (river
+  // serpents in the delta, hounds in the canyon and on the heights). Robbers and deserters are the server's alone.
+  // Online the open road's foes are all the server's, as on Sindr's roads.
   const nationalEncounters = inWilds && !playingOnline
     ? new NationalEncounterManager(fight, physics.world, renderer, true, params.get('ambush'), (msg) => notice(msg), wildsEncounters())
     : inSindr && !playingOnline && !params.has('legacyEast')
@@ -934,7 +934,7 @@ async function main(): Promise<void> {
         }
         return null;
       }
-      return streetChallenges?.contextOffer() ?? null;
+      return null;
     },
     () => forgeStation?.contextOffer() ?? null,
     () => townEconomy?.contextOffer() ?? null,
@@ -977,15 +977,7 @@ async function main(): Promise<void> {
       else notice('Connecting to world server...');
       return;
     }
-    if (!fight.villainsReady) { notice('No challenger is ready yet.'); return; }
-    const fwd = new Vector3(Math.sin(controller.facing), 0, Math.cos(controller.facing));
-    const spawnPos = controller.position.clone().addScaledVector(fwd, 4.0);
-    const kinds: VillainKind[] = ['brawler', 'armed', 'bender'];
-    const kind = kinds[Math.floor(Math.random() * kinds.length)]!;
-    const spawned = fight.spawnVillain({ x: spawnPos.x, z: spawnPos.z }, kind, 120);
-    lockedEnemy = spawned;
-    shoulderCamera.lockTarget = spawned.controller.position;
-    notice(`Challenged ${kind}! Press Tab to lock/unlock.`);
+    notice('Duels need the world server. Sign in to fight.');
   };
   cleanup.push(() => fight.dispose());
   /** The fighting tier decides which moves are ready and shown; online the room's figure wins. */
@@ -1008,60 +1000,10 @@ async function main(): Promise<void> {
   const carried = (): { chroma: number; weight: number } =>
     forcedCarry !== null ? { chroma: forcedCarry, weight: forcedCarry >= 300 ? 8 : 1 }
       : townEconomy?.carried ?? { chroma: 0, weight: 0 };
-  let robberGang: ClientRobberGang | null = null;
-  /** Sindr's streets run between the west and east gates; a brawl there breaks the town's law. */
-  const SINDR_STREETS = SINDR_STREET_BOUNDS;
-  // One person in the street calls the hero out; the brawl starts only if the hero accepts.
   // Villains go round stalls and houses by the same walk map the townsfolk use, and walk in from ground on it.
   fight.routes = { route: (from, to) => lifeSystem?.townManager.map?.route(from, to) ?? [] };
   // Online, the hero's blows on the server's people and hounds are tested by the fight like its own.
   fight.remoteTargets = () => onlineSession?.targets() ?? [];
-  const walkable = (at: Vector3, reach: number): Vector3 | null => {
-    const map = lifeSystem?.townManager.map, i = map?.nearest(at, reach);
-    return map && i != null ? new Vector3(map.x[i]!, map.y[i]!, map.z[i]!) : null;
-  };
-  const streetChallenges = inSindr && !playingOnline ? new StreetChallenges({
-    spawnVillain: (at) => fight.spawnVillain(at, 'robber', 100),
-    villainsReady: () => fight.villainsReady,
-    enemies: () => fight.enemies,
-    space,
-    ground: walkable,
-    guards: () => lifeSystem?.townManager.townsfolk.filter(t => t.data.role === 'guard').map(t => t.position) ?? [],
-    inTown: (at) => at.x > SINDR_STREETS.west && at.x < SINDR_STREETS.east,
-    drawForFight: () => { if (fightingStyle === 'weapon' && !sword.engaged) sword.draw(true); },
-    onSeenByGuard: () => {
-      notice('The town watch saw you brawling: one red flag.');
-      townEconomy?.brawlSeen();
-    },
-    notice: (msg) => notice(msg),
-    say: (speaker, concept) => villainSay(speaker, concept),
-  }) : null;
-  let deserterBand: ClientDeserterBand | null = null;
-  if (inSindr && !playingOnline) {
-    villains.then((template) => {
-      robberGang = new ClientRobberGang({
-        onAlert: (msg) => notice(msg),
-        onSpawnEnemy: (enemy) => fight.add(enemy),
-        onDespawnEnemy: (enemy) => {
-          const idx = fight.enemies.indexOf(enemy);
-          if (idx >= 0) fight.enemies.splice(idx, 1);
-        },
-      });
-      robberGang.bindWorld(scene, physics.world, template);
-
-      if (params.has('legacyEast')) {
-      deserterBand = new ClientDeserterBand({
-        onAlert: (msg) => notice(msg),
-        onSpawnEnemy: (enemy) => fight.add(enemy),
-        onDespawnEnemy: (enemy) => {
-          const idx = fight.enemies.indexOf(enemy);
-          if (idx >= 0) fight.enemies.splice(idx, 1);
-        },
-      });
-      deserterBand.bindWorld(scene, physics.world, template);
-      }
-    }).catch(console.error);
-  }
   /** The foe the aim assist is turning the hero onto, kept through a combo. */
   let assistTarget: Enemy | null = null;
   /** Where the player is aiming: the way the stick points, or where the camera looks when the stick is still. */
@@ -1222,15 +1164,6 @@ async function main(): Promise<void> {
     }
     showDrop({ kind: 'drop', pileId: pile.id, title: 'Your goods',
       getPosition: () => ({ x: pile.x, y, z: pile.z }), expiresAt: pile.expiresAt, onExpired });
-  };
-  // Street villains speak through the same speech rules as the townsfolk, in their body's voice.
-  const streetSpeech = new SpeechMemory();
-  const villainSay = (speaker: Enemy, concept: string): void => {
-    const said = dialogueRules(dialogueData).speak({ concept, speakerId: 'street_gang', facts: { who: 'street_gang' } }, streetSpeech);
-    if (!said) return;
-    const p = speaker.controller.position;
-    void sound.speak(`street_gang_${speaker.sex}`, said.line, { x: p.x, y: p.y + 1.6, z: p.z });
-    hudLine(`Cutthroat: "${said.line}"`, 1500 + said.line.length * 60);
   };
   // Loot, the market stalls and death drops, held by the server. Sindr is an IGNIS town.
   let knownFlags: number | null = null;
@@ -1512,7 +1445,7 @@ async function main(): Promise<void> {
       scene, loaders: assets, nation: homeTown ? homeTown.nation : 'IGNIS', master: { ...townMaster, post: masterPostAt }, voices: life.voices, memory: life.dialogueMemory.speech,
       tierNames: balance.combat.tiers.names, reach: balance.speech.talk.reach,
       climb: {
-        terms: fetchClimb, trialWon: reportTrialWon,
+        terms: fetchClimb,
         // A wallet player short of what they've paid in pays the fee from the wallet, once, and asks again.
         enrol: async () => {
           const r = await enrolClimb();
@@ -1521,8 +1454,9 @@ async function main(): Promise<void> {
           return enrolClimb();
         },
       },
-      spawnTrial: (at, kind, health) => fight.spawnVillain(at, kind, health),
-      heroAlive: () => fight.heroAlive,
+      trialsHeld: () => playingOnline && onlineSession !== null,
+      startTrial: () => { if (!onlineSession?.requestTrial()) notice('The world server is not ready; ask the master again.'); },
+      lockOn: (enemyId) => lockOnline(enemyId),
       applyTier,
       notice,
       hidden: () => nationIntro?.isRunning ?? false,
@@ -1555,7 +1489,7 @@ async function main(): Promise<void> {
     lockedEnemy = target === lockedEnemy ? null : target;
     return true;
   };
-  if (fps) Object.assign((window as unknown as { elements: object }).elements, { controls, homeMenu, contextAction, streetChallenges, sustain, shrineState });
+  if (fps) Object.assign((window as unknown as { elements: object }).elements, { controls, homeMenu, contextAction, sustain, shrineState });
   // The intro is built once the opening closes, so the handle reads it live (Object.assign would copy today's null).
   if (fps) Object.defineProperty((window as unknown as { elements: object }).elements, 'nationIntro', { get: () => nationIntro, configurable: true });
   /** Whether this element keeps its current weapon in hand while bending. */
@@ -1964,16 +1898,9 @@ async function main(): Promise<void> {
       onStatus: status,
       onNotice: notice,
       onBrawlStart: () => { if (fightingStyle === 'weapon' && !sword.engaged) sword.draw(true); },
-      onDuelPartner: (enemyId) => {
-        pendingDuelLock = enemyId;
-        const foe = onlineSession?.enemies.get(enemyId);
-        if (foe) {
-          remoteLock = foe;
-          shoulderCamera.lockTarget = foe.model.position;
-          pendingDuelLock = null;
-        }
-      },
+      onDuelPartner: (enemyId) => lockOnline(enemyId),
       onTier: applyTier,
+      onTrial: (news) => masterPost?.heard(news),
       onVakna: () => {
         if (isVakna || forcedHush) return;
         isVakna = true;
@@ -2081,7 +2008,7 @@ async function main(): Promise<void> {
 
   /**
    * What the town needs after the first street, in order: the rest of the crowd (an empty street shows),
-   * the villains (nobody is called out until they arrive), then the full fire atlases. Each is readied for
+   * the villains' bodies (the room's people are drawn with them), then the full fire atlases. Each is readied for
    * drawing before it shows.
    */
   async function bringInLater(): Promise<void> {
@@ -2093,7 +2020,6 @@ async function main(): Promise<void> {
       // Each look is readied on its own, one a frame.
       for (const look of villainLooks(template)) await zone.warm(look);
       if (disposed) return;
-      fight.setTemplate(template);
       villainsArrived(template);
     } catch (error) {
       console.error('Villains failed to load:', error);
@@ -2141,12 +2067,12 @@ async function main(): Promise<void> {
     if (lockedEnemy && !lockedEnemy.alive) {
       lockedEnemy = fight.findLockTarget(controller.position, null);
     }
-    if (pendingDuelLock && onlineSession) {
-      const foe = onlineSession.enemies.get(pendingDuelLock);
+    if (pendingLock && onlineSession) {
+      const foe = onlineSession.enemies.get(pendingLock);
       if (foe) {
         remoteLock = foe;
         shoulderCamera.lockTarget = foe.model.position;
-        pendingDuelLock = null;
+        pendingLock = null;
       }
     }
     if (remoteLock && (remoteLock.view.hp <= 0 || remoteLock.model.position.distanceTo(controller.position) > 30)) remoteLock = null;
@@ -2246,45 +2172,7 @@ async function main(): Promise<void> {
     }
     shrineState.update(delta, controller.position, heroInFight(), playingOnline);
     if (!picking) nationalEncounters?.update(delta, controller.position, nightness.value);
-    streetChallenges?.update(delta, controller.position, alive, controller.facing);
 
-    // --- [creatures: outlaw encounter evaluation in Sindr] ---
-    if (robberGang && alive) {
-      const isNight = nightness.value >= NIGHT_FROM;
-      const hour = isNight ? 23 : 14;
-      const zoneType = sindrStreet(controller.position.x, controller.position.z);
-
-      const quarry: Quarry = {
-        position: controller.position,
-        alive: fight.heroAlive,
-      };
-
-      const sentryDistance = sindrSentryDistance(controller.position.x, controller.position.z);
-      const sentryNearShrine = sentryDistance < 25;
-
-      const senses: OutlawSenses = {
-        playerCarry: {
-          accountId: 'player_hero',
-          chroma: carried().chroma,
-          satchelWeight: carried().weight,
-        },
-        playerLocation: {
-          x: controller.position.x,
-          z: controller.position.z,
-          zoneType,
-        },
-        timeOfDay: isNight ? 'night' : 'day',
-        hour,
-        sentriesNear: sentryNearShrine,
-        sentryDistance,
-      };
-
-      if (zoneType === 'road_out_of_town' && deserterBand) {
-        deserterBand.update(delta, quarry, senses.playerCarry, senses.playerLocation);
-      } else {
-        robberGang.update(delta, quarry, senses);
-      }
-    }
     hero.sword.updateMatrixWorld(true);
     placeBlade();
     hero.getLimbWorldPosition('hand_r', handR);

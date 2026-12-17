@@ -175,11 +175,6 @@ export async function fetchStanding(): Promise<Standing> {
   return call<Standing>('/api/economy/crime/standing');
 }
 
-/** The town watch saw the player brawling in the street: one red flag on the server. */
-export async function reportBrawlSeen(): Promise<Standing & { convertedToBounty: boolean }> {
-  return call('/api/economy/crime/brawl-seen', { method: 'POST', body: '{}' });
-}
-
 /** Where the player stands on the climb to their next tier, and their master's terms. */
 export interface ClimbTerms {
   tier: number;
@@ -216,11 +211,6 @@ export async function readAllbornRecord(id: string): Promise<{ found: string[] }
 /** Asks the master to take the player on for the next tier; the fee is paid if they do. */
 export async function enrolClimb(): Promise<EnrolOutcome> {
   return call('/api/climb/enrol', { method: 'POST', body: '{}' });
-}
-
-/** The player won the trial they paid for; the server raises their tier. */
-export async function reportTrialWon(): Promise<{ tier: number }> {
-  return call('/api/climb/trial-won', { method: 'POST', body: '{}' });
 }
 
 /** What a Sentry did on seeing the player: fined each unfined red flag once, or nothing. */

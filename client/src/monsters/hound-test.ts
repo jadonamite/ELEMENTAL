@@ -27,12 +27,7 @@ import {
   type HoundTemplate,
   loadHoundTemplate,
 } from './hound.js';
-import { Enemy, type EnemyTemplate, loadEnemyTemplate, type Quarry } from '../enemy.js';
-import {
-  ClientRobberGang,
-  DEFAULT_ROBBER_LIMITS,
-} from '../agents/outlaws/robberGang.js';
-import type { OutlawSenses } from '../../../shared/src/agents/index.js';
+import type { Quarry } from '../enemy.js';
 
 // Setup canvas and renderer
 const canvas = document.getElementById('hound-canvas') as HTMLCanvasElement;
@@ -152,13 +147,6 @@ const quarry: HoundQuarry & Quarry = {
   },
 };
 
-// Mode state: 'hound' or 'robber'
-let currentMode: 'hound' | 'robber' = 'hound';
-let carriedChroma = 500;
-let timeOfDay: 'day' | 'night' = 'night';
-let hour = 23;
-let zoneType: 'alley' | 'open_street' | 'road_out_of_town' = 'alley';
-
 // Raycasting for clicking to strike
 const raycaster = new Raycaster();
 const mouse = new Vector2();
@@ -170,66 +158,34 @@ window.addEventListener('pointerdown', (e) => {
 
   raycaster.setFromCamera(mouse, camera);
 
-  if (currentMode === 'hound') {
-    const houndMeshes: Mesh[] = [];
-    const meshToHound = new Map<Mesh, EmberHound>();
+  const houndMeshes: Mesh[] = [];
+  const meshToHound = new Map<Mesh, EmberHound>();
 
-    for (const pack of activePacks) {
-      for (const h of pack.hounds) {
-        if (!h.alive) continue;
-        h.model.traverse((node) => {
-          if ((node as Mesh).isMesh) {
-            houndMeshes.push(node as Mesh);
-            meshToHound.set(node as Mesh, h);
-          }
-        });
-      }
-    }
-
-    const hits = raycaster.intersectObjects(houndMeshes, false);
-    if (hits.length > 0) {
-      const first = hits[0]!;
-      const hitHound = meshToHound.get(first.object as Mesh);
-      if (hitHound) {
-        const res = hitHound.hit(30, first.point, targetMesh.position);
-        if (res.isWeakSpot) {
-          logCombat(`CRITICAL WEAK SPOT HIT! 2x damage (${res.damage}) and STAGGER!`, 'log-weakspot');
-        } else {
-          logCombat(`Hit Ember Hound for ${res.damage} damage.`, 'log-entry');
-        }
-        if (!hitHound.alive) {
-          logCombat(`Ember Hound died! Economy onKill hook triggered.`, 'log-death');
-        }
-      }
-    }
-  } else if (currentMode === 'robber' && robberGang) {
-    const enemyMeshes: Mesh[] = [];
-    const meshToEnemy = new Map<Mesh, Enemy>();
-
-    for (const enemy of robberGang.activeEnemies.values()) {
-      if (!enemy.alive) continue;
-      enemy.model.traverse((node) => {
+  for (const pack of activePacks) {
+    for (const h of pack.hounds) {
+      if (!h.alive) continue;
+      h.model.traverse((node) => {
         if ((node as Mesh).isMesh) {
-          enemyMeshes.push(node as Mesh);
-          meshToEnemy.set(node as Mesh, enemy);
+          houndMeshes.push(node as Mesh);
+          meshToHound.set(node as Mesh, h);
         }
       });
     }
+  }
 
-    const hits = raycaster.intersectObjects(enemyMeshes, false);
-    if (hits.length > 0) {
-      const first = hits[0]!;
-      const enemy = meshToEnemy.get(first.object as Mesh);
-      if (enemy) {
-        const newHealth = { current: Math.max(0, enemy.health.current - 45), maximum: enemy.health.maximum };
-        const killed = enemy.hurt(newHealth, 'heavy_1', targetMesh.position, false);
-        logCombat(`Hit robber! Health: ${newHealth.current}/${newHealth.maximum}`, 'log-entry');
-        if (killed) {
-          logCombat(`Robber killed! onKill hook triggered.`, 'log-death');
-        } else if (newHealth.current <= enemy.health.maximum * 0.4) {
-          enemy.flee();
-          logCombat(`Robber takes critical wounds and runs!`, 'log-retreat');
-        }
+  const hits = raycaster.intersectObjects(houndMeshes, false);
+  if (hits.length > 0) {
+    const first = hits[0]!;
+    const hitHound = meshToHound.get(first.object as Mesh);
+    if (hitHound) {
+      const res = hitHound.hit(30, first.point, targetMesh.position);
+      if (res.isWeakSpot) {
+        logCombat(`CRITICAL WEAK SPOT HIT! 2x damage (${res.damage}) and STAGGER!`, 'log-weakspot');
+      } else {
+        logCombat(`Hit Ember Hound for ${res.damage} damage.`, 'log-entry');
+      }
+      if (!hitHound.alive) {
+        logCombat(`Ember Hound died! Economy onKill hook triggered.`, 'log-death');
       }
     }
   }
@@ -272,9 +228,6 @@ function createBadge(badgeDef: Omit<EntityBadge, 'el' | 'stateText' | 'fill'>): 
 }
 
 // UI Buttons
-document.getElementById('btn-mode-hound')?.addEventListener('click', () => switchMode('hound'));
-document.getElementById('btn-mode-robber')?.addEventListener('click', () => switchMode('robber'));
-
 document.getElementById('btn-cam-follow')?.addEventListener('click', () => {
   followTarget = true;
 });
@@ -286,7 +239,7 @@ document.getElementById('btn-cam-overhead')?.addEventListener('click', () => {
 });
 document.getElementById('btn-cam-closeup')?.addEventListener('click', () => {
   followTarget = false;
-  if (currentMode === 'hound' && activePacks.length > 0 && activePacks[0]!.hounds.length > 0) {
+  if (activePacks.length > 0 && activePacks[0]!.hounds.length > 0) {
     const h = activePacks[0]!.hounds[0]!;
     camera.position.set(h.position.x + 1.8, h.position.y + 0.85, h.position.z + 2.2);
     controls.target.set(h.position.x - 0.1, h.position.y + 0.5, h.position.z);
@@ -307,19 +260,13 @@ document.getElementById('btn-pack-3')?.addEventListener('click', () => setPackCo
 document.getElementById('btn-pack-9')?.addEventListener('click', () => setPackCount(3));
 document.getElementById('btn-kill-leader')?.addEventListener('click', () => killLeader());
 
-document.getElementById('btn-carry-500')?.addEventListener('click', () => setCarry(500));
-document.getElementById('btn-carry-20')?.addEventListener('click', () => setCarry(20));
-document.getElementById('btn-toggle-time')?.addEventListener('click', () => toggleTime());
-document.getElementById('btn-wound-robber')?.addEventListener('click', () => woundRobberToFlee());
 document.getElementById('btn-reset')?.addEventListener('click', () => respawn());
 
 // App State
 let world: RAPIER.World;
 let template: HoundTemplate;
-let enemyTemplate: EnemyTemplate | null = null;
 let activePacks: HoundPack[] = [];
 let targetPackCount = 1;
-let robberGang: ClientRobberGang | null = null;
 
 async function init() {
   await RAPIER.init();
@@ -333,88 +280,8 @@ async function init() {
   const assets = loaders(renderer);
   template = await loadHoundTemplate(assets);
 
-  // Load Villain Template for Outlaws
-  try {
-    enemyTemplate = await loadEnemyTemplate(assets);
-  } catch (err) {
-    console.warn('Failed loading enemy template:', err);
-  }
-
   setPackCount(1);
   requestAnimationFrame(loop);
-}
-
-function switchMode(mode: 'hound' | 'robber') {
-  currentMode = mode;
-  document.getElementById('btn-mode-hound')?.classList.toggle('active', mode === 'hound');
-  document.getElementById('btn-mode-robber')?.classList.toggle('active', mode === 'robber');
-
-  const houndCtrl = document.getElementById('hound-ctrl-group')!;
-  const btnPack3 = document.getElementById('btn-pack-3')!;
-  const btnPack9 = document.getElementById('btn-pack-9')!;
-  const btnKillLead = document.getElementById('btn-kill-leader')!;
-
-  const robberCtrl = document.getElementById('robber-ctrl-group')!;
-  const btn500 = document.getElementById('btn-carry-500')!;
-  const btn20 = document.getElementById('btn-carry-20')!;
-  const btnToggleTime = document.getElementById('btn-toggle-time')!;
-  const btnWoundRobber = document.getElementById('btn-wound-robber')!;
-
-  const statMode = document.getElementById('stat-mode')!;
-  statMode.textContent = mode === 'hound' ? 'Hounds' : 'Robber Gang';
-
-  if (mode === 'hound') {
-    houndCtrl.style.display = '';
-    btnPack3.style.display = '';
-    btnPack9.style.display = '';
-    btnKillLead.style.display = '';
-
-    robberCtrl.style.display = 'none';
-    btn500.style.display = 'none';
-    btn20.style.display = 'none';
-    btnToggleTime.style.display = 'none';
-    btnWoundRobber.style.display = 'none';
-
-    document.getElementById('view-title')!.textContent = 'Ember Hound Pack — Creatures Lane';
-    document.getElementById('view-sub')!.textContent = 'Leader stalks in front, flankers circle. When leader falls, flankers retreat.';
-  } else {
-    houndCtrl.style.display = 'none';
-    btnPack3.style.display = 'none';
-    btnPack9.style.display = 'none';
-    btnKillLead.style.display = 'none';
-
-    robberCtrl.style.display = '';
-    btn500.style.display = '';
-    btn20.style.display = '';
-    btnToggleTime.style.display = '';
-    btnWoundRobber.style.display = '';
-
-    document.getElementById('view-title')!.textContent = 'Robber Gang Ambush Simulation — AGENTS 15';
-    document.getElementById('view-sub')!.textContent = '500 CHROMA at night draws ambush; 20 CHROMA ignored; losing robber runs; gang remembers player.';
-  }
-
-  respawn();
-}
-
-function setCarry(chroma: number) {
-  carriedChroma = chroma;
-  const el = document.getElementById('stat-carry')!;
-  el.textContent = `${carriedChroma} CHROMA`;
-  logCombat(`Player now carries ${carriedChroma} CHROMA.`, 'log-entry');
-  if (robberGang) {
-    evaluateOutlawAmbush();
-  }
-}
-
-function toggleTime() {
-  timeOfDay = timeOfDay === 'night' ? 'day' : 'night';
-  hour = timeOfDay === 'night' ? 23 : 14;
-  const el = document.getElementById('stat-time')!;
-  el.textContent = timeOfDay === 'night' ? 'Night (23:00)' : 'Day (14:00)';
-  logCombat(`Time changed to ${timeOfDay} (${hour}:00).`, 'log-entry');
-  if (robberGang) {
-    evaluateOutlawAmbush();
-  }
 }
 
 function setPackCount(count: number) {
@@ -423,7 +290,7 @@ function setPackCount(count: number) {
 }
 
 function killLeader() {
-  if (currentMode === 'hound' && activePacks.length > 0) {
+  if (activePacks.length > 0) {
     const pack = activePacks[0]!;
     const leader = pack.leader;
     if (leader && leader.alive) {
@@ -433,124 +300,45 @@ function killLeader() {
   }
 }
 
-function woundRobberToFlee() {
-  if (currentMode === 'robber' && robberGang) {
-    for (const enemy of robberGang.activeEnemies.values()) {
-      if (enemy.alive) {
-        enemy.health = { current: 15, maximum: enemy.health.maximum };
-        enemy.flee();
-      }
-    }
-    robberGang.state.state = 'fleeing';
-    logCombat('Robber gang defeated and fleeing to alleys! Memory updated.', 'log-retreat');
-  }
-}
-
-function evaluateOutlawAmbush() {
-  if (!robberGang) return;
-  const senses: OutlawSenses = {
-    playerCarry: { accountId: 'player_hero', chroma: carriedChroma, satchelWeight: carriedChroma > 50 ? 6 : 1 },
-    playerLocation: { x: targetMesh.position.x, z: targetMesh.position.z, zoneType },
-    timeOfDay,
-    hour,
-    sentriesNear: false,
-    sentryDistance: 65,
-  };
-
-  const decision = robberGang.evaluate(senses);
-  const statDec = document.getElementById('stat-decider')!;
-  statDec.textContent = `${decision.action.toUpperCase()} (${decision.reason})`;
-}
-
 function respawn() {
   labelsContainer.innerHTML = '';
   badges.length = 0;
 
-  if (currentMode === 'hound') {
-    if (robberGang) {
-      robberGang.despawn();
-      robberGang = null;
+  for (const pack of activePacks) {
+    for (const h of pack.hounds) {
+      scene.remove(h.model);
     }
-    for (const pack of activePacks) {
-      for (const h of pack.hounds) {
-        scene.remove(h.model);
-      }
-    }
-    activePacks = [];
-
-    const packOffsets = targetPackCount === 1
-      ? [{ x: 0, z: -8 }]
-      : [
-          { x: 0, z: -9 },
-          { x: -9, z: -5 },
-          { x: 9, z: -5 },
-        ];
-
-    for (const offset of packOffsets) {
-      const pack = new HoundPack(template, world, offset, onKillDropHook);
-      for (const h of pack.hounds) {
-        scene.add(h.model);
-        badges.push(
-          createBadge({
-            getPos: () => h.position,
-            getState: () => h.state,
-            getHealthPct: () => (h.health / h.maxHealth) * 100,
-            getRole: () => (h.role === 'leader' ? '[LEAD]' : '[FLANK]'),
-            isAlive: () => h.alive,
-          })
-        );
-      }
-      activePacks.push(pack);
-    }
-
-    const statCount = document.getElementById('stat-count');
-    if (statCount) statCount.textContent = (targetPackCount * 3).toString();
-    logCombat(`Spawned ${targetPackCount * 3} hounds (${targetPackCount} pack with leader & flankers).`, 'log-entry');
-  } else {
-    // Mode: Robber Gang
-    for (const pack of activePacks) {
-      for (const h of pack.hounds) {
-        scene.remove(h.model);
-      }
-    }
-    activePacks = [];
-
-    if (robberGang) {
-      robberGang.despawn();
-    }
-
-    robberGang = new ClientRobberGang({
-      onKill: onKillDropHook,
-      onAlert: (msg) => logCombat(msg, 'log-alert'),
-    });
-
-    if (enemyTemplate) {
-      robberGang.bindWorld(scene, world, enemyTemplate);
-    }
-
-    evaluateOutlawAmbush();
-
-    // Add badges for gang members once spawned
-    setTimeout(() => {
-      if (robberGang) {
-        for (const [id, enemy] of robberGang.activeEnemies.entries()) {
-          badges.push(
-            createBadge({
-              getPos: () => enemy.controller.position,
-              getState: () => enemy.state,
-              getHealthPct: () => (enemy.health.current / enemy.health.maximum) * 100,
-              getRole: () => (enemy.kind === 'bender' ? '[LIT ROBBER]' : '[DIM ROBBER]'),
-              isAlive: () => enemy.alive,
-            })
-          );
-        }
-      }
-    }, 200);
-
-    const statCount = document.getElementById('stat-count');
-    if (statCount) statCount.textContent = 'Robber Gang';
-    logCombat(`Robber Gang active. Carrying ${carriedChroma} CHROMA at ${timeOfDay}.`, 'log-entry');
   }
+  activePacks = [];
+
+  const packOffsets = targetPackCount === 1
+    ? [{ x: 0, z: -8 }]
+    : [
+        { x: 0, z: -9 },
+        { x: -9, z: -5 },
+        { x: 9, z: -5 },
+      ];
+
+  for (const offset of packOffsets) {
+    const pack = new HoundPack(template, world, offset, onKillDropHook);
+    for (const h of pack.hounds) {
+      scene.add(h.model);
+      badges.push(
+        createBadge({
+          getPos: () => h.position,
+          getState: () => h.state,
+          getHealthPct: () => (h.health / h.maxHealth) * 100,
+          getRole: () => (h.role === 'leader' ? '[LEAD]' : '[FLANK]'),
+          isAlive: () => h.alive,
+        })
+      );
+    }
+    activePacks.push(pack);
+  }
+
+  const statCount = document.getElementById('stat-count');
+  if (statCount) statCount.textContent = (targetPackCount * 3).toString();
+  logCombat(`Spawned ${targetPackCount * 3} hounds (${targetPackCount} pack with leader & flankers).`, 'log-entry');
 }
 
 // Performance Tracking
@@ -589,20 +377,8 @@ function loop(now: number) {
   }
 
   // Update entities
-  if (currentMode === 'hound') {
-    for (const pack of activePacks) {
-      pack.update(dt, quarry);
-    }
-  } else if (currentMode === 'robber' && robberGang) {
-    const senses: OutlawSenses = {
-      playerCarry: { accountId: 'player_hero', chroma: carriedChroma, satchelWeight: carriedChroma > 50 ? 6 : 1 },
-      playerLocation: { x: targetMesh.position.x, z: targetMesh.position.z, zoneType },
-      timeOfDay,
-      hour,
-      sentriesNear: false,
-      sentryDistance: 65,
-    };
-    robberGang.update(dt, quarry, senses);
+  for (const pack of activePacks) {
+    pack.update(dt, quarry);
   }
   // Every body has moved this frame; the world steps once.
   world.step();
@@ -684,11 +460,6 @@ window.addEventListener('resize', () => {
   respawn,
   logCombat,
   killLeader,
-  switchMode,
-  setCarry,
-  toggleTime,
-  woundRobberToFlee,
-  getRobberGang: () => robberGang,
 };
 (window as unknown as { houndTest: unknown; creaturesTest: unknown }).creaturesTest =
   (window as unknown as { houndTest: unknown }).houndTest;

@@ -17,6 +17,7 @@ import {
   setDatabase,
 } from '../src/db.js';
 import { resetRateLimits } from '../src/rate-limit.js';
+import { addRedFlag } from '../src/economy/crimeService.js';
 import { shrineById } from '@elements/shared';
 
 interface TestServer {
@@ -354,7 +355,7 @@ test('HTTP API: /healthz answers for the host and says the chain is off without 
   }
 });
 
-test('HTTP API: a guard seeing a street brawl flags the signed-in player, three flags become a bounty', async () => {
+test('HTTP API: standing is read for the signed-in account; no browser can flag one', async () => {
   const ts = await startTestServer();
   setDatabase(createDatabase(':memory:'));
   resetRateLimits();
@@ -362,40 +363,24 @@ test('HTTP API: a guard seeing a street brawl flags the signed-in player, three 
     if (token === 'brawler') return { userId: 'did:privy:brawler' };
     throw new Error('Invalid token');
   });
-  const post = (headers: Record<string, string>, body: unknown = {}) => fetch(`${ts.baseUrl}/api/economy/crime/brawl-seen`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify(body),
-  });
   const standing = async (token: string) => {
     const res = await fetch(`${ts.baseUrl}/api/economy/crime/standing`, { headers: { Authorization: `Bearer ${token}` } });
     return { status: res.status, body: (await res.json()) as { redFlags: number; hasBounty: boolean } };
   };
+  const post = (path: string, body: unknown = {}) => fetch(`${ts.baseUrl}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer brawler' },
+    body: JSON.stringify(body),
+  });
 
   try {
-    assert.equal((await post({})).status, 401);
-    assert.equal((await post({ Authorization: 'Bearer forged' })).status, 401);
     assert.equal((await standing('forged')).status, 401);
     assert.deepEqual((await standing('brawler')).body, { accountId: 'did:privy:brawler', redFlags: 0, hasBounty: false });
-
-    // The account named in the body is ignored: the flag lands on the token's account.
-    const first = await post({ Authorization: 'Bearer brawler' }, { accountId: 'someone_else' });
-    assert.equal(first.status, 200);
-    assert.deepEqual(await first.json(), { accountId: 'did:privy:brawler', convertedToBounty: false, redFlags: 1, hasBounty: false });
+    // The watch's flags are the game room's to set (it runs the brawls): no route takes one from a browser.
+    assert.equal((await post('/api/economy/crime/brawl-seen')).status, 404);
+    assert.equal((await post('/api/economy/crime/flag', { accountId: 'did:privy:brawler', reason: 'framed' })).status, 404);
+    addRedFlag('did:privy:brawler', 'Brawling in the street, seen by the town watch');
     assert.deepEqual((await standing('brawler')).body, { accountId: 'did:privy:brawler', redFlags: 1, hasBounty: false });
-
-    await post({ Authorization: 'Bearer brawler' });
-    const third = await post({ Authorization: 'Bearer brawler' });
-    assert.deepEqual(await third.json(), { accountId: 'did:privy:brawler', convertedToBounty: true, redFlags: 0, hasBounty: true });
-    assert.deepEqual((await standing('brawler')).body, { accountId: 'did:privy:brawler', redFlags: 0, hasBounty: true });
-
-    // Nobody can flag or jail an account by naming it any more.
-    const forgedFlag = await fetch(`${ts.baseUrl}/api/economy/crime/flag`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accountId: 'did:privy:brawler', reason: 'framed' }),
-    });
-    assert.equal(forgedFlag.status, 404);
   } finally {
     setTokenVerifier(null);
     await ts.close();

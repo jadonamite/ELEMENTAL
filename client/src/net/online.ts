@@ -26,6 +26,23 @@ const ALL_ROUND = new Set(['ground_pound', 'ultimate']);
 /** Half-angle in front that a blow reaches, radians; the server allows a little more. */
 const ARC = 1.4;
 
+/** What the room says of a master's trial. */
+export type TrialNews =
+  | { outcome: 'started'; enemyId: string; next: number }
+  | { outcome: 'refused'; error: string }
+  | { outcome: 'won'; tier: number }
+  | { outcome: 'lost' };
+
+/** Reads a `trial` message from the room; anything malformed is nothing. */
+export function trialNews(raw: unknown): TrialNews | null {
+  const m = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+  if (m.outcome === 'started' && typeof m.enemyId === 'string' && typeof m.next === 'number') return { outcome: 'started', enemyId: m.enemyId, next: m.next };
+  if (m.outcome === 'refused') return { outcome: 'refused', error: typeof m.error === 'string' ? m.error : 'The master turned you away' };
+  if (m.outcome === 'won' && typeof m.tier === 'number') return { outcome: 'won', tier: m.tier };
+  if (m.outcome === 'lost') return { outcome: 'lost' };
+  return null;
+}
+
 /** What the game hands the online session. All of it is read, never replaced. */
 export interface OnlineGame {
   /** National metres represented by scene coordinate zero. Fixed for this session. */
@@ -63,6 +80,8 @@ export interface OnlineGame {
   onDuelPartner?: ((enemyId: string) => void) | undefined;
   /** The server's fighting tier for this player, sent on joining. */
   onTier?: ((tier: number) => void) | undefined;
+  /** The master's trial, run by the server: set (with its challenger), refused, won (with the new tier) or lost. */
+  onTrial?: ((trial: TrialNews) => void) | undefined;
   /** The room seats this player as a Vakna: a Hush who awakened, and bends their nation's element. */
   onVakna?: (() => void) | undefined;
   /** The shrines this player has lit, as the server holds them. */
@@ -181,6 +200,10 @@ export class OnlineSession {
       if (typeof enemyId === 'string') {
         this.game.onDuelPartner?.(enemyId);
       }
+    });
+    this.on('trial', (m) => {
+      const news = trialNews(m);
+      if (news) this.game.onTrial?.(news);
     });
     this.on('notice', (m) => {
       const text = (m as { text?: unknown }).text;
@@ -550,6 +573,13 @@ export class OnlineSession {
   /** Requests a sparring partner duel from the server. */
   requestDuel(): void {
     if (this.ready && !this.pending) this.link.send('duel', {});
+  }
+
+  /** Asks the master, at their post, for the trial whose fee is paid; the answer comes as `onTrial`. */
+  requestTrial(): boolean {
+    if (!this.ready || this.pending) return false;
+    this.link.send('trial', {});
+    return true;
   }
 
   private applySnapshot(s: SnapMsg): void {

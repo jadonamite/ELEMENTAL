@@ -1,4 +1,5 @@
 import { MissionEncounter, townPosition } from '../story/missionEncounter.js';
+import { MasterTrials } from '../story/masterTrial.js';
 import { advanceMission, coachBoarding, coachRoutes, currentZone, edictRuling, homeTownOf, isHomeZone, roadBand, TREASURY_ACCOUNT_ID, type CoachTown, type RoadBand } from '@elements/shared';
 import { leftByCoach, payFare } from '../economy/coachService.js';
 import { adjustChainCredit, chainCredit, recordTransaction } from '../economy/ledgerService.js';
@@ -94,6 +95,7 @@ export class ZoneEconomy {
   /** Events raised outside a message (a kill), waiting for the room to send them. */
   private pending: EconEvent[] = [];
   readonly missionEncounter: MissionEncounter;
+  readonly masterTrials: MasterTrials;
 
   constructor(
     private readonly world: ZoneWorld,
@@ -102,6 +104,7 @@ export class ZoneEconomy {
     private readonly rng: () => number = Math.random,
   ) {
     this.missionEncounter = new MissionEncounter(world, db);
+    this.masterTrials = new MasterTrials(world, db);
     for (const p of listLootPiles({ zone: world.zone, now: clock() }, db)) this.piles.set(p.id, p);
     // Kills reach the economy only through the server's kill hook, and only this world's.
     this.stopKills = onKill((k) => { if (k.worldId === world.id) this.pending.push(...this.kill(k)); });
@@ -115,6 +118,7 @@ export class ZoneEconomy {
   dispose(): void {
     this.stopKills();
     this.missionEncounter.dispose();
+    this.masterTrials.dispose();
   }
 
   /** Events raised since the last call, for the room to deliver. */
@@ -131,7 +135,10 @@ export class ZoneEconomy {
 
   leave(id: string): EconEvent[] {
     const p = this.world.players.get(id);
-    if (p) this.missionEncounter.abandon(p.accountId);
+    if (p) {
+      this.missionEncounter.abandon(p.accountId);
+      this.masterTrials.abandon(p.accountId);
+    }
     return this.cancelTrade(id);
   }
 
@@ -316,13 +323,32 @@ export class ZoneEconomy {
         events.push({ type: 'loot_gone', body: { id: pile.id } }, { type: 'loot_new', body: { pile: this.pileView(pile) } });
       }
     }
-    // A mission fight's last robber also carries the story clue; a spar drops nothing.
-    const pile = withSavepoint(this.db, () => this.missionEncounter.killed(k, this.missionEncounter.isSpar(k.enemyId) ? null : dropForKill(k, this.rng, this.db)));
+    // A mission fight's last robber also carries the story clue; a spar and a master's trial drop nothing.
+    const bare = this.missionEncounter.isSpar(k.enemyId) || this.masterTrials.isTrial(k.enemyId);
+    const pile = withSavepoint(this.db, () => this.missionEncounter.killed(k, bare ? null : dropForKill(k, this.rng, this.db)));
     if (pile) {
       this.piles.set(pile.id, pile);
       events.push({ type: 'loot_new', body: { pile: this.pileView(pile) } });
     }
+    // A master's challenger fallen to its fighter: the tier rises.
+    try {
+      const won = this.masterTrials.killed(k);
+      if (won) events.push({ to: won.playerId, type: 'trial', body: { outcome: 'won', tier: won.tier } });
+    } catch (err) {
+      console.error('Trial could not be recorded:', err);
+    }
     return events;
+  }
+
+  /** The fighter asks their master, at the post, for the trial they have paid for. */
+  trial(id: string): EconEvent[] {
+    const p = this.world.players.get(id);
+    const fail = (error: string): EconEvent[] => [{ to: id, type: 'trial', body: { outcome: 'refused', error } }];
+    if (!p || isGuest(p.accountId) || p.transferUntil > 0) return fail('Sign in to train with a master');
+    try {
+      const { enemyId, next } = this.masterTrials.start(p);
+      return [{ to: id, type: 'trial', body: { outcome: 'started', enemyId, next } }];
+    } catch (err) { return fail(err instanceof Error ? err.message : 'The master cannot be reached right now'); }
   }
 
   /** The room saw this player fall: their carried goods drop where the room has them. */
@@ -331,6 +357,7 @@ export class ZoneEconomy {
     if (!p) return [];
     const practice = this.missionEncounter.isSparring(p.accountId);
     this.missionEncounter.abandon(p.accountId);
+    if (this.masterTrials.fell(p.accountId)) this.pending.push({ to: id, type: 'trial', body: { outcome: 'lost' } });
     if (practice) return this.purse(id);
     const pile = dropForDeath(p.accountId, this.world.zone, p.x, p.z, killerFor(this.world.zone, by), this.db);
     if (!pile) return [];

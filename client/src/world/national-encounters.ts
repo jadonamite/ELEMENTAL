@@ -16,7 +16,6 @@ import {
 import { CombatSpace } from '../attacks/space.js';
 import { wildEncounterNotice, wildEncounters, wildEncounterSpawns, type WildEncounter } from '../../../shared/src/world/atlas/wild-encounters.js';
 import { worldGround } from '../../../shared/src/world/atlas/ground.js';
-import type { VillainKind } from '../enemy.js';
 import type { Fight } from '../fight.js';
 import { HOUND_LOOKS, loadHoundTemplate, type HoundTemplate } from '../monsters/hound.js';
 import { loaders } from '../assets/loaders.js';
@@ -41,7 +40,7 @@ export const IGNIS_ENCOUNTERS = (): EncounterLand => ({
   decider: new RoadEncounterDecider(), origin: LEGACY_SINDR_ORIGIN, look: undefined, water: null, houndName: 'Ember hounds',
 });
 
-/** A home nation's land: its hounds or serpents, robbers and deserters, met in the town's own metres. */
+/** A home nation's land: its hounds or serpents, met in the town's own metres (its robbers and deserters are the server's). */
 export function homeEncounters(land: NationLand): EncounterLand {
   const spots = nationEncounters(land);
   const water = land.water;
@@ -87,6 +86,8 @@ export class NationalEncounterManager {
       this.ambush,
     );
     if (!candidate) return;
+    // Robbers and deserters on the road are the server's: the browser only meets beasts here.
+    if (candidate.spot.kind === 'robber' || candidate.spot.kind === 'deserter') return;
 
     if (candidate.spot.kind === 'hounds' && !this.template) {
       this.loadTemplate();
@@ -101,9 +102,6 @@ export class NationalEncounterManager {
       this.notice(candidate.notice);
       return;
     }
-    // Robbers and deserters wait for the villain bodies, which arrive after play starts.
-    if (candidate.spot.kind !== 'hounds' && !this.fight.villainsReady) return;
-
     const spawns: Vector3[] = [];
     for (const s of candidate.spawns) {
       const y = s.y - ORIGIN.y;
@@ -114,13 +112,8 @@ export class NationalEncounterManager {
     }
     if (spawns.length < 2) return;
 
-    if (candidate.spot.kind === 'hounds') {
-      const look = this.land.lookOf?.(candidate.spot);
-      this.fight.spawnHounds(look ? { ...this.template!, look } : this.template!, spawns[0]!);
-    } else {
-      const kind: VillainKind = candidate.spot.kind as 'robber' | 'deserter';
-      for (const point of spawns) this.fight.spawnVillain(point, kind);
-    }
+    const look = this.land.lookOf?.(candidate.spot);
+    this.fight.spawnHounds(look ? { ...this.template!, look } : this.template!, spawns[0]!);
     this.notice(candidate.notice);
   }
 
@@ -153,7 +146,7 @@ export class NationalEncounterManager {
   }
 }
 
-/** The open world, in world metres: each road's and isle's own beasts, robbers and deserters (see wild-encounters). */
+/** The open world, in world metres: each road's and isle's own beasts (see wild-encounters). */
 export function wildsEncounters(): EncounterLand {
   return {
     decider: new RoadEncounterDecider(wildEncounters(), (s) => wildEncounterSpawns(s as WildEncounter), (s) => wildEncounterNotice(s as WildEncounter)),

@@ -9,7 +9,6 @@ import {
   fetchStanding,
   fetchWornArmour,
   isGuestSession,
-  reportBrawlSeen,
   reportSentrySaw,
   reportDeath,
   reportKill,
@@ -507,17 +506,6 @@ export class TownEconomy {
   private ownRelease(pile: LootPile): void {
     if (this.heldDrop === pile.id) this.heldDrop = null;
     this.events.dropReleased?.(pile);
-  }
-
-  /** A guard saw the player brawl. The server records the flag; we show what it says. */
-  brawlSeen(): void {
-    if (!this.enabled) return;
-    reportBrawlSeen()
-      .then((result) => {
-        if (result.convertedToBounty) this.events.notice('Three red flags: the watch has put a bounty on you.');
-        this.setStanding(result);
-      })
-      .catch(() => undefined);
   }
 
   /** A Sentry sees the player at `at`: any red flag not yet fined is fined, and the purse and standing refresh. */

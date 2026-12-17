@@ -216,6 +216,7 @@ export class ZoneRoom extends Room {
         for (const id of out.evict) this.toChromara(id);
       }
       this.economy.missionEncounter.reap();
+      this.economy.masterTrials.reap();
       if (this.outlaws) {
         const notices = this.outlaws.update(dt, this.now(), this.world, this.economy, this.clockMinute);
         for (const text of notices) {
@@ -483,6 +484,9 @@ export class ZoneRoom extends Room {
         }
       }
     });
+
+    // A fighter at their master's post asks for the trial they have paid for: the challenger is the server's.
+    this.onMessage('trial', (client: Client) => this.pay(this.economy.trial(client.sessionId)));
 
     this.onMessage('duel', (client: Client) => {
       const player = this.world.players.get(client.sessionId);

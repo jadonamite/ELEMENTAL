@@ -82,26 +82,6 @@
         color: #38bdf8;
         font-weight: 700;
       }
-      .outlaw-status-panel {
-        background: rgba(28, 25, 23, 0.88);
-        border: 1px solid #44403c;
-        border-radius: 6px;
-        padding: 10px 14px;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 12px;
-        line-height: 1.5;
-        min-width: 280px;
-        text-align: left;
-      }
-      .outlaw-status-panel .gold {
-        color: #fbbf24;
-        font-weight: 700;
-      }
-      .outlaw-status-panel .decision {
-        color: #f97316;
-        font-weight: 700;
-        text-transform: uppercase;
-      }
       .controls-bar {
         display: flex;
         gap: 10px;
@@ -220,12 +200,6 @@
           <p id="view-sub">WASD move | Left Click strike nearest creature | Space respawn</p>
         </div>
         <div class="panels-row">
-          <div class="outlaw-status-panel interactive">
-            <div>Mode: <span id="stat-mode" class="highlight">Hounds</span></div>
-            <div>Carry: <span id="stat-carry" class="gold">500 CHROMA</span></div>
-            <div>Time / Zone: <span id="stat-time" class="highlight">Night</span> | <span id="stat-zone" class="highlight">Sindr Alley</span></div>
-            <div>Decider: <span id="stat-decider" class="decision">IDLE</span></div>
-          </div>
           <div class="stats-panel">
             <div>FPS: <span id="stat-fps" class="highlight">--</span></div>
             <div>Work Ms: <span id="stat-ms" class="highlight">-- ms</span></div>
@@ -239,11 +213,7 @@
 
       <footer>
         <div class="controls-bar interactive">
-          <span>Mode:</span>
-          <button id="btn-mode-hound" class="btn active">Hounds</button>
-          <button id="btn-mode-robber" class="btn">Robber Gang</button>
-
-          <span style="margin-left: 10px;">Camera:</span>
+          <span>Camera:</span>
           <button id="btn-cam-follow" class="btn">Follow</button>
           <button id="btn-cam-overhead" class="btn">Overhead</button>
           <button id="btn-cam-closeup" class="btn">Close-up</button>
@@ -253,12 +223,6 @@
           <button id="btn-pack-3" class="btn">3 Hounds (1 Pack)</button>
           <button id="btn-pack-9" class="btn">9 Hounds (3 Packs)</button>
           <button id="btn-kill-leader" class="btn" style="color: #fca5a5;">Kill Leader (Retreat)</button>
-
-          <span style="margin-left: 10px; display: none;" id="robber-ctrl-group">Outlaw Carry:</span>
-          <button id="btn-carry-500" class="btn" style="display: none;">500 CHROMA (Ambush)</button>
-          <button id="btn-carry-20" class="btn" style="display: none;">20 CHROMA (Ignored)</button>
-          <button id="btn-toggle-time" class="btn" style="display: none;">Toggle Night/Day</button>
-          <button id="btn-wound-robber" class="btn" style="display: none; color: #bae6fd;">Hit Robber (Flee)</button>
 
           <button id="btn-reset" class="btn" style="margin-left: auto;">Reset</button>
         </div>

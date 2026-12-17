@@ -25,7 +25,6 @@ import {
   getAccountNotes,
   getOpenBounties,
   pardonBounty,
-  addRedFlag,
   fineOnSight,
   getStanding,
   listLootPiles,
@@ -52,7 +51,7 @@ import {
   getTownsfolkMindState,
   getAgentRuntime,
 } from './economy/index.js';
-import { climbTerms, enrol, recordWin, trialWon } from './economy/climbService.js';
+import { climbTerms, enrol, recordWin } from './economy/climbService.js';
 import { allbornFound, readAllborn } from './story/allbornService.js';
 import { makeOffer } from './economy/haggleService.js';
 import { declarationOf, declareAtGate } from './economy/gateService.js';
@@ -540,18 +539,6 @@ export function setupApi(app: Application): void {
     if (accountId) res.json({ accountId, ...getStanding(accountId) });
   });
 
-  // The town watch saw this player brawling in the street. The account comes from the token, never the body.
-  app.post('/api/economy/crime/brawl-seen', async (req: Request, res: Response) => {
-    if (!clientKillsAllowed()) {
-      res.status(403).json({ error: 'Fights are judged by the game server here' });
-      return;
-    }
-    const accountId = await requireAccount(req, res);
-    if (!accountId) return;
-    const result = addRedFlag(accountId, 'Brawling in the street, seen by the town watch');
-    res.json({ accountId, convertedToBounty: result.convertedToBounty, ...getStanding(accountId) });
-  });
-
   // The rumours on the notice board: sealed ones (and what this player paid to read), and the latest opened.
   app.get('/api/rumours', async (req: Request, res: Response) => {
     let accountId: string | null = null;
@@ -580,27 +567,15 @@ export function setupApi(app: Application): void {
     }
   });
 
-  // The tier climb with the player's own master: where they stand, paying the fee, and the trial won.
+  // The tier climb with the player's own master: where they stand, and paying the fee.
   app.get('/api/climb', async (req: Request, res: Response) => {
     const accountId = await requireAccount(req, res);
     if (accountId) res.json(climbTerms(accountId));
   });
+  // The fee is paid here; the trial itself is fought in the game room, which records the win (story/masterTrial.ts).
   app.post('/api/climb/enrol', async (req: Request, res: Response) => {
     const accountId = await requireAccount(req, res);
-    if (accountId) res.json(enrol(accountId, clientKillsAllowed()));
-  });
-  app.post('/api/climb/trial-won', async (req: Request, res: Response) => {
-    if (!clientKillsAllowed()) {
-      res.status(403).json({ error: 'Trials are judged by the game server here' });
-      return;
-    }
-    const accountId = await requireAccount(req, res);
-    if (!accountId) return;
-    try {
-      res.json(trialWon(accountId));
-    } catch (err: unknown) {
-      res.status(409).json({ error: err instanceof Error ? err.message : 'No trial to win' });
-    }
+    if (accountId) res.json(enrol(accountId, true));
   });
 
   // A Sentry at a post saw this player: each red flag not yet fined is fined once. The account comes from the token.
