@@ -1,5 +1,12 @@
 import {
   CLEARED_ENCOUNTER_CORPSE_SECONDS,
+  landHeight,
+  nationEncounterNotice,
+  nationEncounters,
+  nationEncounterSpawns,
+  type NationEncounter,
+  type NationLand,
+  SERPENT_DEPTH,
   type DayNightConfig,
   type RoadEncounter,
   RoadEncounterDecider,
@@ -21,20 +28,39 @@ import { ServerSerpent } from './serpent.js';
 import type { ZoneWorld } from './world.js';
 
 /**
- * Manages national road encounters dynamically in a region room.
+ * Where a room's road encounters are met: IGNIS's roads in a region room, the open world (the march roads, the far
+ * ways, the wild isles) in world metres, or a home nation's own land (AQUES's delta, TERRA's canyon, AURA's heights)
+ * in its town's metres.
+ */
+export type EncounterGround = 'ignis' | 'wilds' | NationLand;
+
+/**
+ * Manages road encounters dynamically in a room.
  * Encounters fire when a traveller comes within 26m, roll ambush odds,
  * spawn 3 enemies, and clear them after the fight ends.
  */
 export class ServerRoadEncounters {
   readonly decider: RoadEncounterDecider;
-  /**
-   * IGNIS's roads in a region room by default. `wilds` runs the open world's encounters instead (the march roads,
-   * the far ways, the wild isles), whose room keeps world metres.
-   */
-  constructor(private readonly wilds = false) {
-    this.decider = wilds
+  private readonly wilds: boolean;
+  private readonly land: NationLand | null;
+  constructor(ground: EncounterGround = 'ignis') {
+    this.wilds = ground === 'wilds';
+    this.land = typeof ground === 'object' ? ground : null;
+    const land = this.land;
+    this.decider = this.wilds
       ? new RoadEncounterDecider(wildEncounters(), (s) => wildEncounterSpawns(s as WildEncounter), (s) => wildEncounterNotice(s as WildEncounter))
-      : new RoadEncounterDecider();
+      : land
+        ? new RoadEncounterDecider(nationEncounters(land), (s) => nationEncounterSpawns(land, s as NationEncounter), (s) => nationEncounterNotice(s as NationEncounter))
+        : new RoadEncounterDecider();
+  }
+
+  /** Where a serpent of this ground may swim, and its water's surface; IGNIS's own roads have none. */
+  private serpentWater(): { swims: (x: number, z: number) => boolean } | null {
+    if (this.wilds) return { swims: serpentSwims };
+    const land = this.land;
+    if (!land || land.water === null) return null;
+    const surface = land.water;
+    return { swims: (x, z) => landHeight(land, x, z) <= surface - SERPENT_DEPTH };
   }
   readonly activeEnemies = new Set<string>();
   private readonly deadTimers = new Map<string, number>();
@@ -73,8 +99,10 @@ export class ServerRoadEncounters {
       return notices;
     }
 
-    const region = this.wilds ? null : nationalRegion(world.zone);
-    if (!region && !this.wilds) return notices;
+    // A region room's encounters are in world metres, offset by its origin; the open world and a home land keep the
+    // room's own.
+    const region = this.wilds || this.land ? null : nationalRegion(world.zone);
+    if (!region && !this.wilds && !this.land) return notices;
 
     const nightness = nightnessAt(clockMinute, dayNight);
 
@@ -103,10 +131,11 @@ export class ServerRoadEncounters {
         this.lastAt = { x: player.x, z: player.z };
 
         for (const spawn of candidate.spawns) {
-          // A river serpent rises at its lair in the open world's waters; IGNIS's own roads have none.
+          // A river serpent rises at its lair in deep water: the open world's, or a home land's river.
           if (spawn.kind === 'serpent') {
-            if (!this.wilds) continue;
-            const serpent = new ServerSerpent({ id: spawn.id, x: spawn.x, z: spawn.z }, spawn.y, serpentSwims, rng);
+            const water = this.serpentWater();
+            if (!water) continue;
+            const serpent = new ServerSerpent({ id: spawn.id, x: spawn.x, z: spawn.z }, spawn.y, water.swims, rng);
             serpent.target = player.id;
             world.enemies.set(serpent.id, serpent);
             this.activeEnemies.add(serpent.id);

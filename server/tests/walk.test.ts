@@ -69,7 +69,7 @@ test('the open world\'s road foes rise from its own spots, in world metres', () 
   const spot = wildEncounters().find(s => s.kind !== 'serpent')!;
   const p = world.join('W', who('w'), 0);
   p.x = spot.x; p.z = spot.z;
-  const roads = new ServerRoadEncounters(true);
+  const roads = new ServerRoadEncounters('wilds');
   const notices = roads.update(0.1, 10, world, 600, undefined, () => 0);
   assert.equal(notices.length, 1);
   assert.ok(world.enemies.size > 0);

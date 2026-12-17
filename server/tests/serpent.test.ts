@@ -15,7 +15,7 @@ test('a serpent road encounter raises a server-owned serpent at its lair in the 
   const world = new ZoneWorld('wilds', () => 0.5);
   const p = world.join('W', who('w'), 0);
   p.x = spot.x; p.z = spot.z; p.y = worldGround(spot.x, spot.z).y;
-  const roads = new ServerRoadEncounters(true);
+  const roads = new ServerRoadEncounters('wilds');
   const notices = roads.update(0.1, 10, world, 600, undefined, () => 0);
   assert.equal(notices.length, 1);
   assert.match(notices[0]!, /river serpent/);

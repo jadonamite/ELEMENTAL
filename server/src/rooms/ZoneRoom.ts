@@ -30,7 +30,7 @@ import { BOSS_ZONE, HOLLOW, HOLLOW_GATE } from '@elements/shared';
 import { relicMight } from '../economy/forgeService.js';
 import { ServerGateWatch } from '../net/gate-watch.js';
 import { litShrinesOf, reachShrine, resumeOf, travelCheck } from '../net/shrines.js';
-import { AWAKENING, awakeningRefusalLine, COACH_STOPS, currentZone, homeTownByZone, homeTownOf, isHomeZone, LEGACY_SINDR_ORIGIN, nationShrineAt, SHRINES, shrineById, toGlobal, type Shrine } from '@elements/shared';
+import { AWAKENING, awakeningRefusalLine, NATION_LANDS, COACH_STOPS, currentZone, homeTownByZone, homeTownOf, isHomeZone, LEGACY_SINDR_ORIGIN, nationShrineAt, SHRINES, shrineById, toGlobal, type Shrine } from '@elements/shared';
 import { awakeningTerms, tryAwakening } from '../economy/awakeningService.js';
 import { markCoachArrival, leftByCoach, residenceOf, settle, takeCoachArrival, unsettle } from '../economy/coachService.js';
 import { adjacentRegions, HANDOFF_SECONDS, nationalRegion, networkPosition, persistentPosition, REGION_OVERLAP, regionContains, RegionHandoffs, SPAWN_REGION, rememberNationalPosition, resumeAt } from '../net/coordinates.js';
@@ -169,7 +169,9 @@ export class ZoneRoom extends Room {
     if (nationalRegion(zone)) {
       this.roadEncounters = new ServerRoadEncounters();
     }
-    if (zone === WILDS) this.roadEncounters = new ServerRoadEncounters(true);
+    if (zone === WILDS) this.roadEncounters = new ServerRoadEncounters('wilds');
+    // A home nation's land beyond its town: hounds, river serpents, robbers and deserters, in the town's metres.
+    if (isHomeZone(zone)) this.roadEncounters = new ServerRoadEncounters(NATION_LANDS[zone]);
     const dayNight = balance.world.dayNight;
     this.clockSpeed = typeof options?.speed === 'number' ? options.speed : 1;
     if (typeof options?.minute === 'number') {
@@ -245,8 +247,8 @@ export class ZoneRoom extends Room {
       if (this.roadEncounters) {
         const notices = this.roadEncounters.update(dt, this.now(), this.world, this.clockMinute);
         for (const text of notices) {
-          // The open world is a whole map: only the walkers near the ambush hear of it.
-          const at = this.world.zone === WILDS ? this.roadEncounters.lastAt : null;
+          // The open world and a home land are whole maps: only the walkers near the ambush hear of it.
+          const at = this.world.zone === WILDS || isHomeZone(this.world.zone) ? this.roadEncounters.lastAt : null;
           if (!at) { this.broadcast('notice', { text }); continue; }
           for (const c of this.clients) {
             const p = this.world.players.get(c.sessionId);
