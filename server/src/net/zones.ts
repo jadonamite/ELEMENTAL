@@ -8,6 +8,8 @@ export interface EnemySpawn {
   kind: EnemyKind;
   x: number;
   z: number;
+  /** Full health for this one fighter, where it differs from its kind's. */
+  maxHealth?: number;
 }
 
 export interface ZoneLayout {

@@ -149,7 +149,7 @@ export class ServerEnemy {
   constructor(spawn: BeastSpawn, protected readonly rand: () => number = Math.random) {
     this.id = spawn.id;
     this.kind = spawn.kind;
-    this.tune = KINDS[spawn.kind];
+    this.tune = spawn.maxHealth ? { ...KINDS[spawn.kind], maxHealth: spawn.maxHealth } : KINDS[spawn.kind];
     this.home = { x: spawn.x, z: spawn.z };
     this.x = spawn.x;
     this.z = spawn.z;
