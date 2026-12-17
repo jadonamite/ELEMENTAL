@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { groundHeight, worldGround } from '@elements/shared';
-import { DEFAULT_TIMINGS, FightSim, type Quarry, type Robber, type RobberEvent, type Routes } from '@elements/shared/fight-sim';
+import { DEFAULT_TIMINGS, FightSim, type Quarry, type Robber, type RobberEvent, type Routes, type TimedRobberEvent } from '@elements/shared/fight-sim';
 import { balance } from './balance.js';
 import { nationalRegion, networkPosition, persistentPosition } from './coordinates.js';
 import { Person, personMaxHealth, type PersonSpawn } from './people.js';
@@ -75,8 +75,8 @@ class GroundPatches {
 export interface FightOutcome {
   /** Robbers' blows that reached players (melee or bolts), walls already allowed for. */
   hits: Extract<RobberEvent, { type: 'hit' }>[];
-  /** Everything to draw: swings, fakes, casts, blocked swings, blows taken, staggers, get-ups, deaths. */
-  shown: RobberEvent[];
+  /** Everything to draw (swings, fakes, casts, blocked swings, blows taken, staggers, get-ups, deaths), each with when. */
+  shown: TimedRobberEvent[];
 }
 
 /**
@@ -158,9 +158,9 @@ export class RoomFight {
     if (fighting.length) this.nav?.want(fighting);
     this.sim.step(dt, now, quarries, quarriesFor);
     const out: FightOutcome = { hits: [], shown: [] };
-    for (const e of this.sim.takeEvents()) {
-      if (e.type === 'hit') out.hits.push(e);
-      else out.shown.push(e);
+    for (const timed of this.sim.takeTimedEvents()) {
+      if (timed.ev.type === 'hit') out.hits.push(timed.ev);
+      else out.shown.push(timed);
     }
     return out;
   }

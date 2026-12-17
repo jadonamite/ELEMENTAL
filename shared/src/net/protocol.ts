@@ -3,6 +3,8 @@
  * fields are named in the type beside it.
  */
 
+import type { TimedRobberEvent } from '../fight-sim/robber.js';
+
 /** Server snapshots per second. */
 export const SNAPSHOT_HZ = 20;
 /** Client movement reports per second. */
@@ -77,6 +79,12 @@ export interface HitResultMsg { e: string; sw: number; ok: boolean; reason?: str
 export interface EnemyHitMsg { e: string; d: number; hp: number; by: string }
 export interface EnemyDiedMsg { e: string; by: string; x: number; z: number }
 export interface HurtMsg { by: string; d: number; hp: number; max: number }
+/**
+ * Server to client: what the room's people did (swings with their warning glow and landing moment, fakes, casts,
+ * blows taken, staggers, get-ups, deaths), each with the room's clock `t` when it happened, so the browser draws the
+ * same clip at the same speed from the same moment the server runs it.
+ */
+export interface FightMsg { ev: TimedRobberEvent[] }
 /** Client to server: an action that costs stamina started. `sw` is the move's swing number, `t` the server time it began. */
 export interface ActMsg { k: 'move' | 'jump' | 'super_jump'; m?: string; sw?: number; t: number }
 /** Server to client: this player's stamina as the server counts it. `w` is seconds of being winded left. */

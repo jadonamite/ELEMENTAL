@@ -12,7 +12,7 @@ import { reportKill, type KillReport } from './kill-hook.js';
 import { layoutFor } from './zones.js';
 import { isPersonKind, Person, type PersonSpawn } from './people.js';
 import { RoomFight } from './room-fight.js';
-import type { RobberEvent } from '@elements/shared/fight-sim';
+import type { TimedRobberEvent } from '@elements/shared/fight-sim';
 import { nationalRegion, regionContains, networkPosition, persistentPosition, NATIONAL_SPAWN, SPAWN_REGION, type NationalRegion } from './coordinates.js';
 
 /** Fastest a player can honestly cover ground, metres per second: a Lit sprint plus dash lunges. */
@@ -380,7 +380,8 @@ export type WorldEvent =
   | { type: 'stamina'; to: string; v: number; cap: number; w: number }
   | { type: 'kit_wear'; to: string; part: 'gear' | 'relic' }
   /** What people did this step, for every browser to draw: swings, fakes, casts, blocked swings, blows, falls. */
-  | { type: 'fight'; ev: RobberEvent[] };
+  /** What the room's people did, each with the room's clock when it happened, for the browser to draw. */
+  | { type: 'fight'; ev: TimedRobberEvent[] };
 
 /** Anything a player can fight in a room: a beast the server moves itself, or a person of the room's fight. */
 export type Foe = ServerEnemy | Person;
@@ -636,7 +637,7 @@ export class ZoneWorld {
       const p = this.players.get(hit.target);
       if (p?.parried && !hit.bolt) this.fight.sim.parried(hit.robber, p.hush);
     }
-    for (const e of out.shown) {
+    for (const { ev: e } of out.shown) {
       if (e.type === 'revive') { this.damageBy.delete(e.robber); this.reported.delete(e.robber); }
       // A fall nobody's blow caused (burning): the last to strike it takes the kill.
       if (e.type === 'death' && !this.reported.has(e.robber)) {

@@ -68,6 +68,9 @@ export type RobberEvent =
   | { type: 'death'; robber: string; clip: string; speed: number; by: string | null }
   | { type: 'revive'; robber: string };
 
+/** An event with the room's clock (seconds) when it happened, as rooms send them to the browser. */
+export interface TimedRobberEvent { t: number; ev: RobberEvent }
+
 /** What the robber needs from the fight that runs it. */
 export interface RobberContext {
   readonly rapier: Rapier;

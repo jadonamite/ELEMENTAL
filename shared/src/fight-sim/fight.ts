@@ -7,7 +7,7 @@ import { afflictionFor, burstAffliction, finishAffliction } from './afflictions.
 import { judgeHit, type CombatRules, type Fighter, type HitClaim, type HitVerdict, type JudgeOptions } from './judge.js';
 import { BODY, type Rapier } from './mover.js';
 import type { Strike } from './reactions.js';
-import { Robber, type Quarry, type RobberEvent, type RobberSpawn } from './robber.js';
+import { Robber, type Quarry, type RobberEvent, type RobberSpawn, type TimedRobberEvent } from './robber.js';
 import type { Routes } from './routes.js';
 import { FightSpace } from './space.js';
 import { fillTimings, type Timings } from './timings.js';
@@ -82,6 +82,10 @@ export class FightSim {
   private readonly rand: () => number;
   private readonly stepWorld: boolean;
   private readonly events: RobberEvent[] = [];
+  /** The room's clock when each event happened, side by side with `events`. */
+  private readonly stamps: number[] = [];
+  /** The room's clock of the step or blow being run now. */
+  private at = 0;
   private readonly directors = new Map<string, AttackDirector<Robber>>();
   private readonly ways = new Map<Robber, { path: Vec3[]; until: number }>();
   private readonly stuck = new Map<Robber, number>();
@@ -106,7 +110,7 @@ export class FightSim {
 
   /** Puts a robber into the fight. */
   add(spawn: RobberSpawn): Robber {
-    const robber = new Robber({ rapier: this.rapier, world: this.world, timings: this.timings, rand: this.rand, emit: e => this.events.push(e) }, spawn);
+    const robber = new Robber({ rapier: this.rapier, world: this.world, timings: this.timings, rand: this.rand, emit: e => this.emit(e) }, spawn);
     this.robbers.set(robber.id, robber);
     return robber;
   }
@@ -123,7 +127,24 @@ export class FightSim {
   }
 
   /** Everything that happened since last asked. */
-  takeEvents(): RobberEvent[] { return this.events.splice(0); }
+  takeEvents(): RobberEvent[] {
+    this.stamps.length = 0;
+    return this.events.splice(0);
+  }
+
+  /**
+   * Everything that happened since last asked, each with the room's clock when it happened: one call can run several
+   * fixed steps, and a blow lands between calls, so the browser starts each clip at its own moment.
+   */
+  takeTimedEvents(): TimedRobberEvent[] {
+    const t = this.stamps.splice(0);
+    return this.events.splice(0).map((ev, i) => ({ t: t[i] ?? this.at, ev }));
+  }
+
+  private emit(e: RobberEvent): void {
+    this.events.push(e);
+    this.stamps.push(this.at);
+  }
 
   /**
    * Runs the fight for `dt` seconds in whole fixed steps (the rest is carried to the next call). `now` is the room's
@@ -149,6 +170,7 @@ export class FightSim {
       radius: robber.body.radius, element: robber.element, history: robber.history,
     }, blow.claim, blow.now, options);
     if (!verdict.ok || !robber) return verdict;
+    this.at = blow.now;
     const { attacker } = blow;
     const move = blow.claim.m;
     const damage = blow.scale !== undefined && blow.scale !== 1 ? Math.min(robber.hp, Math.round(verdict.damage * blow.scale)) : verdict.damage;
@@ -190,6 +212,7 @@ export class FightSim {
   private fixedStep(now: number, quarries: readonly Quarry[], quarriesFor?: (robber: Robber) => readonly Quarry[] | null): void {
     const dt = BODY.step;
     this.clock += dt;
+    this.at = now;
     this.direct(dt, quarries);
     for (const robber of this.robbers.values()) {
       if (robber.waiting && !this.settle(robber)) { robber.hold(now); continue; }
@@ -203,10 +226,10 @@ export class FightSim {
       if (blockedAt !== null) {
         const d = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) || 1;
         const k = blockedAt / d;
-        this.events.push({ type: 'blocked', robber: robber.id, target: quarry.id, at: { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k } });
+        this.emit({ type: 'blocked', robber: robber.id, target: quarry.id, at: { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k } });
         continue;
       }
-      this.events.push({ type: 'hit', robber: robber.id, target: quarry.id, damage: robber.attackDamage || tuning.attackDamage,
+      this.emit({ type: 'hit', robber: robber.id, target: quarry.id, damage: robber.attackDamage || tuning.attackDamage,
         from: { ...robber.position }, element: robber.element, bolt: false });
     }
     this.flyBolts(dt, quarries);
@@ -309,7 +332,7 @@ export class FightSim {
       }
       if (struck) {
         const from = this.robbers.get(b.robber)?.position ?? b.at;
-        this.events.push({ type: 'hit', robber: b.robber, target: struck.id, damage: b.damage, from: { ...from }, element: b.element, bolt: true });
+        this.emit({ type: 'hit', robber: b.robber, target: struck.id, damage: b.damage, from: { ...from }, element: b.element, bolt: true });
       }
       b.left -= step;
       b.at = next;

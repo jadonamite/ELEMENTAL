@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { DEFAULT_TIMINGS, type RobberEvent, type Vec3 } from '@elements/shared/fight-sim';
+import { DEFAULT_TIMINGS, type RobberEvent, type TimedRobberEvent, type Vec3 } from '@elements/shared/fight-sim';
 import { ZoneWorld, type WorldEvent } from '../src/net/world.js';
 import { RoomShape } from '../src/net/world-shape.js';
 
@@ -49,8 +49,9 @@ function hero(world: ZoneWorld, at: Vec3) {
   return p;
 }
 
-const fightEvents = (events: WorldEvent[]): RobberEvent[] =>
+const timedEvents = (events: WorldEvent[]): TimedRobberEvent[] =>
   events.flatMap(e => e.type === 'fight' ? e.ev : []);
+const fightEvents = (events: WorldEvent[]): RobberEvent[] => timedEvents(events).map(e => e.ev);
 
 test('a robber sent at a player behind a house stops at the house\'s wall and never strikes through it', async t => {
   const { world, floor, clear, solid } = await sindr([BEFORE, { x: 113, z: 21.5 }, BEHIND]);
@@ -102,14 +103,15 @@ test('in the open a robber\'s blow lands on the moment the timing table gives it
     const lands: number[] = [];
     for (let now = 0; now < 30 && lands.length < 5; now += STEP) {
       const events = world.step(STEP, now);
-      for (const e of fightEvents(events)) {
+      for (const { t: when, ev: e } of timedEvents(events)) {
         if (e.type !== 'swing') continue;
+        assert.equal(when, now, 'the swing carries the moment it began');
         // The swing the room tells the browsers is the table's, to the hundredth of a millisecond.
         const row = table.swings.find(s => s.clip === e.clip);
         assert.ok(row, `the table has ${e.clip}`);
         assert.equal(e.landsAt, row.landsAt, `${e.clip} lands at the table's moment`);
         assert.equal(e.length, row.seconds, `${e.clip} lasts the table's length`);
-        swings.push({ at: now, landsAt: e.landsAt, clip: e.clip });
+        swings.push({ at: when, landsAt: e.landsAt, clip: e.clip });
       }
       if (events.some(e => e.type === 'hurt' && e.to === p.id)) lands.push(now);
       p.hp = p.maxHp;
@@ -122,6 +124,25 @@ test('in the open a robber\'s blow lands on the moment the timing table gives it
       assert.ok(Math.abs(landed - swing.at - swing.landsAt) <= STEP + 1e-6,
         `${swing.clip}: landed ${(landed - swing.at).toFixed(4)} s in, table says ${swing.landsAt}`);
     }
+  } finally { world.dispose(); }
+});
+
+test('a room tick that runs several fixed steps stamps each event with the step it happened in', async () => {
+  const { world, floor } = await sindr([SPOT]);
+  try {
+    const at = { x: SPOT.x, y: floor(SPOT.x, SPOT.z), z: SPOT.z };
+    const p = hero(world, at);
+    const robber = world.person({ id: 'robber_tick', kind: 'robber', x: at.x, z: at.z + 3 });
+    robber.target = p.id;
+    const TICK = 0.1;
+    const stamps: { t: number; now: number }[] = [];
+    for (let now = TICK; now < 12; now += TICK) {
+      for (const { t } of timedEvents(world.step(TICK, now))) stamps.push({ t, now });
+      p.hp = p.maxHp;
+    }
+    assert.ok(stamps.length > 5, `the robber did things (${stamps.length} events)`);
+    for (const { t, now } of stamps) assert.ok(t > now - TICK - 1e-9 && t <= now + 1e-9, `${t} falls in the tick ending ${now}`);
+    assert.ok(stamps.some(({ t, now }) => t < now - 1e-6), 'some events came from a step before the tick\'s last');
   } finally { world.dispose(); }
 });
 
