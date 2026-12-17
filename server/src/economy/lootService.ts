@@ -16,14 +16,11 @@ import {
   itemsFromLoot,
   satchelAsCarried,
   monsterDrop,
-  calculateVillainDrop,
   villainDrop,
-  rollArmourDrop,
   DROPS_CONFIG,
   TREASURY_ACCOUNT_ID,
   type Colour,
 } from '@elements/shared';
-import { armour } from '../net/balance.js';
 import { getDatabase, getRising } from '../db.js';
 import { getAccountBalance, recordTransaction } from './ledgerService.js';
 import { addItems, getSatchel, recordItemMove, removeItems, withSavepoint } from './satchelService.js';
@@ -44,7 +41,6 @@ export function chestsFor(accountId: string, db: DatabaseSync = getDatabase()): 
   return desk && isChainAccount(accountId, db) ? desk : null;
 }
 
-const CLIENT_KILL_MIN_GAP_MS = 1500;
 
 interface RawLootPileRow {
   id: string;
@@ -527,58 +523,8 @@ export function sweepExpiredPiles(
   };
 }
 
-const lastClientKillDrop = new Map<string, number>();
-
 // Whether this server accepts kills reported by a player's browser. Off in production: there,
 // only server-owned enemies drop loot.
 export function clientKillsAllowed(): boolean {
   return process.env.NODE_ENV !== 'production' || process.env.ELEMENTS_CLIENT_KILLS === '1';
-}
-
-// Drops loot where a browser-run enemy fell. The fight's winner holds the pile for the first minute.
-export function dropFromClientKill(
-  params: {
-    accountId: string;
-    kind: string;
-    x: number;
-    z: number;
-    zone: string;
-    nation?: string | undefined;
-    now?: number | undefined;
-    rng?: (() => number) | undefined;
-  },
-  db: DatabaseSync = getDatabase(),
-): LootPile | null {
-  const now = params.now ?? Date.now();
-  const last = lastClientKillDrop.get(params.accountId) ?? -Infinity;
-  if (now - last < CLIENT_KILL_MIN_GAP_MS) {
-    throw new Error('Too many kills reported too quickly');
-  }
-  lastClientKillDrop.set(params.accountId, now);
-
-  const rng = params.rng ?? Math.random;
-  const nation = (params.nation ?? 'IGNIS').toUpperCase();
-  if (params.kind === 'monster' || params.kind === 'ember_hound') {
-    return createLootPileFromFight(
-      { x: params.x, z: params.z, zone: params.zone, source: 'monster', nation, zoneKind: 'nation', winnerId: params.accountId, now, rng },
-      db,
-    );
-  }
-  const odds = calculateVillainDrop(params.kind);
-  const shards: Record<string, number> = rng() < odds.shardChance ? { [nation]: 1 } : {};
-  const gear = rollArmourDrop(armour, nation, rng);
-  return createLootPileFromFight(
-    {
-      x: params.x,
-      z: params.z,
-      zone: params.zone,
-      source: 'villain',
-      nation,
-      carried: { chroma: odds.chroma, shards, gear },
-      winnerId: params.accountId,
-      now,
-      rng,
-    },
-    db,
-  );
 }

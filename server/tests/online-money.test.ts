@@ -226,9 +226,8 @@ test('Online money: while in a room, the HTTP money door is shut; outside it, it
     assert.equal((await post('/api/economy/counting-house/deposit', { amount: 10, countingHouseId: 'x' })).status, 409);
     assert.equal(getAccountBalance('acct_alice', db), 100);
     leaveRoom('acct_alice');
-    // Out of the room, but the zone is online: its kills belong to the room.
-    assert.equal((await post('/api/economy/loot/fight', { kind: 'robber', x: 0, z: 0, zone: 'sindr' })).status, 409);
-    // Its piles and falls too: the room holds them, so a claim from outside it would leave a pile there that isn't.
+    // Out of the room, but the zone is online: its piles and falls are the room's, so a claim from outside it would
+    // leave a pile there that isn't.
     assert.equal((await post(`/api/economy/loot/${pile.id}/claim`, { x: 10, z: 0 })).status, 409);
     assert.equal((await post('/api/economy/death', { x: 0, z: 0, zone: 'sindr' })).status, 409);
     closeZone('sindr');

@@ -4,7 +4,7 @@ import { ChainShort } from './economy/ledgerService.js';
 import express, { type Application, type Request, type Response } from 'express';
 import { ARMOUR } from './economy/armourService.js';
 import { getDatabase } from './db.js';
-import { currentZone, isOutlawKind, localOutlawKey, type Killer, type LootPile } from '@elements/shared';
+import { currentZone } from '@elements/shared';
 import { verifyToken } from './auth.js';
 import { registerZamaRoutes } from './zama/routes.js';
 import { zama } from './zama/index.js';
@@ -40,8 +40,6 @@ import {
   getSatchel,
   removeItems,
   clientKillsAllowed,
-  dropFromClientKill,
-  releaseOutlawHold,
   createLootPileFromFight,
   takeOffArmour,
   wearArmour,
@@ -51,7 +49,7 @@ import {
   getTownsfolkMindState,
   getAgentRuntime,
 } from './economy/index.js';
-import { climbTerms, enrol, recordWin } from './economy/climbService.js';
+import { climbTerms, enrol } from './economy/climbService.js';
 import { allbornFound, readAllborn } from './story/allbornService.js';
 import { makeOffer } from './economy/haggleService.js';
 import { declarationOf, declareAtGate } from './economy/gateService.js';
@@ -627,52 +625,12 @@ export function setupApi(app: Application): void {
     }
   });
 
-  // A browser-run enemy fell. It gives back what it held of this player's own drop, so only the caller's
-  // goods can move; new loot drops only in development builds, where browser kills are trusted.
-  app.post('/api/economy/loot/fight', async (req: Request, res: Response) => {
-    const accountId = await requireAccount(req, res);
-    if (!accountId) return;
-    if (heldByRoom(accountId, res)) return;
-    const { kind, x, z, zone, nation, enemyId } = req.body || {};
-    if (typeof zone === 'string' && isZoneOnline(zone)) {
-      res.status(409).json({ error: 'This zone is played online: its kills are judged by the game server' });
-      return;
-    }
-    const numX = Number(x);
-    const numZ = Number(z);
-    if (typeof kind !== 'string' || typeof zone !== 'string' || !Number.isFinite(numX) || !Number.isFinite(numZ)) {
-      res.status(400).json({ error: 'Missing kind, zone, x or z' });
-      return;
-    }
-    try {
-      const releasedPiles: LootPile[] = typeof enemyId === 'string' && enemyId
-        ? releaseOutlawHold(localOutlawKey(accountId, enemyId), { x: numX, z: numZ }, accountId)
-        : [];
-      if (!clientKillsAllowed()) {
-        res.json({ pile: null, releasedPiles });
-        return;
-      }
-      recordWin(accountId);
-      const pile = dropFromClientKill({
-        accountId,
-        kind,
-        x: numX,
-        z: numZ,
-        zone,
-        nation: typeof nation === 'string' ? nation : undefined,
-      });
-      res.json({ pile, releasedPiles });
-    } catch (err: unknown) {
-      res.status(429).json({ error: err instanceof Error ? err.message : 'Drop failed' });
-    }
-  });
-
   // The signed-in player died: what they carried (per the server) falls where they fell.
   app.post('/api/economy/death', async (req: Request, res: Response) => {
     const accountId = await requireAccount(req, res);
     if (!accountId) return;
     if (heldByRoom(accountId, res)) return;
-    const { x, z, zone, killer } = req.body || {};
+    const { x, z, zone } = req.body || {};
     if (typeof zone === 'string' && isZoneOnline(zone)) {
       res.status(409).json({ error: 'This zone is played online: a fall there is judged by the game server' });
       return;
@@ -685,11 +643,6 @@ export function setupApi(app: Application): void {
     }
     try {
       const rising = getRising(accountId);
-      // An outlaw the browser names holds only this player's own drop, so a made-up killer gains nothing.
-      const deathKiller: Killer = killer && typeof killer === 'object' && typeof killer.kind === 'string' && isOutlawKind(killer.kind)
-        && typeof killer.id === 'string' && killer.id
-        ? { kind: 'outlaw', id: localOutlawKey(accountId, killer.id) }
-        : { kind: 'none' };
       const pile = createLootPileFromFight({
         x: numX,
         z: numZ,
@@ -697,7 +650,8 @@ export function setupApi(app: Application): void {
         source: 'player_death',
         sourceAccountId: accountId,
         nation: rising?.element ?? undefined,
-        killer: deathKiller,
+        // Off the server nothing fights: the drop lies where they fell, held by nobody.
+        killer: { kind: 'none' },
       });
       res.json({ pile });
     } catch (err: unknown) {

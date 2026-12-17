@@ -555,7 +555,7 @@ test('HTTP API: shrines can be queried and reached by signed-in accounts', async
   }
 });
 
-test('HTTP API: offline player killed by an outlaw has loot held under local key, released on kill', async () => {
+test('HTTP API: an offline fall drops what was carried on the ground, held by nobody, whatever killer the browser names', async () => {
   const ts = await startTestServer();
   const db = createDatabase(':memory:');
   setDatabase(db);
@@ -567,86 +567,27 @@ test('HTTP API: offline player killed by an outlaw has loot held under local key
   });
 
   try {
-    // Grant player some starting funds in purse
     db.prepare(`INSERT INTO accounts (id, role, element, created_at) VALUES (?, 'Shaper', 'IGNIS', ?)`).run(accountId, Date.now());
-    db.prepare(`INSERT INTO ledger_entries (id, sender, receiver, amount, reason, timestamp) VALUES (?, 'treasury', ?, 150, 'grant', ?)`).run('t1', accountId, Date.now());
-
-    // Die to robber_42
-    const deathRes = await fetch(`${ts.baseUrl}/api/economy/death`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer fallen_token' },
-      body: JSON.stringify({
-        x: 100, z: 200, zone: 'sindr',
-        killer: { id: 'robber_42', kind: 'robber' },
-      }),
-    });
-    assert.equal(deathRes.status, 200);
-    const { pile } = (await deathRes.json()) as { pile: { id: string; ownerId: string; contents: { chroma: number } } };
-    assert.ok(pile);
-    assert.equal(pile.contents.chroma, 150);
-    assert.equal(pile.ownerId, `outlaw:local/${accountId}/robber_42`);
-
-    // Kill robber_42: releases the held pile
-    const killRes = await fetch(`${ts.baseUrl}/api/economy/loot/fight`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer fallen_token' },
-      body: JSON.stringify({
-        kind: 'robber', x: 105, z: 205, zone: 'sindr', nation: 'IGNIS',
-        enemyId: 'robber_42',
-      }),
-    });
-    assert.equal(killRes.status, 200);
-    const killBody = (await killRes.json()) as { pile: unknown; releasedPiles: Array<{ id: string; ownerId: string; x: number; z: number }> };
-    assert.ok(killBody.releasedPiles.length >= 1);
-    const released = killBody.releasedPiles.find(p => p.id === pile.id);
-    assert.ok(released);
-    assert.equal(released.ownerId, accountId);
-    assert.equal(released.x, 105);
-    assert.equal(released.z, 205);
-
-    // Production trusts no browser kill for new loot, but the kill still gives back the caller's own held drop,
-    // and nobody else's.
-    const env = process.env.NODE_ENV;
-    process.env.NODE_ENV = 'production';
-    try {
-      db.prepare(`INSERT INTO ledger_entries (id, sender, receiver, amount, reason, timestamp) VALUES (?, 'treasury', ?, 60, 'grant', ?)`).run('t-prod', accountId, Date.now());
-      const died = await fetch(`${ts.baseUrl}/api/economy/death`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer fallen_token' },
-        body: JSON.stringify({ x: 100, z: 200, zone: 'sindr', killer: { id: 'robber_7', kind: 'robber' } }),
-      });
-      const held = ((await died.json()) as { pile: { id: string } }).pile;
-      const other = db.prepare(`SELECT COUNT(*) AS n FROM loot_piles`).get() as { n: number };
-      const kill = await fetch(`${ts.baseUrl}/api/economy/loot/fight`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer fallen_token' },
-        body: JSON.stringify({ kind: 'robber', x: 110, z: 210, zone: 'sindr', enemyId: 'robber_7' }),
-      });
-      assert.equal(kill.status, 200);
-      const body = (await kill.json()) as { pile: unknown; releasedPiles: Array<{ id: string; ownerId: string; x: number }> };
-      assert.equal(body.pile, null, 'no new loot from a browser kill in production');
-      assert.deepEqual(body.releasedPiles.map(p => [p.id, p.ownerId, p.x]), [[held.id, accountId, 110]]);
-      assert.equal((db.prepare(`SELECT COUNT(*) AS n FROM loot_piles`).get() as { n: number }).n, other.n, 'no pile created');
-      const none = await fetch(`${ts.baseUrl}/api/economy/loot/fight`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer fallen_token' },
-        body: JSON.stringify({ kind: 'robber', x: 110, z: 210, zone: 'sindr', enemyId: 'robber_8' }),
-      });
-      assert.deepEqual(((await none.json()) as { releasedPiles: unknown[] }).releasedPiles, [], 'a robber holding nothing of ours gives nothing');
-    } finally {
-      process.env.NODE_ENV = env;
-    }
-
-    // A beast, or an outlaw the browser cannot name, leaves the drop to the fallen alone.
-    for (const killer of [{ kind: 'bull' }, { kind: 'hound' }, { kind: 'robber' }]) {
-      db.prepare(`INSERT INTO ledger_entries (id, sender, receiver, amount, reason, timestamp) VALUES (?, 'treasury', ?, 40, 'grant', ?)`).run(`t-${killer.kind}`, accountId, Date.now());
+    // Off the server nothing fights, so no outlaw can hold the drop: a named one is ignored.
+    for (const killer of [undefined, { id: 'robber_42', kind: 'robber' }, { kind: 'hound' }]) {
+      const tag = killer?.kind ?? 'none';
+      db.prepare(`INSERT INTO ledger_entries (id, sender, receiver, amount, reason, timestamp) VALUES (?, 'treasury', ?, 40, 'grant', ?)`).run(`t-${tag}`, accountId, Date.now());
       const res = await fetch(`${ts.baseUrl}/api/economy/death`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer fallen_token' },
-        body: JSON.stringify({ x: 100, z: 200, zone: 'sindr', killer }),
+        body: JSON.stringify({ x: 100, z: 200, zone: 'sindr', ...(killer ? { killer } : {}) }),
       });
       assert.equal(res.status, 200);
       const body = (await res.json()) as { pile: { ownerId: string; contents: { chroma: number } } | null };
-      assert.equal(body.pile?.contents.chroma, 40, killer.kind);
-      assert.equal(body.pile?.ownerId, accountId, killer.kind);
+      assert.equal(body.pile?.contents.chroma, 40, tag);
+      assert.equal(body.pile?.ownerId, accountId, tag);
     }
+    // Browser kills no longer drop anything: the route is gone.
+    const kill = await fetch(`${ts.baseUrl}/api/economy/loot/fight`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer fallen_token' },
+      body: JSON.stringify({ kind: 'robber', x: 0, z: 0, zone: 'sindr' }),
+    });
+    assert.equal(kill.status, 404);
   } finally {
     setTokenVerifier(null);
     await ts.close();
