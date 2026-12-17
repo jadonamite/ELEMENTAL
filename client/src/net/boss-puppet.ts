@@ -51,7 +51,8 @@ export class BossPoseClock {
 
 /**
  * The world boss as the server moves it: it stands on its dais and turns, its strikes drawn from `shownState` with
- * their warning on the ground. Its health shows in the boss bar at the top of the screen, not over its head.
+ * their warning on the ground. While it is awake its body stands there too, as wide as the server's, so the hero
+ * walks up to it and not through it. Its health shows in the boss bar at the top of the screen, not over its head.
  */
 export class NetBoss extends NetEnemy {
   private readonly body = new UnnamedModel();
@@ -72,11 +73,13 @@ export class NetBoss extends NetEnemy {
 
   override struck(): void { this.body.struck(); }
 
-  override update(serverNow: number, dt: number, _world: RAPIER.World, _exclude?: RAPIER.RigidBody): void {
+  override update(serverNow: number, dt: number, world: RAPIER.World, exclude?: RAPIER.RigidBody): void {
     if (!this.track.ready) return;
     const shown = this.track.update(serverNow, dt);
     this.model.position.set(shown.x, 0, shown.z);
     this.model.rotation.y = shown.facing;
+    // Its body stands on the dais while it is awake, as the server's does, and is gone while it sleeps.
+    this.stand(world, shown.x, this.ground(world, shown.x, shown.z, exclude), shown.z);
     this.clock.step(this.view.state, dt);
     this.body.pose(this.clock.pose, this.clock.t, dt, this.clock.sink);
     this.telegraph.show(this.clock.pose, this.clock.t);

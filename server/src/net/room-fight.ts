@@ -7,6 +7,7 @@ import { Person, personMaxHealth, type PersonSpawn } from './people.js';
 import { loadRapier, type RoomShape } from './world-shape.js';
 import { BeastBody } from './beast-body.js';
 import type { NavTiles } from './nav-tiles.js';
+import type { BodySize } from './enemies.js';
 
 // Every room's fight lives in a Rapier world; the physics is loaded (and compiled up front) before any room is made.
 await loadRapier();
@@ -182,7 +183,7 @@ export class RoomFight {
    * A body for a walking beast at (x, z), its feet at `y` where the spawn knows it (else the plain ground's guess): it
    * waits there until its floor is built under it, then walks the room's land and stops at its walls.
    */
-  addBeast(id: string, x: number, z: number, size: { radius: number; height: number }, y?: number): BeastBody {
+  addBeast(id: string, x: number, z: number, size: BodySize, y?: number): BeastBody {
     this.removeBeast(id);
     const body = new BeastBody(this.world, (px, from, pz, depth) => this.sim.space.floor(px, from, pz, depth),
       x, y ?? this.ground(x, z), z, size, { routes: () => this.sim.routes, clear: (a, b, r) => this.sim.space.clear(a, b, r) });

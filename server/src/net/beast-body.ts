@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { Routes } from '@elements/shared/fight-sim';
 import { balance } from './balance.js';
+import type { BodySize } from './enemies.js';
 
 const tuning = balance.controller;
 const enemy = balance.enemy;
@@ -47,9 +48,9 @@ export interface BeastMoves {
 }
 
 /**
- * A walking beast's body in a room's Rapier world (a hound, a rival guild fighter): a capsule the size the browser
- * stands it at, moved by Rapier's character controller with the open world's walking rules, so it climbs the land's
- * slopes, steps up kerbs and stops at walls as the people of the room's fight do. It waits where it is until a floor
+ * A beast's body in a room's Rapier world (a hound, a rival guild fighter, the world boss): a capsule (the boss a
+ * column) the size the browser stands it at, moved by Rapier's character controller with the open world's walking
+ * rules, so it climbs the land's slopes, steps up kerbs and stops at walls as the people of the room's fight do. It waits where it is until a floor
  * shows under it (the room's solid world is built round it as it goes).
  */
 export class BeastBody implements BeastMoves {
@@ -72,11 +73,12 @@ export class BeastBody implements BeastMoves {
 
   /** `floor` finds the first fixed surface below a point (the room fight's own look, FightSpace.floor). */
   constructor(private readonly world: RAPIER.World, private readonly floor: (x: number, from: number, z: number, depth: number) => number | null,
-    x: number, y: number, z: number, size: { radius: number; height: number }, private readonly ways: BeastWays | null = null) {
+    x: number, y: number, z: number, size: BodySize, private readonly ways: BeastWays | null = null) {
     const r = Math.min(size.radius, size.height / 2 - 0.05);
     this.lift = size.height / 2 + tuning.skin;
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y + this.lift, z));
-    this.collider = world.createCollider(RAPIER.ColliderDesc.capsule(size.height / 2 - r, r), this.body);
+    const shape = size.upright ? RAPIER.ColliderDesc.cylinder(size.height / 2, size.radius) : RAPIER.ColliderDesc.capsule(size.height / 2 - r, r);
+    this.collider = world.createCollider(shape, this.body);
     this.character = world.createCharacterController(tuning.skin);
     this.character.setSlideEnabled(true);
     this.character.setApplyImpulsesToDynamicBodies(false);

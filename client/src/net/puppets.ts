@@ -168,7 +168,7 @@ export class NetEnemy {
   fight(timed: TimedRobberEvent): void { this.fightShown.add(timed); }
 
   /** Finds the ground under the enemy so it walks the town's slopes and steps. */
-  private ground(world: RAPIER.World, x: number, z: number, exclude: RAPIER.RigidBody | undefined): number {
+  protected ground(world: RAPIER.World, x: number, z: number, exclude: RAPIER.RigidBody | undefined): number {
     this.ray.origin = { x, y: this.groundY + 1.6, z };
     const hit = world.castRay(this.ray, 6, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC, undefined, undefined, exclude);
     if (hit) this.groundY = this.groundY + 1.6 - hit.timeOfImpact;
@@ -246,17 +246,22 @@ export class NetEnemy {
     (this.bar.firstChild as HTMLDivElement).style.transform = `scaleX(${v.hp / v.maxHp})`;
   }
 
-  /** Whether it has a body to bump: people and hounds do; the boss and serpents are reached by their own rules. */
-  protected get solid(): boolean { return this.view.kind !== 'boss' && this.view.kind !== 'serpent'; }
+  /** Whether it has a body to bump: people, hounds and the boss do, as on the server; serpents keep to the water. */
+  protected get solid(): boolean { return this.view.kind !== 'serpent'; }
 
-  /** Keeps the body at the drawn feet while it stands; a fallen enemy has none. */
-  private stand(world: RAPIER.World, x: number, y: number, z: number): void {
+  /** How tall its body stands, as the server stands it. */
+  private get height(): number { return this.view.kind === 'hound' ? 1.05 : this.view.kind === 'boss' ? 7 : 1.8; }
+
+  /** Keeps the body at the drawn feet while it stands; a fallen enemy, or a sleeping boss, has none. */
+  protected stand(world: RAPIER.World, x: number, y: number, z: number): void {
     if (!this.solid || this.view.state.startsWith('dead')) { this.fall(); return; }
     if (!this.standing) {
-      const height = this.view.kind === 'hound' ? 1.05 : 1.8;
+      const height = this.height;
       const r = Math.min(this.radius, height / 2 - 0.05);
       const rigid = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y + height / 2, z));
-      world.createCollider(RAPIER.ColliderDesc.capsule(height / 2 - r, r), rigid);
+      // The boss is a column, as wide at the hero's feet as its reach is measured from, as the server stands it.
+      const shape = this.view.kind === 'boss' ? RAPIER.ColliderDesc.cylinder(height / 2, this.radius) : RAPIER.ColliderDesc.capsule(height / 2 - r, r);
+      world.createCollider(shape, rigid);
       this.standing = { world, rigid, lift: height / 2 };
     }
     this.standing.rigid.setNextKinematicTranslation({ x, y: y + this.standing.lift, z });

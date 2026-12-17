@@ -72,14 +72,18 @@ export type BeastKind = 'hound' | 'boss' | 'rival' | 'serpent';
 /** A beast's spawn; `y` is the height of its feet where the spawn knows it (a road encounter's place on the land). */
 export type BeastSpawn = EnemySpawn & { kind: BeastKind; y?: number };
 
+/** A body's size; an upright one is a straight-sided column (as wide at the feet as at the waist), the rest capsules. */
+export interface BodySize { radius: number; height: number; upright?: boolean }
+
 /**
  * The beasts that get a body in the room's solid world, and its size: a hound and a rival guild fighter as the browser
- * stands them, and the world boss as wide as its reach is measured from (it stands on its dais and never walks).
+ * stands them, and the world boss as wide as its reach is measured from (it stands on its dais and never walks), a
+ * column so it is that wide where a fighter's feet meet it, as the browser stands it.
  */
-export const BEAST_BODIES: Partial<Record<BeastKind, { radius: number; height: number }>> = {
+export const BEAST_BODIES: Partial<Record<BeastKind, BodySize>> = {
   hound: { radius: 0.6, height: 1.05 },
   rival: { radius: 0.38, height: 1.8 },
-  boss: { radius: BOSS_RADIUS, height: 7 },
+  boss: { radius: BOSS_RADIUS, height: 7, upright: true },
 };
 
 export const KINDS: Record<BeastKind, KindTuning> = {

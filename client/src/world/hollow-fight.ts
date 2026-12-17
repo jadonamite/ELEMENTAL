@@ -37,14 +37,16 @@ export class HollowFight {
   readonly hud = new BossHud();
   readonly fx: HollowFx;
   private offlineBoss: UnnamedModel | null = null;
+  /** The offline boss's legs, solid in the dais; online the room's boss stands its own body, awake or not. */
+  private offlineLegs: RAPIER.Collider | null;
   private shove: { x: number; z: number; left: number } | null = null;
   private readonly impulse = new Vector3();
   private view: BossView | null = null;
 
   constructor(private readonly host: HollowFightHost, params: URLSearchParams) {
     this.fx = new HollowFx(host.scene, host.world, host.stone);
-    // Its legs stand in the dais: nobody walks through the Unnamed.
-    host.world.createCollider(RAPIER.ColliderDesc.cylinder(7, 2.6).setTranslation(HOLLOW.boss.x, 7, HOLLOW.boss.z));
+    // Its legs stand in the dais: nobody walks through the Unnamed. Online the boss the room runs has its own body.
+    this.offlineLegs = host.world.createCollider(RAPIER.ColliderDesc.cylinder(7, 2.6).setTranslation(HOLLOW.boss.x, 7, HOLLOW.boss.z));
     const element = offlineElement(params, Date.now());
     this.offlineBoss = new UnnamedModel();
     this.offlineBoss.setElement(element);
@@ -56,6 +58,7 @@ export class HollowFight {
   goOnline(session: HollowSession): void {
     this.offlineBoss?.dispose();
     this.offlineBoss = null;
+    this.dropLegs();
     const ch = session.channel;
     ch.on('boss', (raw) => {
       const v = raw as BossView;
@@ -107,9 +110,15 @@ export class HollowFight {
     return offline && this.host.position().y < PIT_DEPTH;
   }
 
+  private dropLegs(): void {
+    if (this.offlineLegs) this.host.world.removeCollider(this.offlineLegs, false);
+    this.offlineLegs = null;
+  }
+
   dispose(): void {
     this.hud.dispose();
     this.fx.dispose();
     this.offlineBoss?.dispose();
+    this.dropLegs();
   }
 }
