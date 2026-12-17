@@ -20,9 +20,9 @@ export function behindPillar(ax: number, az: number, bx: number, bz: number, pil
 }
 
 /**
- * The world boss's body in one copy of the Hollow. It does not walk: it turns to whoever hurts it most nearby and
- * answers with a slam all round or a sweep in front, each telegraphed by its windup. Its health is the world's one
- * bar, which the room keeps in step; a blow on it is judged here and counted there.
+ * The world boss in one copy of the Hollow. It does not walk: its body stands on the dais, solid while it is awake. It
+ * turns to whoever hurts it most nearby and answers with a slam all round or a sweep in front, each telegraphed by its
+ * windup. Its health is the world's one bar, which the room keeps in step; a blow on it is judged here and counted there.
  */
 export class ServerBoss extends ServerEnemy {
   element: Element = 'IGNIS';
@@ -62,7 +62,10 @@ export class ServerBoss extends ServerEnemy {
     const strikes: Strike[] = [];
     this.timer += dt;
     this.vx = 0; this.vz = 0;
+    // Its body stands on the dais while it is awake (nothing walks through it), and is gone while it sleeps.
+    if (this.body) this.body.solid = this.state !== 'dead';
     if (this.state === 'dead') { this.history.push(now, this.x, this.z, this.facing); return strikes; }
+    this.travel(dt);
     const live = players.filter((p) => p.alive && Math.hypot(p.x - this.x, p.z - this.z) <= HOLLOW.floor + 2);
     const near = (r: number) => live.filter((p) => Math.hypot(p.x - this.x, p.z - this.z) <= r + this.tune.radius);
     let target = live.find((p) => p.id === this.grudge) ?? null;
@@ -111,8 +114,9 @@ export class ServerBoss extends ServerEnemy {
 }
 
 /**
- * One fighter of the rival guild. They keep to a ring round the boss (nearer when they lead or push), land blows on
- * it on their own clock, and go down for a while when its slam catches them. Players cannot hurt them: they are a
+ * One fighter of the rival guild. They keep to a ring round the boss (nearer when they lead or push), walking the
+ * Hollow's floor in a body of their own, land blows on it on their own clock, and go down for a while when its slam
+ * catches them. Players cannot hurt them: they are a
  * rival on the bar, not an enemy in the street.
  */
 export class ServerRival extends ServerEnemy {
@@ -147,14 +151,22 @@ export class ServerRival extends ServerEnemy {
   advance(dt: number, now: number): boolean {
     this.timer += dt;
     this.vx = 0; this.vz = 0;
+    if (this.body) this.body.solid = this.state !== 'dead';
     if (this.state === 'dead') {
-      if (this.timer >= this.length) { this.enter('idle'); const p = this.post(now); this.x = p.x; this.z = p.z; this.history.clear(); }
+      if (this.timer >= this.length) {
+        this.enter('idle');
+        const p = this.post(now);
+        this.x = p.x; this.z = p.z;
+        this.body?.place(p.x, p.z);
+        this.history.clear();
+      }
       this.history.push(now, this.x, this.z, this.facing);
       return false;
     }
+    // To their post on the Hollow's floor: with a body they walk it, round the ruins and fallen stones, never through.
     const p = this.post(now);
     this.head(p.x, p.z, this.tune.walk, dt);
-    this.x += this.vx * dt; this.z += this.vz * dt;
+    this.travel(dt);
     const toBoss = Math.atan2(HOLLOW.boss.x - this.x, HOLLOW.boss.z - this.z);
     if (Math.hypot(this.vx, this.vz) < 0.2) this.facing = toBoss;
     const rate = this.stance === 'push' ? RIVAL_GUILD.pushRate : this.stance === 'front' ? 1 : 0.6;

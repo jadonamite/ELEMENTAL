@@ -141,6 +141,8 @@ export class ZoneBoss {
     this.rivalsStep(dt, now);
     if (this.awake) this.hazardStep(dt, events);
     else this.clearHazard();
+    // The earth phase's pillars stand solid in the room's world while they stand (nothing walks through them).
+    this.world.fight.raisePillars(this.boss.pillars);
     // Whoever the boss's blow caught among the rival guild goes down a while.
     const landed = this.boss.landed;
     this.boss.landed = null;

@@ -14,7 +14,7 @@ import {
   type Material,
   type Scene,
 } from 'three';
-import { bossElement, FLOOD_SLOW, HOLLOW, PHASE_HAZARDS, type PhaseHazard } from '../../../shared/src/economy/world-boss.js';
+import { bossElement, FLOOD_SLOW, HOLLOW, PHASE_HAZARDS, PILLAR_HEIGHT, type PhaseHazard } from '../../../shared/src/economy/world-boss.js';
 import { ELEMENTS, type Element } from '../../../shared/src/index.js';
 import { createWaterMaterial } from './effects.js';
 
@@ -48,8 +48,6 @@ export function offlineElement(params: URLSearchParams, now: number): Element {
 /** The flood's water line over the floor while it stands, and how far below the floor it lies drained. */
 export const FLOOD_LEVEL = 0.38;
 const DRAINED = -0.6;
-/** How tall a stone pillar stands once risen. */
-export const PILLAR_HEIGHT = 5.2;
 
 /** Whether a body wading in the Hollow's flood is slowed: everyone but the AQUES, whose element it is. */
 export function floodSlow(hazard: HazardView | null, element: Element | null): number {

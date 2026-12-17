@@ -116,6 +116,9 @@ export const BOSS_RADIUS = 3.2;
  * Each phase fights differently. Fire spreads burning ground; water floods the floor and slows all but the AQUES;
  * earth raises stone; wind throws fighters toward the ledges.
  */
+/** How tall a stone pillar of the earth phase stands once risen, metres: solid cover in the browser and on the server. */
+export const PILLAR_HEIGHT = 5.2;
+
 export interface PhaseHazard { kind: 'burning' | 'flood' | 'stone' | 'gale'; every: number; warn: number; radius: number; damage: number; lasts: number }
 
 export const PHASE_HAZARDS: Readonly<Record<Element, PhaseHazard>> = {

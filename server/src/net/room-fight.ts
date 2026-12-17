@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { groundHeight, worldGround } from '@elements/shared';
+import { groundHeight, PILLAR_HEIGHT, worldGround } from '@elements/shared';
 import { DEFAULT_TIMINGS, FightSim, type Quarry, type Robber, type RobberEvent, type Routes, type TimedRobberEvent } from '@elements/shared/fight-sim';
 import { balance } from './balance.js';
 import { nationalRegion, networkPosition, persistentPosition } from './coordinates.js';
@@ -93,6 +93,7 @@ export class RoomFight {
   readonly beasts = new Map<string, BeastBody>();
   private shape: RoomShape | null = null;
   private nav: NavTiles | null = null;
+  private pillars: { at: { x: number; z: number; r: number }; collider: RAPIER.Collider; y: number }[] = [];
   private patches: GroundPatches | null;
   private clock = 0;
   private disposed = false;
@@ -128,6 +129,36 @@ export class RoomFight {
     if (this.disposed) { nav.dispose(); return; }
     this.nav = nav;
     this.sim.routes = nav.routes;
+  }
+
+  /**
+   * Stones standing on the floor for a while (the Hollow's earth phase throws up pillars as cover): solid in the
+   * fight's world while they stand, as the browser makes them, and on the walk map so ways go round them. A new set
+   * replaces the last; an empty one takes them away.
+   */
+  raisePillars(pillars: readonly { x: number; z: number; r: number }[], height = PILLAR_HEIGHT): void {
+    const same = pillars.length === this.pillars.length && pillars.every((p, i) => {
+      const was = this.pillars[i]!.at;
+      return was.x === p.x && was.z === p.z && was.r === p.r;
+    });
+    if (same) return;
+    const before = this.pillars.map(p => p.at);
+    for (const p of this.pillars) this.world.removeCollider(p.collider, false);
+    this.pillars = pillars.map(at => {
+      const y = this.ground(at.x, at.z);
+      const collider = this.world.createCollider(RAPIER.ColliderDesc.cylinder(height / 2, at.r).setTranslation(at.x, y + height / 2, at.z));
+      return { at: { ...at }, collider, y };
+    });
+    if (!this.nav) return;
+    const all = [...before, ...pillars];
+    if (!all.length) return;
+    const pad = 2;
+    const square = {
+      x0: Math.min(...all.map(p => p.x - p.r)) - pad, x1: Math.max(...all.map(p => p.x + p.r)) + pad,
+      z0: Math.min(...all.map(p => p.z - p.r)) - pad, z1: Math.max(...all.map(p => p.z + p.r)) + pad,
+    };
+    const cylinders = this.pillars.map(p => ({ x: p.at.x, y: p.y + height / 2, z: p.at.z, halfHeight: height / 2, radius: p.at.r }));
+    this.nav.invalidate(square, [{ id: 'pillars', solids: cylinders.length ? { boxes: [], shells: [], fields: [], cylinders } : null }]);
   }
 
   /** Brings a person into the fight. They wait to stand until there is floor under them. */

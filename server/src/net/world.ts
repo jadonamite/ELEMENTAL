@@ -609,8 +609,9 @@ export class ZoneWorld {
       if (e instanceof Person) continue;
       const wasAlive = e.alive;
       for (const s of e.step(dt, now, e.storyOwner ? storyQuarry(e.storyOwner, e.storyY) : quarry)) {
-        // A walking beast's bite does not reach through a wall, as a person's swing does not.
-        if (e.body && !this.reachesPast(e, s.target)) continue;
+        // A walking beast's bite does not reach through a wall, as a person's swing does not. The world boss's slam
+        // and sweep keep their own rules (the sweep stops at the earth phase's pillars).
+        if (e.body && e.kind !== 'boss' && !this.reachesPast(e, s.target)) continue;
         this.strike(s, e, now, events);
       }
       if (!wasAlive && e.alive) this.damageBy.delete(e.id);
