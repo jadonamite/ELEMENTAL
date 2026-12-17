@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setFlagsFromString } from 'node:v8';
 import { Worker } from 'node:worker_threads';
@@ -33,8 +33,14 @@ function loadRecast(): Promise<Recast> {
   })();
 }
 
-/** Where tiles are kept: ELEMENTS_NAV_CACHE, or server/nav-cache (the same folder from src/ and dist/). */
-export const NAV_STORE = process.env.ELEMENTS_NAV_CACHE ?? fileURLToPath(new URL('../../nav-cache/', import.meta.url));
+/** The store that ships with the server: server/nav-cache (the same folder from src/ and dist/), filled at deploy. */
+export const NAV_BUILT_IN = fileURLToPath(new URL('../../nav-cache/', import.meta.url));
+/**
+ * Where tiles are kept: ELEMENTS_NAV_CACHE, or the built-in store. On the live server it points at the persistent
+ * volume, so tiles built on demand (anywhere past the town) survive deploys; the town's tiles still come from the
+ * built-in store until it is built again there.
+ */
+export const NAV_STORE = process.env.ELEMENTS_NAV_CACHE ?? NAV_BUILT_IN;
 
 /**
  * The store's folder for this world, this builder and these settings: tiles built from another version of the world's
@@ -70,7 +76,7 @@ export class NavTiles {
   private disposed = false;
 
   private constructor(private readonly R: Recast, readonly dir: string | null, private readonly key: string,
-    private readonly log: (message: string) => void) {
+    private readonly log: (message: string) => void, readonly seed: string | null = null) {
     const { NavMesh, NavMeshParams, NavMeshQuery } = R;
     this.navMesh = new NavMesh();
     const params = NavMeshParams.create({ orig: { x: 0, y: 0, z: 0 }, tileWidth: NAV_TILE, tileHeight: NAV_TILE, maxTiles: NAV_MAX_TILES, maxPolys: NAV_MAX_POLYS });
@@ -80,14 +86,16 @@ export class NavTiles {
 
   /**
    * The walk map for a zone, or null for a zone with no solid world yet (only Sindr has one). `dir` is the tile store
-   * (null keeps nothing on disk).
+   * (null keeps nothing on disk); `seed` is a store only read, for tiles not in `dir` yet (by default the built-in one,
+   * when `dir` is elsewhere).
    */
-  static async forZone(zone: string, options: { dir?: string | null; log?: (message: string) => void } = {}): Promise<NavTiles | null> {
+  static async forZone(zone: string, options: { dir?: string | null; seed?: string | null; log?: (message: string) => void } = {}): Promise<NavTiles | null> {
     if (zone !== 'sindr') return null;
     const R = await loadRecast();
     const key = await navStoreKey();
-    const dir = options.dir === null ? null : join(options.dir ?? NAV_STORE, key);
-    return new NavTiles(R, dir, key, options.log ?? console.error);
+    const store = options.dir === undefined ? NAV_STORE : options.dir;
+    const seed = options.seed === undefined ? (store !== null && resolve(store) !== resolve(NAV_BUILT_IN) ? NAV_BUILT_IN : null) : options.seed;
+    return new NavTiles(R, store === null ? null : join(store, key), key, options.log ?? console.error, seed === null ? null : join(seed, key));
   }
 
   /** Like forZone, but never fails: without a walk map robbers walk straight, as they did before. */
@@ -155,10 +163,16 @@ export class NavTiles {
     const k = tileKey(t), n = ++this.asking;
     this.pending.set(k, n);
     const build = (): void => { this.post({ kind: 'build', tx: t.tx, tz: t.tz }); };
-    if (!this.dir || this.fromBuilder.has(k)) { build(); return; }
-    readFile(join(this.dir, `${k}.tile`)).then(
-      bytes => this.arrive(k, n, bytes.length ? new Uint8Array(bytes) : null),
-      () => { if (this.pending.get(k) === n) build(); });
+    if (this.fromBuilder.has(k)) { build(); return; }
+    const stores = [this.dir, this.seed].filter((d): d is string => d !== null);
+    const read = (i: number): void => {
+      if (this.pending.get(k) !== n) return;
+      if (i >= stores.length) { build(); return; }
+      readFile(join(stores[i]!, `${k}.tile`)).then(
+        bytes => this.arrive(k, n, bytes.length ? new Uint8Array(bytes) : null),
+        () => read(i + 1));
+    };
+    read(0);
   }
 
   private post(message: import('./nav-config.js').NavRequest): void {

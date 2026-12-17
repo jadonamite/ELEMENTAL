@@ -131,6 +131,31 @@ test('robbers do not wade across the river: the route goes round by the bridge',
   } finally { shape?.dispose(); nav?.dispose(); }
 });
 
+test('tiles not in the store yet come from the built-in one, and new ones are kept in the store', async () => {
+  const seed = mkdtempSync(join(tmpdir(), 'nav-seed-')), store = mkdtempSync(join(tmpdir(), 'nav-store-'));
+  try {
+    const first = await NavTiles.forZone('sindr', { dir: seed, seed: null });
+    assert.ok(first);
+    try { await first.settle([SPOT]); } finally { first.dispose(); }
+    const nav = await NavTiles.forZone('sindr', { dir: store, seed });
+    assert.ok(nav);
+    try {
+      await nav.settle([SPOT]);
+      assert.equal(nav.stats.loaded, 9);
+      assert.equal(nav.building, false, 'all nine came from the built-in store');
+      // A tile the built-in store has not got is built and kept in the store, not the built-in one.
+      const far = { x: SPOT.x + 2 * NAV_TILE, z: SPOT.z };
+      await nav.settle([far]);
+      assert.equal(nav.building, true);
+      assert.equal(readdirSync(nav.dir!).filter(f => f.endsWith('.tile')).length, 6, 'the three new columns of tiles');
+      assert.equal(readdirSync(nav.seed!).filter(f => f.endsWith('.tile')).length, 9);
+    } finally { nav.dispose(); }
+  } finally {
+    rmSync(seed, { recursive: true, force: true });
+    rmSync(store, { recursive: true, force: true });
+  }
+});
+
 test('tiles are 32 m squares starting at the origin', () => {
   assert.ok(Math.abs(NAV_TILE - 32) < 0.1);
   assert.deepEqual(tileAt(0.1, -0.1), { tx: 0, tz: -1 });

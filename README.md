@@ -37,6 +37,7 @@ The server reads these environment variables. All of them are optional for local
 | `PORT`, `HOST` | Where the server listens. |
 | `ALLOWED_ORIGINS` | Browser origins allowed to call the API. |
 | `ELEMENTS_DB_PATH` | Path to the SQLite database. |
+| `ELEMENTS_NAV_CACHE` | Folder for the robbers' walk map tiles (default server/nav-cache). Put it on the persistent volume so tiles built on demand survive deploys. |
 | `ECONOMY_CLOCK_SPEED` | How fast the economy's day runs against real time. |
 | `ELEMENTS_DEV_AUTH` | `1` enables a local sign-in for development. Ignored in production. |
 | `ELEMENTS_CLIENT_KILLS` | Lets the browser report kills, for local testing. |
