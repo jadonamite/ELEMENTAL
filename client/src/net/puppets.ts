@@ -111,6 +111,8 @@ export class NetEnemy {
   /** A person's swings, blows and falls as the server's fight runs them (beasts draw from their state alone). */
   private readonly fightShown = new FightPlayback();
   private readonly ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+  /** The body the hero bumps against while this enemy stands, as an enemy run in this browser has. */
+  private standing: { world: RAPIER.World; rigid: RAPIER.RigidBody; lift: number } | null = null;
 
   constructor(view: EnemyView, template: PuppetTemplate, scene: Scene, hudRoot: HTMLElement, startY: number) {
     this.view = view;
@@ -168,7 +170,7 @@ export class NetEnemy {
   /** Finds the ground under the enemy so it walks the town's slopes and steps. */
   private ground(world: RAPIER.World, x: number, z: number, exclude: RAPIER.RigidBody | undefined): number {
     this.ray.origin = { x, y: this.groundY + 1.6, z };
-    const hit = world.castRay(this.ray, 6, true, undefined, undefined, undefined, exclude);
+    const hit = world.castRay(this.ray, 6, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC, undefined, undefined, exclude);
     if (hit) this.groundY = this.groundY + 1.6 - hit.timeOfImpact;
     return this.groundY;
   }
@@ -180,6 +182,7 @@ export class NetEnemy {
     const y = this.person ? shown.y : this.ground(world, shown.x, shown.z, exclude);
     this.model.position.set(shown.x, y, shown.z);
     this.model.rotation.y = shown.facing;
+    this.stand(world, shown.x, y, shown.z);
     for (const order of this.fightShown.due(serverNow, clip => this.anim.duration(clip))) {
       if (!this.anim.hasClip(order.clip)) continue;
       this.anim.playOnce(order.clip, order.fade, order.from);
@@ -243,7 +246,30 @@ export class NetEnemy {
     (this.bar.firstChild as HTMLDivElement).style.transform = `scaleX(${v.hp / v.maxHp})`;
   }
 
+  /** Whether it has a body to bump: people and hounds do; the boss and serpents are reached by their own rules. */
+  protected get solid(): boolean { return this.view.kind !== 'boss' && this.view.kind !== 'serpent'; }
+
+  /** Keeps the body at the drawn feet while it stands; a fallen enemy has none. */
+  private stand(world: RAPIER.World, x: number, y: number, z: number): void {
+    if (!this.solid || this.view.state.startsWith('dead')) { this.fall(); return; }
+    if (!this.standing) {
+      const height = this.view.kind === 'hound' ? 1.05 : 1.8;
+      const r = Math.min(this.radius, height / 2 - 0.05);
+      const rigid = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y + height / 2, z));
+      world.createCollider(RAPIER.ColliderDesc.capsule(height / 2 - r, r), rigid);
+      this.standing = { world, rigid, lift: height / 2 };
+    }
+    this.standing.rigid.setNextKinematicTranslation({ x, y: y + this.standing.lift, z });
+  }
+
+  private fall(): void {
+    if (!this.standing) return;
+    this.standing.world.removeRigidBody(this.standing.rigid);
+    this.standing = null;
+  }
+
   dispose(): void {
+    this.fall();
     this.anim.dispose();
     for (const m of this.materials) m.dispose();
     this.model.removeFromParent();
