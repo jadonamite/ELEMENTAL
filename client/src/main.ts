@@ -81,7 +81,6 @@ import { ContextAction } from './ui/context-action.js';
 import { ForgeStation } from './economy/forge-station.js';
 import { nightness } from './world/effects.js';
 import { createSkyBirds } from './life/birds.js';
-import { NationalEncounterManager, homeEncounters, wildsEncounters } from './world/national-encounters.js';
 import { HomeMenu } from './ui/home-menu.js';
 import { SindrLifeSystem } from './life/index.js';
 import { NationIntroFlow, type NationIntroOptions } from './story/nation-intro-flow.js';
@@ -99,7 +98,7 @@ import { fetchTravel, getStoredAuthToken, hasGameServer, shouldPlayOnline } from
 import type { OnlineSession } from './net/online.js';
 import { ShrineState } from './shrine-state.js';
 import type { WaypointDropTarget } from './story/waypoint-marker.js';
-import { LEGACY_SINDR_ORIGIN, NATION_LANDS, outlawEnemyId, regionFor, shardCount, shrineTravel, SINDR_SPAWN, toGlobal, TRADE_REACH, TRAVEL_CONFIG } from '../../shared/src/index.js';
+import { LEGACY_SINDR_ORIGIN, outlawEnemyId, regionFor, shardCount, shrineTravel, SINDR_SPAWN, toGlobal, TRADE_REACH, TRAVEL_CONFIG } from '../../shared/src/index.js';
 import type { LootPile } from './economy/api.js';
 import type { NetEnemy } from './net/puppets.js';
 import './controls/controls.css';
@@ -636,14 +635,14 @@ async function main(): Promise<void> {
       }
       if (p.end?.reason === 'world') sound.playImpact(false, true);
     },
-    heroDied(killer) {
+    heroDied() {
       combat.react('death');
       fightHud.say('You fell');
       shoulderCamera.shake(0.4);
       sound.playThump(50, 0.6, 0.7);
       reviveIn = balance.hero.respawnSeconds;
       fallPosition = controller.position.clone();
-      townEconomy?.heroDied(controller.position.clone(), killer);
+      townEconomy?.heroDied(controller.position.clone());
     },
     heroParried() {
       sustain.parried();
@@ -667,27 +666,10 @@ async function main(): Promise<void> {
       if (elemental) bending.spawnHitBurst(pos, heroElement);
       else bending.spawnImpact(pos, sword.armed);
       fightHud.showDamage(pos, damage, isCrit || isHeavy);
-      if (killed && zone) townEconomy?.enemyKilled(_enemy.kind, _enemy.controller.position.clone(), _enemy.element, _enemy.id);
       if (killed) markKill(fight.allDead);
       else if (combat.current === 'ultimate') {
         slowMotion = Math.max(slowMotion, ULTIMATE_SLOW_SECONDS);
         shoulderCamera.killCloseUp();
-      }
-    },
-    monsterHit(hound, killed, damage, at, weakSpot, elemental) {
-      bend.gain('hit');
-      comboCount.land();
-      hitStop = killed ? 0.12 : 0.06;
-      shoulderCamera.shake(killed ? 0.35 : 0.14);
-      sound.playImpact(killed, false);
-      if (elemental) bending.spawnHitBurst(at, heroElement);
-      else bending.spawnImpact(at, sword.armed);
-      fightHud.showDamage(at, damage, weakSpot);
-      if (killed) {
-        // A river serpent drops as any monster does, with its nation's shards.
-        const beast = 'kind' in hound ? hound.kind : 'ember_hound';
-        townEconomy?.enemyKilled(beast === 'river_serpent' ? 'monster' : beast, hound.position.clone(), beast === 'river_serpent' ? 'AQUES' : 'IGNIS');
-        markKill(fight.allDead);
       }
     },
   });
@@ -696,17 +678,6 @@ async function main(): Promise<void> {
   fight.isAttackCountered = (element) =>
     (element === 'IGNIS' || element === 'TERRA') && (heroElement === 'AURA' || heroElement === 'AQUES')
     && (isLit || combat.blocking || bend.windskiffActive);
-  // Out on the roads, offline: IGNIS's hounds round Sindr, and each home nation's own beasts on its land (river
-  // serpents in the delta, hounds in the canyon and on the heights). Robbers and deserters are the server's alone.
-  // Online the open road's foes are all the server's, as on Sindr's roads.
-  const nationalEncounters = inWilds && !playingOnline
-    ? new NationalEncounterManager(fight, physics.world, renderer, true, params.get('ambush'), (msg) => notice(msg), wildsEncounters())
-    : inSindr && !playingOnline && !params.has('legacyEast')
-    ? new NationalEncounterManager(fight, physics.world, renderer, true, params.get('ambush'), (msg) => notice(msg))
-    : homeTown && !playingOnline
-      ? new NationalEncounterManager(fight, physics.world, renderer, true, params.get('ambush'), (msg) => notice(msg), homeEncounters(NATION_LANDS[homeTown.zone]))
-      : null;
-  cleanup.push(() => nationalEncounters?.dispose());
   // Each town's street life: Sindr's named townsfolk and crowd, or the capital's keepers, Sentries and crowd.
   // Sindr's master and its story stay in Sindr (see `inSindr` below).
   if (!inHollow && !inField) {
@@ -2171,7 +2142,6 @@ async function main(): Promise<void> {
       shoulderCamera.yaw = spot.facing + Math.PI;
     }
     shrineState.update(delta, controller.position, heroInFight(), playingOnline);
-    if (!picking) nationalEncounters?.update(delta, controller.position, nightness.value);
 
     hero.sword.updateMatrixWorld(true);
     placeBlade();

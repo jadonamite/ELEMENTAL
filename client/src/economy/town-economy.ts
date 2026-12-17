@@ -11,7 +11,6 @@ import {
   isGuestSession,
   reportSentrySaw,
   reportDeath,
-  reportKill,
   fetchMerchantMind,
   fetchDailyChronicle,
   fetchDeclaration,
@@ -35,14 +34,6 @@ import { gateNotice, type GateNews } from './gate-news.js';
 // The money loop in the town: loot that falls where enemies die, picked up by walking over it, sold at
 // the market stalls, banked at counting houses, read on the notice board, and traded hand to hand with
 // other players.
-
-// What each kind of fighter in the town counts as for the loot rules.
-const LOOT_KIND: Record<string, string> = {
-  brawler: 'miscreant',
-  armed: 'robber',
-  bender: 'soldier',
-  husk: 'monster',
-};
 
 export interface NearbyPlayerInfo {
   id: string;
@@ -461,28 +452,9 @@ export class TownEconomy {
     room.send('econ_sync', {});
   }
 
-  enemyKilled(kind: string, at: Vector3, nation?: string, enemyId?: string): void {
+  heroDied(at: Vector3): void {
     if (!this.enabled || this.door.online) return;
-    reportKill(LOOT_KIND[kind] ?? kind, at.x, at.z, this.zone, nation ?? this.nation, enemyId)
-      .then((res) => {
-        if (res.pile) {
-          this.loot?.add(res.pile);
-          this.events.lootDropped?.(res.pile.x, res.pile.z);
-        }
-        for (const p of res.releasedPiles ?? []) {
-          this.loot?.add(p);
-          this.events.lootDropped?.(p.x, p.z);
-          this.ownRelease(p);
-        }
-      })
-      .catch(() => {
-        // No drop: the server refused (production, or too many kills too fast).
-      });
-  }
-
-  heroDied(at: Vector3, killer?: { id?: string; kind: string }): void {
-    if (!this.enabled || this.door.online) return;
-    reportDeath(at.x, at.z, this.zone, killer)
+    reportDeath(at.x, at.z, this.zone)
       .then((pile) => {
         if (pile) this.ownDeath(pile);
         return this.refresh();

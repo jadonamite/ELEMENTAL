@@ -8,9 +8,8 @@ import { createLandView, landField } from '../src/world/nation-land-view.ts';
 import { Box3, MeshStandardMaterial } from 'three';
 import { homeShrineAt } from '../src/story/awakening-shrine.ts';
 import { sketch } from '../src/story/treasure-maps.ts';
-import { homeEncounters } from '../src/world/national-encounters.ts';
 import { HOME_TOWNS } from '../../shared/src/world/home/hometowns.ts';
-import { NATION_LANDS, NATION_SHRINES, NATION_DIG_SQUARES } from '../../shared/src/world/home/nation-world.ts';
+import { NATION_LANDS, NATION_SHRINES, NATION_DIG_SQUARES, nationEncounters } from '../../shared/src/world/home/nation-world.ts';
 import { landGround } from '../../shared/src/world/home/nation-lands.ts';
 import { LAND_FIELDS } from '../../shared/src/economy/land.ts';
 
@@ -95,10 +94,10 @@ test("a treasure map of another nation's land is inked from that land's ground",
 });
 
 test('the delta has river serpents in its deep water; the canyon and the heights have none', () => {
-  const delta = homeEncounters(NATION_LANDS.keld);
-  assert.ok(delta.water, 'the delta has water to swim in');
-  assert.equal(homeEncounters(NATION_LANDS.rauk).water, null);
-  assert.equal(homeEncounters(NATION_LANDS.hjall).water, null);
+  const serpents = (zone) => nationEncounters(NATION_LANDS[zone]).filter((s) => s.kind === 'serpent');
+  assert.ok(serpents('keld').length > 0 && serpents('keld').every((s) => s.lair), 'the delta has serpents, each with a lair');
+  assert.equal(serpents('rauk').length, 0);
+  assert.equal(serpents('hjall').length, 0);
 });
 
 test("the heights cross their gorges on rope bridges: solid underfoot, hand ropes either side, nothing down into the gorge", async () => {
