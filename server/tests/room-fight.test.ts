@@ -1,0 +1,151 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { DEFAULT_TIMINGS, type RobberEvent, type Vec3 } from '@elements/shared/fight-sim';
+import { ZoneWorld, type WorldEvent } from '../src/net/world.js';
+import { RoomShape } from '../src/net/world-shape.js';
+
+/**
+ * Stage 4's proof: the room runs the shared fight for people, on Sindr's own solid world. A robber sent at a player
+ * across a wall stops at the wall and never strikes through it; in the open its blow lands on the moment the timing
+ * table gives its swing.
+ */
+
+/** A spot in Sindr's street (as in nav-tiles.test.ts), where the robber's blows are timed in the open. */
+const SPOT = { x: 120.6, z: 0 };
+/** A house north of the street: its east wall runs along x = 118 from z = 15 to 28, its west wall along x = 108. */
+const BEFORE = { x: 124, z: 21.5 };
+const BEHIND = { x: 103.5, z: 21.5 };
+const STEP = 1 / 60;
+
+async function sindr(points: { x: number; z: number }[]) {
+  // A seeded roll, so the robber picks among its swings as in a room, the same way every run.
+  let seed = 7;
+  const world = new ZoneWorld('sindr', () => (seed = (seed * 16807) % 2147483647) / 2147483647);
+  world.enemies.clear();
+  world.fight.expectShape();
+  const shape = (await RoomShape.forZone('sindr', undefined, world.fight.world))!;
+  world.fight.attachShape(shape);
+  await shape.settle(points);
+  const floor = (x: number, z: number): number =>
+    30 - world.fight.world.castRay(new RAPIER.Ray({ x, y: 30, z }, { x: 0, y: -1, z: 0 }), 60, true)!.timeOfImpact;
+  /** True when a chest-high line from a to b meets nothing solid. */
+  const clear = (a: Vec3, b: Vec3): boolean => {
+    const d = Math.hypot(b.x - a.x, b.z - a.z);
+    if (d < 1e-6) return true;
+    const y = Math.max(a.y, b.y) + 1.2;
+    return world.fight.world.castRay(new RAPIER.Ray({ x: a.x, y, z: a.z }, { x: (b.x - a.x) / d, y: 0, z: (b.z - a.z) / d }), d, true, RAPIER.QueryFilterFlags.ONLY_FIXED) === null;
+  };
+  /** True when a body's middle, chest high at this point, is inside a wall (people's own bodies aside). */
+  const solid = (at: Vec3): boolean => world.fight.world.intersectionWithShape(
+    { x: at.x, y: at.y + 1.2, z: at.z }, { x: 0, y: 0, z: 0, w: 1 }, new RAPIER.Ball(0.2), RAPIER.QueryFilterFlags.ONLY_FIXED) !== null;
+  return { world, shape, floor, clear, solid };
+}
+
+/** A player standing still at a point; the robbers' blows reach them as in a room. */
+function hero(world: ZoneWorld, at: Vec3) {
+  const p = world.join('hero', { accountId: 'hero', role: 'Shaper', element: 'IGNIS', tier: 5 }, 0);
+  p.x = at.x; p.y = at.y; p.z = at.z;
+  return p;
+}
+
+const fightEvents = (events: WorldEvent[]): RobberEvent[] =>
+  events.flatMap(e => e.type === 'fight' ? e.ev : []);
+
+test('a robber sent at a player behind a house stops at the house\'s wall and never strikes through it', async t => {
+  const { world, floor, clear, solid } = await sindr([BEFORE, { x: 113, z: 21.5 }, BEHIND]);
+  try {
+    const target = { x: BEHIND.x, y: floor(BEHIND.x, BEHIND.z), z: BEHIND.z };
+    const start = { x: BEFORE.x, y: floor(BEFORE.x, BEFORE.z), z: BEFORE.z };
+    assert.equal(clear(start, target), false, 'a wall stands on the straight line');
+    const p = hero(world, target);
+    // No walk map here: the robber walks the straight line, as it would if the map were missing.
+    const robber = world.person({ id: 'robber_wall', kind: 'robber', x: start.x, z: start.z });
+    robber.target = p.id;
+    let hurt = 0, blocked = 0, nearest = Infinity;
+    const track: Vec3[] = [];
+    for (let now = 0; now < 8; now += STEP) {
+      const events = world.step(STEP, now);
+      hurt += events.filter(e => e.type === 'hurt').length;
+      blocked += fightEvents(events).filter(e => e.type === 'blocked').length;
+      nearest = Math.min(nearest, Math.hypot(robber.x - target.x, robber.z - target.z));
+      track.push({ x: robber.x, y: robber.y, z: robber.z });
+    }
+    // It walked up to the wall...
+    assert.ok(Math.hypot(robber.x - start.x, robber.z - start.z) > 2, `it set off (${robber.x.toFixed(1)}, ${robber.z.toFixed(1)})`);
+    // ...and stayed on its own side: no step of its walk passed through anything solid, and the house still stands
+    // between them.
+    // ...and stayed on its own side: at no step was it inside anything solid, and the house still stands between them.
+    for (const at of track) assert.equal(solid(at), false, `inside a wall at (${at.x.toFixed(2)}, ${at.z.toFixed(2)})`);
+    const last = track.at(-1)!;
+    t.diagnostic(`set off at x ${start.x}, the player at x ${target.x}; after 8 s it stands at x ${last.x.toFixed(2)} (the wall's face is x 118), ${nearest.toFixed(1)} m from the player, struck them ${hurt} times`);
+    assert.equal(clear(last, target), false, 'the house is still between them');
+    // For its last two seconds it is pressed to the east wall: it sways along it, as it would round a player, but
+    // gets no nearer than the wall's face.
+    for (const at of track.slice(-120)) {
+      assert.ok(at.x > 118 && at.x < 118.5, `against the east wall (x ${at.x.toFixed(2)})`);
+      assert.ok(at.z > 16 && at.z < 27, `beside the wall, not round its end (z ${at.z.toFixed(2)})`);
+    }
+    assert.equal(hurt, 0, `no blow reached the player (blocked swings: ${blocked}, nearest ${nearest.toFixed(2)} m)`);
+  } finally { world.dispose(); }
+});
+
+test('in the open a robber\'s blow lands on the moment the timing table gives its swing', async t => {
+  const { world, floor } = await sindr([SPOT]);
+  try {
+    const at = { x: SPOT.x, y: floor(SPOT.x, SPOT.z), z: SPOT.z };
+    const p = hero(world, at);
+    const robber = world.person({ id: 'robber_open', kind: 'robber', x: at.x, z: at.z + 3 });
+    robber.target = p.id;
+    const table = DEFAULT_TIMINGS.kinds.robber!;
+    const swings: { at: number; landsAt: number; clip: string }[] = [];
+    const lands: number[] = [];
+    for (let now = 0; now < 30 && lands.length < 5; now += STEP) {
+      const events = world.step(STEP, now);
+      for (const e of fightEvents(events)) {
+        if (e.type !== 'swing') continue;
+        // The swing the room tells the browsers is the table's, to the hundredth of a millisecond.
+        const row = table.swings.find(s => s.clip === e.clip);
+        assert.ok(row, `the table has ${e.clip}`);
+        assert.equal(e.landsAt, row.landsAt, `${e.clip} lands at the table's moment`);
+        assert.equal(e.length, row.seconds, `${e.clip} lasts the table's length`);
+        swings.push({ at: now, landsAt: e.landsAt, clip: e.clip });
+      }
+      if (events.some(e => e.type === 'hurt' && e.to === p.id)) lands.push(now);
+      p.hp = p.maxHp;
+    }
+    assert.ok(lands.length >= 5, `five blows landed (${lands.length})`);
+    for (const landed of lands) {
+      const swing = swings.filter(s => s.at < landed).at(-1)!;
+      t.diagnostic(`${swing.clip}: landed ${(landed - swing.at).toFixed(4)} s after the swing began; the table says ${swing.landsAt}`);
+      // The blow lands within one fixed step of the moment the swing began plus the table's landsAt.
+      assert.ok(Math.abs(landed - swing.at - swing.landsAt) <= STEP + 1e-6,
+        `${swing.clip}: landed ${(landed - swing.at).toFixed(4)} s in, table says ${swing.landsAt}`);
+    }
+  } finally { world.dispose(); }
+});
+
+test('a guard raised just in time parries a robber\'s swing, and the robber reels', async () => {
+  const { world, floor } = await sindr([SPOT]);
+  try {
+    const at = { x: SPOT.x, y: floor(SPOT.x, SPOT.z), z: SPOT.z };
+    const p = hero(world, at);
+    const robber = world.person({ id: 'robber_parry', kind: 'robber', x: at.x, z: at.z + 3 });
+    robber.target = p.id;
+    let lands = -1, parried = false, reeled = false;
+    for (let now = 0; now < 20 && !reeled; now += STEP) {
+      // Face the robber and raise the guard just before the blow lands, as a player parrying does.
+      p.facing = Math.atan2(robber.x - p.x, robber.z - p.z);
+      if (lands >= 0 && now >= lands - 0.05 && !p.guard) { p.guard = true; p.guardSince = now; }
+      const events = world.step(STEP, now);
+      for (const e of fightEvents(events)) {
+        if (e.type === 'swing' && e.robber === robber.id) { lands = now + e.landsAt; p.guard = false; }
+        if (e.type === 'stagger' && e.robber === robber.id && e.parried) reeled = true;
+      }
+      if (p.parried) parried = true;
+    }
+    assert.ok(parried, 'the guard took the blow as a parry');
+    assert.ok(reeled, 'the robber reels from the parry');
+    assert.equal(robber.state, 'stagger');
+  } finally { world.dispose(); }
+});
