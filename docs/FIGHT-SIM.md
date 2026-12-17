@@ -1,4 +1,4 @@
-# One fight simulation (stage 3)
+# One fight simulation (stages 3 and 4)
 
 The robbers' fight now has one home: `shared/src/fight-sim/`. The server will run it (stage 4) and the browser will
 only draw what it reports (stage 5). It holds no drawing or browser code, and it builds no world of its own: whoever
@@ -89,6 +89,32 @@ Hit judging (`judge.ts`)
 - World: `FightSim` takes `{ rapier, world }`. It moves bodies, then by default steps the world once per fixed step;
   pass `stepWorld: false` when the room steps it.
 
+## On the server (stage 4)
+
+- Every room runs one `RoomFight` (server/src/net/room-fight.ts): a Rapier world and a `FightSim` with the timing
+  table. People (brawlers, the armed, benders, robbers, deserters) live there as `Person`s
+  (server/src/net/people.ts), which wear the face the rest of the server knew (`x`, `z`, `hp`, `target`, `wound`,
+  `challenge`, `engage`, `flee`, `storyOwner`). `world.person(spawn)` brings one in; `world.enemies` holds people and
+  beasts alike, and removing one there removes it from the fight. `ServerEnemy` keeps only beasts (hounds, the
+  serpent, the boss, rival fighters).
+- Ground: in Sindr the room builds its solid world (`RoomShape`) into the fight's own Rapier world, so people stand
+  on the town's floors and walls stop them; while it builds, people wait where they were put. Everywhere else, and if
+  Sindr's build fails, the fight lays height fields of the land (16 m squares, 2 m apart) round where people stand.
+- Walk map: Sindr's room loads `NavTiles` and hands `nav.routes` to the fight; until a robber's tiles are in it walks
+  straight. Both warm when the server starts.
+- Each room step the fight runs with the players as quarries (a story fight's people only see their owner). Blows
+  that land reach players through the usual guard, dodge and armour; a parried swing makes its robber reel. What
+  everyone should draw (swings, fake swings, casts, blows, staggers, get-ups, deaths, revivals) goes out as one
+  `{ type: 'fight', ev }` room event, and each person's feet height rides at the end of its snapshot tuple.
+- A player's hit on a person is judged by `FightSim.landBlow` (walls included); hits on beasts keep
+  server/src/net/hit-check.ts.
+- Bending chains online: the server keeps each player's own `BendMeter` (shared/src/combat/bend-meter.ts), fed by
+  the hits, parries and blocks it judges and by the bending moves the browser reports as they start. It decides
+  `chained` and the bending strength itself and passes them to the hit check, so a meter chain is no longer refused
+  as a cooldown.
+- Proof: server/tests/room-fight.test.ts (a robber sent across a house stops at its wall; in the open its blow lands
+  within one fixed step of the table's moment; a parry makes it reel).
+
 ## Deliberate differences from the browser robber (each fixes a fault)
 
 - A blow's own push, launch and stun (finishers, bursts, bending) now survive. In the browser the generic flinch on
@@ -98,13 +124,10 @@ Hit judging (`judge.ts`)
 
 ## Not covered yet
 
-- Building the navigation mesh. It takes about 0.5 s per 32 m tile, so it is built when the game is deployed and
-  loaded by the server; tiles that change while playing (TERRA walls, plot buildings) are rebuilt off the game loop,
-  and water areas are marked so routes avoid them. That belongs with the server (stage 4).
+- Water areas are not yet marked on the walk map, and only Sindr has a solid world and walk map on the server.
 
 - Hounds, the river serpent, the world boss and rival fighters (monsters are stage 9).
 - The flat arena's round wall and the arena waves (the arena is removed in stage 6).
 - Burning ground patches (only the burn on a robber is kept).
-- The server's boss surge on robber damage, story owners and room events stay with the server (stage 4).
-- The known online fault where a meter chain is not sent as chained is not fixed here; the judge accepts the flag
-  only from the caller, never from the claim.
+- The browser still draws online robbers from the snapshot's state strings; drawing them from the fight events is
+  stage 5.
