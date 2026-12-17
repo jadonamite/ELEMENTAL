@@ -4,7 +4,7 @@ import balance from '../../../shared/balance.json';
 import { createCombatRules, LEGACY_SINDR_ORIGIN, regionFor, toGlobal, toLocal, type Point3, type Region, type CombatBalance, type Kit, type MoveId } from '../../../shared/src/index.js';
 import {
   enemyFromTuple, MOVE_HZ, playerFromTuple, ServerClock,
-  type ClockMsg, type EnemyDiedMsg, type EnemyHitMsg, type HitResultMsg, type HurtMsg, type MoveMsg, type StaminaMsg, type ActMsg, type PongMsg, type SnapMsg, type TrackDelay, type WelcomeMsg,
+  type ClockMsg, type EnemyDiedMsg, type EnemyHitMsg, type FightMsg, type HitResultMsg, type HurtMsg, type MoveMsg, type StaminaMsg, type ActMsg, type PongMsg, type SnapMsg, type TrackDelay, type WelcomeMsg,
 } from '../../../shared/src/net/index.js';
 import type { Combat } from '../combat.js';
 import type { RemoteTarget } from '../fight.js';
@@ -217,6 +217,15 @@ export class OnlineSession {
       e.view = { ...e.view, hp: h.hp };
       e.struck();
       if (h.by === this.you) game.onMyHit?.(e.model.position.clone().setY(e.model.position.y + 1), h.d, h.hp <= 0);
+    });
+    this.on('fight', (m) => {
+      const f = m as FightMsg;
+      if (!Array.isArray(f.ev)) return;
+      for (const timed of f.ev) {
+        if (typeof timed?.t !== 'number' || typeof timed.ev?.robber !== 'string') continue;
+        const e = this.enemies.get(timed.ev.robber);
+        if (e?.person) e.fight(timed);
+      }
     });
     this.on('enemy_died', (m) => {
       const d = m as EnemyDiedMsg;
@@ -564,8 +573,10 @@ export class OnlineSession {
     const seenEnemies = new Set<string>();
     for (const tuple of s.e) {
       const v = enemyFromTuple(tuple);
-      const position = this.fromNetwork({ x: v.x, y: 0, z: v.z });
+      // A person's feet height comes with it (the server's fight stands it on real ground); a beast's is found here.
+      const position = this.fromNetwork({ x: v.x, y: v.y ?? 0, z: v.z });
       v.x = position.x; v.z = position.z;
+      if (v.y !== undefined) v.y = position.y;
       seenEnemies.add(v.id);
       let e = this.enemies.get(v.id);
       if (!e) {

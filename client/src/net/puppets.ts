@@ -4,7 +4,9 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import balance from '../../../shared/balance.json';
 import { RemoteTrack, type EnemyView, type PlayerView, type TrackDelay } from '../../../shared/src/net/index.js';
 import { BOSS_RADIUS } from '../../../shared/src/economy/world-boss.js';
+import type { TimedRobberEvent } from '../../../shared/src/fight-sim/robber.js';
 import { AnimationPlayer } from '../anim/index.js';
+import { FightPlayback } from './fight-playback.js';
 import { parseOutfit, type OutfitId } from '../body.js';
 import type { HeroInstance } from '../hero.js';
 
@@ -106,6 +108,8 @@ export class NetEnemy {
   private clip = '';
   private groundY: number;
   private deadFor = 0;
+  /** A person's swings, blows and falls as the server's fight runs them (beasts draw from their state alone). */
+  private readonly fightShown = new FightPlayback();
   private readonly ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
 
   constructor(view: EnemyView, template: PuppetTemplate, scene: Scene, hudRoot: HTMLElement, startY: number) {
@@ -145,15 +149,21 @@ export class NetEnemy {
   get alive(): boolean { return this.view.state !== 'dead'; }
   get radius(): number { return this.view.kind === 'hound' ? 0.6 : this.view.kind === 'boss' ? BOSS_RADIUS : 0.38; }
 
+  /** A person of the room's fight: the server stands it on real ground and tells of each swing, blow and fall. */
+  get person(): boolean { return typeof this.view.y === 'number'; }
+
   push(v: EnemyView, at?: number, now?: number): void {
     const wasDead = this.view.state === 'dead';
     this.view = v;
-    if (at !== undefined) this.track.push({ at, x: v.x, y: 0, z: v.z, vx: v.vx, vz: v.vz, facing: v.facing }, now);
+    if (at !== undefined) this.track.push({ at, x: v.x, y: v.y ?? 0, z: v.z, vx: v.vx, vz: v.vz, facing: v.facing }, now);
     if (wasDead && v.state !== 'dead') this.deadFor = 0;
   }
 
   /** A judged hit landed: flash white. */
   struck(): void { this.flash = 0.1; }
+
+  /** Something the server's fight made this person do, shown from the moment it happened. */
+  fight(timed: TimedRobberEvent): void { this.fightShown.add(timed); }
 
   /** Finds the ground under the enemy so it walks the town's slopes and steps. */
   private ground(world: RAPIER.World, x: number, z: number, exclude: RAPIER.RigidBody | undefined): number {
@@ -166,31 +176,55 @@ export class NetEnemy {
   update(serverNow: number, dt: number, world: RAPIER.World, exclude?: RAPIER.RigidBody): void {
     if (!this.track.ready) return;
     const shown = this.track.update(serverNow, dt);
-    const y = this.ground(world, shown.x, shown.z, exclude);
+    // A person stands where the server's fight stands it; a beast is put on the ground found here.
+    const y = this.person ? shown.y : this.ground(world, shown.x, shown.z, exclude);
     this.model.position.set(shown.x, y, shown.z);
     this.model.rotation.y = shown.facing;
-    const state = this.view.state;
-    const [base, strikeClip] = state.split(':') as [string, string | undefined];
-    const kindClips = this.view.kind === 'hound' ? HOUND_CLIPS : VILLAIN_CLIPS;
-    let clip = strikeClip ?? kindClips[base] ?? 'idle';
-    if (this.view.kind !== 'hound' && (base === 'chase' || base === 'circle' || base === 'challenge') && this.track.speed < 2.5) {
-      clip = this.track.speed < 0.2 ? (this.anim.hasClip('challenge_idle') ? 'challenge_idle' : 'idle') : 'walk';
+    for (const order of this.fightShown.due(serverNow, clip => this.anim.duration(clip))) {
+      if (!this.anim.hasClip(order.clip)) continue;
+      this.anim.playOnce(order.clip, order.fade, order.from);
+      this.anim.setSpeed(order.clip, order.speed);
+      this.clip = order.clip;
     }
-    if (base === 'recoil' && !this.anim.hasClip(clip)) clip = 'hit';
-    if (!this.anim.hasClip(clip)) clip = 'idle';
-    if (clip !== this.clip) {
-      if (base === 'strike' || base === 'feint' || base === 'dead' || base === 'recoil') this.anim.playOnce(clip, 0.12);
-      else this.anim.play(clip, 0.2);
-      this.clip = clip;
-    }
+    if (!this.fightShown.holding(serverNow)) this.drawState();
     this.anim.update(dt);
-    if (base === 'dead') this.deadFor += dt;
+    if (this.view.state === 'dead') this.deadFor += dt;
     this.model.visible = this.deadFor < 6;
     this.flash = Math.max(0, this.flash - dt);
+    const glow = this.fightShown.glow(serverNow);
     for (const m of this.materials) {
       if (!m.emissive) continue;
       if (this.flash > 0) { m.emissive.setRGB(1, 0.9, 0.8); m.emissiveIntensity = 1.2; }
-      else { m.emissive.setRGB(0, 0, 0); m.emissiveIntensity = 0; }
+      else if (glow > 0) {
+        // A pulsing ember warmth over the whole body warns of the swing, as offline.
+        m.emissive.setRGB(1.0, 0.25, 0.02);
+        m.emissiveIntensity = glow * (1 + Math.sin(serverNow * 20) * 0.25);
+      } else { m.emissive.setRGB(0, 0, 0); m.emissiveIntensity = 0; }
+    }
+  }
+
+  /**
+   * The clip the server's state name asks for. A person's swings, fakes and reels come from the fight's own events
+   * instead, so between them it only walks, runs or stands; a body found already dead still lies down.
+   */
+  private drawState(): void {
+    const state = this.view.state;
+    const [base, strikeClip] = state.split(':') as [string, string | undefined];
+    const kindClips = this.view.kind === 'hound' ? HOUND_CLIPS : VILLAIN_CLIPS;
+    const evented = this.person && (base === 'strike' || base === 'feint' || base === 'recoil');
+    let clip = evented ? 'idle' : strikeClip ?? kindClips[base] ?? 'idle';
+    if (this.view.kind !== 'hound' && (evented || base === 'chase' || base === 'circle' || base === 'challenge') && this.track.speed < 2.5) {
+      clip = this.track.speed < 0.2 ? (!evented && this.anim.hasClip('challenge_idle') ? 'challenge_idle' : 'idle') : 'walk';
+    } else if (evented) clip = 'run';
+    if (base === 'recoil' && !this.anim.hasClip(clip)) clip = 'hit';
+    if (!this.anim.hasClip(clip)) clip = 'idle';
+    if (clip !== this.clip) {
+      if (!evented && (base === 'strike' || base === 'feint' || base === 'dead' || base === 'recoil')) this.anim.playOnce(clip, 0.12);
+      else {
+        this.anim.play(clip, 0.2);
+        this.anim.setSpeed(clip, 1);
+      }
+      this.clip = clip;
     }
   }
 

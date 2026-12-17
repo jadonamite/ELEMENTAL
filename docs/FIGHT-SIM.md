@@ -1,4 +1,4 @@
-# One fight simulation (stages 3 and 4)
+# One fight simulation (stages 3, 4 and 5)
 
 The robbers' fight now has one home: `shared/src/fight-sim/`. The server will run it (stage 4) and the browser will
 only draw what it reports (stage 5). It holds no drawing or browser code, and it builds no world of its own: whoever
@@ -105,7 +105,8 @@ Hit judging (`judge.ts`)
 - Each room step the fight runs with the players as quarries (a story fight's people only see their owner). Blows
   that land reach players through the usual guard, dodge and armour; a parried swing makes its robber reel. What
   everyone should draw (swings, fake swings, casts, blows, staggers, get-ups, deaths, revivals) goes out as one
-  `{ type: 'fight', ev }` room event, and each person's feet height rides at the end of its snapshot tuple.
+  `{ type: 'fight', ev }` room event, each event with the room's clock `t` of the fixed step (or blow) it happened in
+  (`FightSim.takeTimedEvents`), and each person's feet height rides at the end of its snapshot tuple.
 - A player's hit on a person is judged by `FightSim.landBlow` (walls included); hits on beasts keep
   server/src/net/hit-check.ts.
 - Bending chains online: the server keeps each player's own `BendMeter` (shared/src/combat/bend-meter.ts), fed by
@@ -114,6 +115,23 @@ Hit judging (`judge.ts`)
   as a cooldown.
 - Proof: server/tests/room-fight.test.ts (a robber sent across a house stops at its wall; in the open its blow lands
   within one fixed step of the table's moment; a parry makes it reel).
+
+## In the browser (stage 5)
+
+- `client/src/net/online.ts` hands each `fight` message's events to the person they name (`NetEnemy.fight`).
+  `client/src/net/fight-playback.ts` turns them into clips: a swing, fake, cast, blow, stagger, get-up or death plays
+  the server's clip at the server's speed, held for the server's length (a knocked-down or thrown body until the
+  server stands it up, a dead one until it revives). A swing's ember warning glows until the server's `glowUntil`,
+  so it ends when a raised guard stops parrying; a cast glows hotter until it lands; a fake gives no warning.
+- An event shows when the browser's guess of the server clock reaches its `t` (normally on arrival), and one heard
+  late starts as far into its clip as the server has run it. It is not delayed to the smoothed position's clock, so a
+  swing seen on arrival lands, in the picture, as the server's word that it hurt arrives.
+- Between events a person only walks, runs or stands, by its smoothed speed; a body found already dead (joined after
+  the death) still lies down from its state. Beasts still draw from their state names alone.
+- A person stands at the feet height the server sends, not at ground found by a ray in the browser, so a robber on
+  a raised yard or a roof is drawn where the fight has it.
+- Proof: client/tests/fight-playback.test.mjs; server/tests/room-fight.test.ts checks each swing carries the moment
+  it began, and that a room tick of several fixed steps stamps each event with its own step.
 
 ## Deliberate differences from the browser robber (each fixes a fault)
 
@@ -129,5 +147,7 @@ Hit judging (`judge.ts`)
 - Hounds, the river serpent, the world boss and rival fighters (monsters are stage 9).
 - The flat arena's round wall and the arena waves (the arena is removed in stage 6).
 - Burning ground patches (only the burn on a robber is kept).
-- The browser still draws online robbers from the snapshot's state strings; drawing them from the fight events is
-  stage 5.
+- A blocked swing's spark at the wall, a bolt in flight and a knocked body's arc are not drawn yet: the browser shows
+  the robber's own clips only, and its position comes from snapshots.
+- Stage 5 has not been watched in a browser from the cloud (it cannot reach the game); the clip logic is tested,
+  the look needs a run on the Mac.
