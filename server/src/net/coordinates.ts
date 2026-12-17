@@ -57,6 +57,8 @@ export function networkPosition(zone: string, global: Point3): Point3 {
 const nationalPositions = new Map<string, { zone: string; position: Point3 }>();
 
 export function rememberNationalPosition(accountId: string, zone: string, local: Point3): void {
+  // Guests are not resumed: each visit starts at the arrival.
+  if (accountId.startsWith('guest:')) return;
   const region = nationalRegion(zone);
   if (!region || !regionContains(region, local)) return;
   const position = persistentPosition(zone, local);

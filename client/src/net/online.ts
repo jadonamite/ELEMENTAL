@@ -297,8 +297,8 @@ export class OnlineSession {
 
   /** Joins the zone's room. Throws when the server can't be reached or refuses. */
   static async connect(game: OnlineGame, opts: OnlineOptions): Promise<OnlineSession> {
-    if (opts.zone.startsWith('ignis:') && (!networkRegion(opts.zone) || !opts.token || !game.onPosition)) {
-      throw new Error('National travel requires sign-in, a valid region and controller placement');
+    if (opts.zone.startsWith('ignis:') && (!networkRegion(opts.zone) || !game.onPosition)) {
+      throw new Error('National travel requires a valid region and controller placement');
     }
     const join = (zone: string): Promise<RoomLink> => RoomLink.join(
       opts.server,

@@ -215,7 +215,7 @@ export class ServerPlayer implements Attacker {
   /** Opens a short window in which the next report may land anywhere (spawn, respawn). */
   allowWarp(seconds = 3): void { if (!this.region) this.warpWindow = seconds; }
 
-  /** Test-only, behind guestsAllowed() on the caller side: the next report lands anywhere, even in a region room, however long it takes to arrive. */
+  /** Test-only, behind testWarpAllowed() on the caller side: the next report lands anywhere, even in a region room, however long it takes to arrive. */
   allowTestWarp(): void { this.warpWindow = Infinity; }
 
   tick(dt: number, now = Infinity): boolean {

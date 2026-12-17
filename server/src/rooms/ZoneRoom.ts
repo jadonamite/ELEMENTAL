@@ -62,13 +62,16 @@ export function redactBannedWords(text: string): string {
   return text.replace(/\b(fire|water|earth|air|wind)\b/gi, '[REDACTED BY EDICT]');
 }
 
-/** Guests (no login) may join only outside production, for local play and tests. */
-export const guestsAllowed = (): boolean => process.env.NODE_ENV !== 'production';
+/** Guests (no login) may join unless ELEMENTS_ALLOW_GUESTS is 0; they keep every guest limit and nothing is saved. */
+export const guestsAllowed = (): boolean => process.env.ELEMENTS_ALLOW_GUESTS !== '0';
+
+/** Outside production a test may place its player anywhere. */
+export const testWarpAllowed = (): boolean => process.env.NODE_ENV !== 'production';
 
 /**
  * Settles who is joining. A login token is checked with the login service and the
  * player's role and element come from their stored rising; without a token, a guest
- * outside production picks a kit for testing.
+ * picks an element and plays at the open tier.
  */
 export async function identify(options: Record<string, unknown> | undefined, token: string | undefined | null): Promise<Identity> {
   const forcedCarry = typeof options?.forcedCarry === 'number'
@@ -88,9 +91,11 @@ export async function identify(options: Record<string, unknown> | undefined, tok
     };
   }
   if (!guestsAllowed()) throw new Error('Login required');
+  // A guest's carried chroma is a test option only.
+  const guestCarry = testWarpAllowed() ? forcedCarry : undefined;
   const asked = typeof options?.element === 'string' ? options.element.toUpperCase() : 'IGNIS';
   const element = (ELEMENTS as readonly string[]).includes(asked) ? asked as Element : 'IGNIS';
-  return { accountId: `guest:${randomUUID()}`, role: options?.role === 'Hush' ? 'Hush' : 'Shaper', element, tier: OPEN_TIER, forcedCarry };
+  return { accountId: `guest:${randomUUID()}`, role: options?.role === 'Hush' ? 'Hush' : 'Shaper', element, tier: OPEN_TIER, forcedCarry: guestCarry };
 }
 
 /**
@@ -502,7 +507,7 @@ export class ZoneRoom extends Room {
 
     // Outside production a test may place its player anywhere once.
     this.onMessage('warp', (client: Client) => {
-      if (guestsAllowed()) this.world.players.get(client.sessionId)?.allowTestWarp();
+      if (testWarpAllowed()) this.world.players.get(client.sessionId)?.allowTestWarp();
     });
 
     // Speech under the Edict: struck out everywhere, fined by the Sentries in Chromara.
@@ -583,8 +588,10 @@ export class ZoneRoom extends Room {
     }
     if (this.world.zone === 'chromara' && isGuest(who.accountId)) throw new Error("Sign in and take the coach from Sindr's East Gate to reach Chromara");
     if (nationalRegion(this.world.zone)) {
-      if (isGuest(who.accountId)) throw new Error('Sign in to enter the nation');
-      if (options?.handoff !== undefined) {
+      // A guest plays the region they arrive in; crossing to another takes a sign-in.
+      if (isGuest(who.accountId)) {
+        if (options?.handoff !== undefined || this.world.zone !== SPAWN_REGION) throw new Error('Sign in to enter the nation');
+      } else if (options?.handoff !== undefined) {
         if (!crossings.accepts(options.handoff, who.accountId, this.world.zone, this.now())) throw new Error('Crossing expired or refused');
       } else {
         if (nationalAccounts.has(who.accountId)) throw new Error('This account is already in the nation');

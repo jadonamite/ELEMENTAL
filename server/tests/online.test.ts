@@ -6,6 +6,7 @@ import { onKill, type KillReport } from '../src/net/kill-hook.js';
 import { REWIND_LIMIT } from '../src/net/hit-check.js';
 import { SNAPSHOT_RATE } from '../src/net/constants.js';
 import { identify } from '../src/rooms/ZoneRoom.js';
+import { SPAWN_REGION, lastNationalPosition, rememberNationalPosition } from '../src/net/coordinates.js';
 import { setTokenVerifier } from '../src/auth.js';
 import { RemoteTrack, ServerClock, SNAPSHOT_HZ } from '../../shared/src/net/index.js';
 import { balance } from '../src/net/balance.js';
@@ -195,7 +196,7 @@ test('Enemies: a raised guard facing the hound takes the guard share of a bite',
   assert.equal(behind, 18);
 });
 
-test('Login: a token becomes the stored account and its rising; a forged guest kit is refused in production', async () => {
+test('Login: a token becomes the stored account and its rising; guests join in production unless switched off', async () => {
   setTokenVerifier(async () => { throw new Error('bad token'); });
   await assert.rejects(identify({}, 'forged'), /bad token/);
   setTokenVerifier(async () => ({ userId: `user_never_rose_${Date.now()}` }));
@@ -203,7 +204,14 @@ test('Login: a token becomes the stored account and its rising; a forged guest k
   setTokenVerifier(null);
   const before = process.env.NODE_ENV;
   process.env.NODE_ENV = 'production';
+  const live = await identify({ element: 'IGNIS', chroma: 500 }, null);
+  assert.match(live.accountId, /^guest:/);
+  assert.equal(live.forcedCarry, undefined, 'a guest cannot set carried chroma in production');
+  rememberNationalPosition(live.accountId, SPAWN_REGION, { x: 0, y: 0, z: 0 });
+  assert.equal(lastNationalPosition(live.accountId), undefined, 'a guest is not resumed');
+  process.env.ELEMENTS_ALLOW_GUESTS = '0';
   await assert.rejects(identify({ element: 'AURA' }, null), /Login required/);
+  delete process.env.ELEMENTS_ALLOW_GUESTS;
   process.env.NODE_ENV = before;
   const guest = await identify({ element: 'aura', role: 'Hush' }, null);
   assert.equal(guest.element, 'AURA');
