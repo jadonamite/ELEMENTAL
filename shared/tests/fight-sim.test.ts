@@ -140,6 +140,24 @@ test('director and ring: a group spreads round the player and takes turns, never
   for (const s of swings) if (s.type === 'swing') assert.ok(s.landsAt > 0 && s.glowUntil > 0 && s.landsAt <= s.length);
 });
 
+test('pace: six robbers on a hero who never defends take about 80 of 120 health in the first 10 s', () => {
+  // Swings last their real clip length; the pause between attack turns keeps six from shredding the hero in seconds.
+  assert.equal(tuning.groupAttackGap, 0.8);
+  let total = 0;
+  const seeds = [7, 11, 23, 41];
+  for (const seed of seeds) {
+    const sim = new FightSim({ rapier: RAPIER, world: yard(), rand: seeded(seed) });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      sim.add(spawn(`r${i}`, Math.sin(a) * 6, Math.cos(a) * 6, { kind: 'robber' }));
+    }
+    total += run(sim, 10, [player()]).filter(e => e.type === 'hit').reduce((n, e) => n + (e as { damage: number }).damage, 0);
+  }
+  const mean = total / seeds.length;
+  assert.ok(mean >= 65 && mean <= 100, `${mean.toFixed(0)} damage in 10 s`);
+  assert.ok(mean < balance.hero.maxHealth, 'the hero is still standing');
+});
+
 test('taking a blow: flinch, knockdown and get-up, launch and stand, death', () => {
   const sim = fight();
   const r = sim.add(spawn('r1', 0, 3, { notice: 0 }));

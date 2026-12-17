@@ -44,23 +44,25 @@ test('gang fight: six robbers spread into a ring round the hero instead of bunch
   assert.ok(widest < Math.PI, `largest empty arc round the hero: ${widest.toFixed(2)} rad`);
 });
 
-test('gang fight: at most two swing at once, from clearly different sides, and the waiting ones fake swings', () => {
+test('gang fight: at most two hold a turn at once, from clearly different sides, and the waiting ones fake swings', () => {
+  // A light swing lasts a third of a second, so two swings seldom overlap; two turns (closing in and swinging) do.
   const { world, hero, robbers } = gang(6);
   let most = 0, pairs = 0, feints = 0;
   const seen = new Set<string>();
   for (let t = 0; t < 30; t += DT) {
     world.step(DT, t);
-    const swinging = robbers.filter(r => r.state === 'attack');
-    most = Math.max(most, swinging.length);
-    if (swinging.length === 2) {
+    most = Math.max(most, robbers.filter(r => r.state === 'attack').length);
+    const turns = robbers.filter(r => r.robber.mayAttack);
+    assert.ok(turns.length <= tuning.groupMaxAttackers, `${turns.length} turns at once`);
+    if (turns.length === 2) {
       pairs++;
-      const [a, b] = swinging.map(r => Math.atan2(r.x - hero.x, r.z - hero.z)) as [number, number];
-      assert.ok(Math.abs(wrap(a - b)) >= tuning.groupPairAngle - 0.35, `two swings from ${Math.abs(wrap(a - b)).toFixed(2)} rad apart`);
+      const [a, b] = turns.map(r => Math.atan2(r.x - hero.x, r.z - hero.z)) as [number, number];
+      assert.ok(Math.abs(wrap(a - b)) >= tuning.groupPairAngle - 0.35, `two turns from ${Math.abs(wrap(a - b)).toFixed(2)} rad apart`);
     }
     for (const r of robbers) if (r.state === 'feint' && !seen.has(`${r.id}@${Math.floor(t)}`)) { seen.add(`${r.id}@${Math.floor(t)}`); feints++; }
   }
   assert.ok(most <= 2, `most swinging at once: ${most}`);
-  assert.ok(pairs > 0, 'two robbers sometimes swing together');
+  assert.ok(pairs > 0, 'two robbers sometimes hold turns together');
   assert.ok(feints > 0, 'waiting robbers fake swings');
 });
 
