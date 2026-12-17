@@ -5,12 +5,12 @@
 
 import { Vector3 } from 'three';
 import balance from '../../shared/balance.json';
-import { createCombatRules, MARK_RULES, type BendMoveId, type CombatBalance, type Kit } from '../../shared/src/index.js';
+import { CHAIN_WINDOW as SHARED_CHAIN_WINDOW, createCombatRules, MARK_RULES, type BendMoveId, type CombatBalance, type Kit } from '../../shared/src/index.js';
 
 const rules = createCombatRules(balance.combat as unknown as CombatBalance);
 const skin = balance.combat.waterskin;
-/** Seconds after a bending move during which the next one counts as a chain link. */
-const CHAIN_WINDOW = 1.1;
+/** Seconds after a bending move during which the next one counts as a chain link: the same window the server's meter uses. */
+const CHAIN_WINDOW = SHARED_CHAIN_WINDOW;
 
 export type BendRefusal = 'no_water' | 'cooldown' | 'tier' | 'hush' | 'no_shards';
 export type BendStart =

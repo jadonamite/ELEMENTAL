@@ -319,3 +319,4 @@ export function createCombatRules(balance: CombatBalance) {
   };
 }
 export * from './attack-director.js';
+export * from './bend-meter.js';
