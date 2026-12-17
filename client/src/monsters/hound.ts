@@ -141,7 +141,6 @@ export class EmberHound {
     template: HoundTemplate,
     world: RAPIER.World,
     spawn = { x: 0, z: 0 },
-    bounded = true,
     role: HoundRole = 'leader',
     onKill?: OnKillHook
   ) {
@@ -184,7 +183,6 @@ export class EmberHound {
       world,
       spawn,
       { walkSpeed: houndTuning.speeds.walk, runSpeed: houndTuning.speeds.run },
-      bounded
     );
     this.controller.facing = Math.atan2(-spawn.x, -spawn.z);
     this.anim.play('idle', 0.1);
@@ -450,7 +448,6 @@ export class HoundPack {
     template: HoundTemplate,
     world: RAPIER.World,
     packCenter = { x: 0, z: 0 },
-    bounded = true,
     onKill?: OnKillHook
   ) {
     const flankRad = ((houndTuning.flankAngleDeg ?? 65) * Math.PI) / 180;
@@ -466,7 +463,6 @@ export class HoundPack {
         template,
         world,
         { x: packCenter.x + cfg.offset.x, z: packCenter.z + cfg.offset.z },
-        bounded,
         cfg.role,
         onKill
       );

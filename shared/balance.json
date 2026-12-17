@@ -1,37 +1,4 @@
 {
-  "arena": {
-    "size": 30,
-    "wallHeight": 2.4,
-    "wallThickness": 0.9,
-    "floorThickness": 0.1,
-    "wallSegments": 48,
-    "obstacles": [
-      {
-        "file": "gothic_statue",
-        "x": 0,
-        "z": -12,
-        "scale": 2.4,
-        "yaw": 0,
-        "radius": 1.6
-      },
-      {
-        "file": "namaqualand_boulder_02",
-        "x": 8.5,
-        "z": 5.5,
-        "scale": 1.4,
-        "yaw": 0.7,
-        "radius": 1.5
-      },
-      {
-        "file": "namaqualand_boulder_02",
-        "x": -9,
-        "z": -3.5,
-        "scale": 1.1,
-        "yaw": 2.3,
-        "radius": 1.2
-      }
-    ]
-  },
   "controller": {
     "walkSpeed": 1.8,
     "runSpeed": 5.5,
@@ -1280,8 +1247,6 @@
     "corpseSeconds": 4,
     "sinkSeconds": 1.2,
     "respawnSeconds": 5,
-    "spawnRadius": 11,
-    "minSpawnDistance": 7,
     "healthBarHeight": 1.85,
     "kinds": {
       "brawler": {
@@ -1412,38 +1377,7 @@
           "deserter_sword"
         ]
       }
-    },
-    "waves": [
-      {
-        "fromRound": 1,
-        "mix": {
-          "brawler": 1
-        }
-      },
-      {
-        "fromRound": 2,
-        "mix": {
-          "brawler": 0.5,
-          "armed": 0.5
-        }
-      },
-      {
-        "fromRound": 3,
-        "mix": {
-          "brawler": 0.35,
-          "armed": 0.4,
-          "bender": 0.25
-        }
-      },
-      {
-        "fromRound": 6,
-        "mix": {
-          "brawler": 0.25,
-          "armed": 0.45,
-          "bender": 0.3
-        }
-      }
-    ]
+    }
   },
   "world": {
     "walk": {

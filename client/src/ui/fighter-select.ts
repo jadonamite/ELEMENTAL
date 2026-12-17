@@ -151,7 +151,7 @@ function shaperSheet(element: Element): string {
       <tbody>${rows}</tbody>
     </table>
     ${sheet.note ? `<p class="fs-note">${sheet.note}</p>` : ''}
-    <p class="fs-note">Press <kbd>B</kbd> to turn bending on; Q, E and F need it, and G turns it on by itself. The test arena plays at tier 5, so every move is open.</p>`;
+    <p class="fs-note">Press <kbd>B</kbd> to turn bending on; Q, E and F need it, and G turns it on by itself. Moves above your fighting tier stay locked.</p>`;
 }
 
 function hushSheet(): string {
@@ -178,7 +178,7 @@ function hushSheet(): string {
     <p class="fs-note">For testing, a Hush starts each fight with ${shardSpark.testShards} shards of a random element. Keys <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> switch weapon, hands and legs.</p>`;
 }
 
-/** Picks who the player goes into the arena with, and shows that fighter's sheet. */
+/** Picks who the player fights as, and shows that fighter's sheet. */
 export class FighterSelect {
   private readonly root: HTMLDivElement;
   private readonly sheet: HTMLElement;

@@ -224,7 +224,6 @@ export class Enemy {
     spawn: { x: number; z: number; y?: number },
     maxHealth: number,
     kind: VillainKind = 'brawler',
-    bounded = Math.hypot(spawn.x, spawn.z) <= (balance.arena.size / 2),
     id?: string,
   ) {
     this.id = id ?? `enemy_${Math.random().toString(36).slice(2, 9)}`;
@@ -236,7 +235,7 @@ export class Enemy {
     this.fit = KINDS[kind];
     this.model = dressVillain(variant.model, this.materials);
     this.anim = new AnimationPlayer(this.model, variant.clips, { defaultFadeDuration: 0.2, plantFeet: true });
-    this.controller = new HeroController(world, spawn, { ...tuning, walkSpeed: this.fit.walkSpeed, runSpeed: this.fit.runSpeed }, bounded);
+    this.controller = new HeroController(world, spawn, { ...tuning, walkSpeed: this.fit.walkSpeed, runSpeed: this.fit.runSpeed });
     this.health = { current: maxHealth, maximum: maxHealth };
     this.controller.facing = Math.atan2(-spawn.x, -spawn.z);
     this.arm(template);

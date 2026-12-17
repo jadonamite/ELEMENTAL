@@ -7,7 +7,6 @@ import type { ShrineState } from '../shrine-state.js';
 import type { WaypointDropTarget } from '../story/waypoint-marker.js';
 
 export interface HomeMenuOptions {
-  inTown: boolean;
   /** The zone the player stands in, to place them on the world map. */
   zone?: string | undefined;
   getCharacterState: () => { element: string; isDim: boolean; tier: number };
@@ -51,7 +50,7 @@ export class HomeMenu {
     this.overlay.setAttribute('aria-modal', 'true');
     this.overlay.setAttribute('aria-label', 'Game menu');
 
-    const locationName = options.getPlaceName?.() ?? (options.inTown ? 'Sindr / IGNIS Nation' : 'Combat Arena');
+    const locationName = options.getPlaceName?.() ?? 'Sindr / IGNIS Nation';
     const character = options.getCharacterState();
 
     this.overlay.innerHTML = `
@@ -76,36 +75,11 @@ export class HomeMenu {
 
         <div class="home-menu-body">
           <div class="home-tab-pane active" id="pane-missions"><div class="mission-journal"></div></div>
-          <div class="home-tab-pane" id="pane-map">${globalMapMarkup(options.inTown, options.zone)}</div>
+          <div class="home-tab-pane" id="pane-map">${globalMapMarkup(options.zone)}</div>
           <div class="home-tab-pane" id="pane-abilities">${abilitiesMarkup(character.element, character.isDim, character.tier)}</div>
           <div class="home-tab-pane" id="pane-help"><div class="controls-help"></div></div>
           <div class="home-tab-pane" id="pane-modes">
             <div class="home-grid-2">
-              <div class="home-card">
-                <div class="home-card-header">
-                  <h3>Sindr — Open Nation</h3>
-                  <p>800m traversable IGNIS nation from the Shrine of Embers through the forge town, Master's Hall, Brandr's Keep crag, Gorge Road, Slag Barrens, and East Border Fort.</p>
-                </div>
-                <div class="home-card-actions">
-                  <button type="button" class="home-btn primary" id="btn-goto-town" ${options.inTown ? 'disabled' : ''}>
-                    ${options.inTown ? 'Currently in Sindr' : 'Travel to Sindr'}
-                  </button>
-                </div>
-              </div>
-
-              <div class="home-card">
-                <div class="home-card-header">
-                  <h3>Combat Arena</h3>
-                  <p>Dedicated combat arena testing eight rounds of villains, armed fighters, and benders with full elemental movesets and lock-on targeting.</p>
-                </div>
-                <div class="home-card-actions">
-                  <button type="button" class="home-btn" id="btn-goto-arena" ${!options.inTown ? 'disabled' : ''}>
-                    ${!options.inTown ? 'Currently in Arena' : 'Enter Arena'}
-                  </button>
-                </div>
-              </div>
-
-
               <div class="home-card">
                 <div class="home-card-header">
                   <h3>Fast Nation Walk</h3>
@@ -198,9 +172,7 @@ export class HomeMenu {
 
     this.bindEvents();
     this.mapHandle = bindGlobalMap(this.overlay, {
-      inTown: options.inTown,
       zone: options.zone,
-      navigateToSindr: () => this.navigate({ town: '' }, ['arena']),
       shrineState: options.shrineState,
       getPlayerPosition: options.getPlayerPosition,
       getPlayerFacing: options.getPlayerFacing,
@@ -240,14 +212,8 @@ export class HomeMenu {
     }
 
     // Modes
-    this.overlay.querySelector('#btn-goto-town')?.addEventListener('click', () => {
-      this.navigate({ town: '' }, ['arena']);
-    });
-    this.overlay.querySelector('#btn-goto-arena')?.addEventListener('click', () => {
-      this.navigate({ arena: '' }, ['town']);
-    });
     this.overlay.querySelector('#btn-goto-fast')?.addEventListener('click', () => {
-      this.navigate({ town: '', skipIntro: '' }, ['arena']);
+      this.navigate({ skipIntro: '' }, ['arena', 'town']);
     });
 
     // Fighter & Appearance

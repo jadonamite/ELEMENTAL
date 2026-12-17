@@ -40,13 +40,11 @@ function isMonster(target: Enemy | Monster): target is Monster { return !(target
 const rules = createCombatRules(balance.combat as unknown as CombatBalance);
 const tuning = balance.enemy;
 
-/** Round sequence: 1-3-5-7 up till 15 and then stop. */
-export const VILLAIN_ROUNDS = [1, 3, 5, 7, 9, 11, 13, 15] as const;
 
 /** Height at which burning ground asks the world what stands in its way. */
 const PATCH_PROBE_Y = 0.5;
 
-/** A patch of burning ground on the arena stone floor. */
+/** A patch of burning ground. */
 export interface BurnPatch {
   readonly id: number;
   position: Vector3;
@@ -94,12 +92,6 @@ export interface FightEvents {
   monsterHit?(monster: Monster, killed: boolean, damage: number, at: Vector3, weakSpot: boolean, elemental: boolean): void;
   /** The hero blocked just as a hit landed: the attacker staggers. */
   heroParried?(enemy: Enemy): void;
-  /** Triggered when a new round begins. */
-  roundStarted?(roundNumber: number, villainCount: number): void;
-  /** Triggered when all villains in a round are defeated. */
-  roundCleared?(roundNumber: number, nextRoundVillainCount: number): void;
-  /** Triggered when the final round (15 villains) is completed. */
-  victory?(): void;
   /** A strike met a wall, pillar or TERRA wall on its way; `pos` is where. */
   wallBlocked?(pos: Vector3): void;
   /** An enemy attack was countered or extinguished by an elemental defense. */
@@ -112,8 +104,8 @@ export interface FightEvents {
 }
 
 /**
- * Runs the arena fight: spawns villains in rounds of 1, 3, 5, 7 up till 15,
- * enforces group attack discipline, checks blade contact, and applies combat perks.
+ * The browser's own fight with the foes it runs: the villains and beasts that encounters, challenges and raids
+ * bring, group attack discipline, blade contact and combat perks.
  */
 export class Fight {
   readonly enemies: Enemy[] = [];
@@ -156,18 +148,10 @@ export class Fight {
   private readonly ways = new WeakMap<Enemy, { path: Vector3[]; until: number }>();
   /** Seconds each chasing villain has gone without getting anywhere. */
   private readonly stuck = new WeakMap<Enemy, number>();
-  private respawnIn: number[] = [];
   private clock = 0;
 
-  // Round tracking
-  private currentRoundIndex = 0;
-  private spawnedInRound = 0;
-  private killedInRound = 0;
+  /** Foes whose death has been counted, so a death counts once whatever killed it. */
   private readonly counted = new WeakSet<Enemy>();
-  private roundIntermission = 0;
-  isVictory = false;
-  /** False in open zones: no rounds; enemies come from encounters instead. */
-  waves = true;
   private readonly packs: Array<{ pack: HoundPack; deadFor: number }> = [];
   private readonly houndSwings = new WeakMap<Monster, number>();
   private readonly houndBurns = new WeakMap<Monster, number>();
@@ -194,7 +178,7 @@ export class Fight {
   get hounds(): EmberHound[] { return this.packs.flatMap(entry => entry.pack.hounds); }
 
   spawnHounds(template: HoundTemplate, point: { x: number; y: number; z: number }): void {
-    const pack = new HoundPack(template, this.world, point, false);
+    const pack = new HoundPack(template, this.world, point);
     for (const hound of pack.hounds) {
       const p = hound.controller.position;
       const floor = this.space.floor(p.x, point.y + 4, p.z, 10) ?? point.y;
@@ -239,16 +223,9 @@ export class Fight {
     private readonly events: FightEvents,
     private readonly createEnemy: (template: EnemyTemplate, world: RAPIER.World, point: { x: number; z: number; y?: number }, maxHealth: number, kind: VillainKind) => Enemy =
       (t, w, p, m, k) => new Enemy(t, w, p, m, k),
-    waves = true,
   ) {
     this.template = template;
-    this.waves = waves;
     this.space = new CombatSpace(world);
-    if (waves) {
-      // Initial spawn for Round 1 (1 villain)
-      this.respawnIn.push(0.6);
-      this.events.roundStarted?.(1, VILLAIN_ROUNDS[0]!);
-    }
 
     // Pre-allocate 16 pooled burn patches for living fire
     for (let i = 0; i < 16; i++) {
@@ -266,13 +243,6 @@ export class Fight {
 
   get heroAlive(): boolean { return this.heroHealth.current > 0; }
 
-  get currentRoundNumber(): number { return this.currentRoundIndex + 1; }
-  get totalRounds(): number { return VILLAIN_ROUNDS.length; }
-  get roundVillainTarget(): number { return VILLAIN_ROUNDS[this.currentRoundIndex] ?? 15; }
-  get nextRoundVillainTarget(): number { return VILLAIN_ROUNDS[this.currentRoundIndex + 1] ?? 15; }
-  get villainsRemaining(): number { return Math.max(0, this.roundVillainTarget - this.killedInRound); }
-  get villainsKilledInRound(): number { return this.killedInRound; }
-  get intermissionRemaining(): number { return this.roundIntermission; }
   get livingCount(): number { return this.enemies.filter(e => e.alive).length + this.monsters.filter(h => h.alive).length; }
 
   get activeBurnPatches(): readonly BurnPatch[] {
@@ -324,8 +294,6 @@ export class Fight {
       return true;
     }
   }
-
-  stopWaves(): void { this.waves = false; this.respawnIn = []; this.roundIntermission = 0; }
 
   /** True once villain bodies have loaded; every place that starts a fight asks this first. */
   get villainsReady(): boolean { return this.template !== null; }
@@ -443,46 +411,12 @@ export class Fight {
     return isLit ? total * rules.litCooldownMultiplier : total;
   }
 
-  /** Jump directly to a round for testing or debug. */
-  setRound(roundNumber: number): void {
-    this.currentRoundIndex = Math.max(0, Math.min(VILLAIN_ROUNDS.length - 1, roundNumber - 1));
-    this.clearPacks();
-    for (const enemy of this.enemies) enemy.dispose();
-    this.enemies.length = 0;
-    this.villainBurns.clear();
-    for (const p of this.burnPatches) p.active = false;
-    this.spawnedInRound = 0;
-    this.killedInRound = 0;
-    this.roundIntermission = 0;
-    this.isVictory = false;
-    this.respawnIn = [0.5];
-    this.events.roundStarted?.(this.currentRoundNumber, this.roundVillainTarget);
-  }
-
-  /** Records an enemy's defeat, updates round kill counts, queues respawns and checks victory / intermission. */
+  /** Records an enemy's defeat, once. */
   private handleEnemyDefeated(enemy: Enemy): void {
     // Each death counts once, whatever killed it.
     if (this.counted.has(enemy)) return;
     this.counted.add(enemy);
     this.villainBurns.delete(enemy);
-    if (this.waves) {
-      this.killedInRound++;
-      if (this.spawnedInRound < this.roundVillainTarget && this.respawnIn.length === 0) {
-        this.respawnIn.push(0.7);
-      }
-      if (this.killedInRound >= this.roundVillainTarget) {
-        if (this.currentRoundIndex >= VILLAIN_ROUNDS.length - 1) {
-          // Victory after completing round 15!
-          this.isVictory = true;
-          this.events.victory?.();
-        } else {
-          // Intermission before next round
-          this.roundIntermission = 3.0;
-          const nextTarget = VILLAIN_ROUNDS[this.currentRoundIndex + 1]!;
-          this.events.roundCleared?.(this.currentRoundNumber, nextTarget);
-        }
-      }
-    }
     this.events.enemyHit(enemy, true);
   }
 
@@ -991,8 +925,8 @@ export class Fight {
     return end;
   }
 
-  /** Per drawn frame: animate villains, clear the fallen, advance rounds and spawn waves. */
-  draw(delta: number, alpha: number, heroPosition: Vector3): void {
+  /** Per drawn frame: animate villains and clear the fallen. */
+  draw(delta: number, alpha: number): void {
     for (const enemy of this.enemies) enemy.draw(delta, alpha);
 
     for (let i = this.enemies.length - 1; i >= 0; i--) {
@@ -1000,68 +934,14 @@ export class Fight {
       this.enemies[i]!.dispose();
       this.enemies.splice(i, 1);
     }
-
-    if (this.isVictory || !this.waves) return;
-
-    // Handle round intermission countdown
-    if (this.roundIntermission > 0) {
-      this.roundIntermission -= delta;
-      if (this.roundIntermission <= 0) {
-        this.currentRoundIndex++;
-        this.spawnedInRound = 0;
-        this.killedInRound = 0;
-        this.respawnIn = [0.8];
-        this.events.roundStarted?.(this.currentRoundNumber, this.roundVillainTarget);
-      }
-      return;
-    }
-
-    // Active wave spawning: keep up to 6 alive villains concurrently on the field
-    this.respawnIn = this.respawnIn.map(t => t - delta);
-    const maxActive = Math.min(this.roundVillainTarget, 6);
-
-    while (
-      this.spawnedInRound < this.roundVillainTarget &&
-      this.livingCount < maxActive &&
-      this.respawnIn.length &&
-      this.respawnIn[0]! <= 0
-    ) {
-      this.respawnIn.shift();
-      this.spawn(heroPosition);
-      this.spawnedInRound++;
-    }
-
-    if (
-      this.spawnedInRound < this.roundVillainTarget &&
-      this.livingCount < maxActive &&
-      this.respawnIn.length === 0
-    ) {
-      this.respawnIn.push(0.7);
-    }
   }
 
-  /** Bring the hero back at full health and restart the current round cleanly. */
+  /** Bring the hero back at full health. The world carries on: whoever killed the hero, and anything they took, is still out there. */
   reviveHero(): void {
     this.heroHealth = rules.createHealth(balance.hero.maxHealth);
     this.heroState = rules.createActionState();
     this.director.clear();
     this.lastStriker = null;
-    // In town the world carries on: whoever killed you, and anything he holds of yours, is still out there.
-    if (!this.waves) return;
-
-    // In the arena a fall restarts the current round attempt.
-    this.clearPacks();
-    for (const enemy of this.enemies) enemy.dispose();
-    this.enemies.length = 0;
-    this.villainBurns.clear();
-    for (const p of this.burnPatches) p.active = false;
-    this.spawnedInRound = 0;
-    this.killedInRound = 0;
-    this.roundIntermission = 0;
-    if (this.waves) {
-      this.respawnIn = [0.8];
-      this.events.roundStarted?.(this.currentRoundNumber, this.roundVillainTarget);
-    }
   }
 
   /**
@@ -1111,32 +991,6 @@ export class Fight {
     this.enemies.length = 0;
     this.villainBurns.clear();
     for (const p of this.burnPatches) p.active = false;
-  }
-
-  private spawn(heroPosition: Vector3): void {
-    let point = { x: 0, z: tuning.spawnRadius };
-    for (let attempt = 0; attempt < 12; attempt++) {
-      const angle = Math.random() * Math.PI * 2;
-      point = { x: Math.cos(angle) * tuning.spawnRadius, z: Math.sin(angle) * tuning.spawnRadius };
-      const clearOfHero = Math.hypot(point.x - heroPosition.x, point.z - heroPosition.z) >= tuning.minSpawnDistance;
-      const clearOfRocks = balance.arena.obstacles.every(o => Math.hypot(point.x - o.x, point.z - o.z) > o.radius + 1);
-      const clearOfOthers = this.enemies.every(e => Math.hypot(point.x - e.controller.position.x, point.z - e.controller.position.z) > 2);
-      if (clearOfHero && clearOfRocks && clearOfOthers) break;
-    }
-    this.add(this.createEnemy(this.villains(), this.world, point, tuning.maxHealth, this.pickKind()));
-  }
-
-  /** Rolls the next villain's kind from the current round's mix in balance.json. */
-  private pickKind(): VillainKind {
-    const round = this.currentRoundNumber;
-    const wave = [...tuning.waves].reverse().find(w => round >= w.fromRound) ?? tuning.waves[0]!;
-    const mix = Object.entries(wave.mix) as Array<[VillainKind, number]>;
-    let roll = Math.random() * mix.reduce((sum, [, weight]) => sum + weight, 0);
-    for (const [kind, weight] of mix) {
-      roll -= weight;
-      if (roll <= 0) return kind;
-    }
-    return mix[0]![0];
   }
 
   private combatant(element: Element, position: Vector3, health: Health, armour: number): Combatant {

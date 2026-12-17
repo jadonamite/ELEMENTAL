@@ -764,7 +764,7 @@ export class BendingEffects {
   }
 
   /**
-   * Synchronizes active arena fire patches from the fight simulation.
+   * Synchronizes active fire patches from the fight simulation.
    */
   syncBurnPatches(patches: readonly ActiveFirePatch[]): void {
     this.activePatches = patches.slice(0, MAX_FIRE_PATCHES);

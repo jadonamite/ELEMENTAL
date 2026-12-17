@@ -42,9 +42,9 @@ export class HeroController {
   /** Upward speed in m/s; negative while falling. */
   get rising(): number { return this.verticalVelocity; }
 
-  /** Enemies pass their own spawn point and speeds; the hero starts at the centre. Open zones pass bounded = false. */
+  /** Enemies pass their own spawn point and speeds. */
   constructor(private readonly world: RAPIER.World, spawn: { x: number; z: number; y?: number } = { x: 0, z: 0 },
-    private readonly speeds: Speeds = tuning, private readonly bounded = true) {
+    private readonly speeds: Speeds = tuning) {
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
       .setTranslation(spawn.x, (spawn.y ?? 0) + tuning.height / 2 + tuning.skin, spawn.z));
     this.collider = world.createCollider(
@@ -53,15 +53,13 @@ export class HeroController {
     this.character = world.createCharacterController(tuning.skin);
     this.character.setSlideEnabled(true);
     this.character.setApplyImpulsesToDynamicBodies(false);
-    if (!bounded) {
-      // Open zones have stairs, lanes and terraces: stay on the ground going down, climb lanes, not cliffs.
-      const walk = balance.world.walk;
-      const rad = Math.PI / 180;
-      this.character.enableSnapToGround(walk.snapToGround);
-      this.character.setMaxSlopeClimbAngle(walk.maxSlopeClimbDeg * rad);
-      this.character.setMinSlopeSlideAngle(walk.minSlopeSlideDeg * rad);
-      this.character.enableAutostep(walk.autostepHeight, walk.autostepMinWidth, false);
-    }
+    // The world has stairs, lanes and terraces: stay on the ground going down, climb lanes, not cliffs.
+    const walk = balance.world.walk;
+    const rad = Math.PI / 180;
+    this.character.enableSnapToGround(walk.snapToGround);
+    this.character.setMaxSlopeClimbAngle(walk.maxSlopeClimbDeg * rad);
+    this.character.setMinSlopeSlideAngle(walk.minSlopeSlideDeg * rad);
+    this.character.enableAutostep(walk.autostepHeight, walk.autostepMinWidth, false);
     world.propagateModifiedBodyPositionsToColliders();
     this.sync();
     this.previous.copy(this.position);
@@ -96,31 +94,19 @@ export class HeroController {
     }
     velocity.multiplyScalar(dt);
     const previous = this.body.translation();
-    const floorCenter = tuning.height / 2 + tuning.skin;
     // A launched body follows its own airborne velocity, falling as well as rising.
     if (impulse && impulse.y !== 0) {
       this.verticalVelocity = impulse.y;
     }
     this.verticalVelocity -= tuning.gravity * dt;
-    // The flat arena clamps to its floor; open zones stand on the land and its colliders.
-    velocity.y = this.bounded ? Math.max(floorCenter - previous.y, this.verticalVelocity * dt) : this.verticalVelocity * dt;
+    // The body stands on the land and its colliders.
+    velocity.y = this.verticalVelocity * dt;
     this.character.computeColliderMovement(this.collider, velocity);
     const movement = this.character.computedMovement();
     const landed = this.character.computedGrounded() && this.verticalVelocity <= 0;
     if (landed) this.verticalVelocity = 0;
-    // Keep the flat arena's floor and bounds invariant even when the solver's
-    // contact tolerances accumulate during prolonged corner pressure.
-    const limit = balance.arena.size / 2 - tuning.radius - tuning.skin;
-    const next = {
-      x: previous.x + movement.x,
-      y: this.bounded ? Math.max(floorCenter, previous.y + movement.y) : previous.y + movement.y,
-      z: previous.z + movement.z,
-    };
-    const reach = Math.hypot(next.x, next.z);
-    if (this.bounded && reach > limit) { next.x *= limit / reach; next.z *= limit / reach; }
-    const onFloor = this.bounded && next.y === floorCenter && this.verticalVelocity <= 0;
-    if (onFloor) this.verticalVelocity = 0;
-    this.grounded = landed || onFloor;
+    const next = { x: previous.x + movement.x, y: previous.y + movement.y, z: previous.z + movement.z };
+    this.grounded = landed;
     this.speed = Math.hypot(next.x - previous.x, next.z - previous.z) / dt;
     this.body.setNextKinematicTranslation(next);
     this.previous.copy(this.position);

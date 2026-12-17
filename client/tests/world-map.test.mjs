@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 test('the world map draws every nation, the capital and the roads, with no stale "not in this build" texts', async () => {
   const { globalMapMarkup } = await import('../src/ui/global-map.ts');
-  for (const html of [globalMapMarkup(true, 'sindr'), globalMapMarkup(true, 'keld'), globalMapMarkup(false)]) {
+  for (const html of [globalMapMarkup('sindr'), globalMapMarkup('keld'), globalMapMarkup()]) {
     assert.ok(html.includes('class="world-map"'));
     assert.ok(html.includes('world-ground'));
     for (const name of ['IGNIS', 'AQUES', 'TERRA', 'AURA', 'CHROMARA', 'Sindr', 'Keld', 'Rauk', 'Hjall', "The Lord's Spire"])
@@ -18,9 +18,9 @@ test('the world map draws every nation, the capital and the roads, with no stale
 
 test('the map opens on the region the player stands in', async () => {
   const { globalMapMarkup } = await import('../src/ui/global-map.ts');
-  assert.match(globalMapMarkup(true, 'rauk'), /atlas-region is-current" data-region="TERRA"/);
-  assert.match(globalMapMarkup(true, 'chromara'), /atlas-region is-current" data-region="CHROMARA"/);
-  assert.match(globalMapMarkup(true, 'sindr'), /atlas-region is-current" data-region="IGNIS"/);
+  assert.match(globalMapMarkup('rauk'), /atlas-region is-current" data-region="TERRA"/);
+  assert.match(globalMapMarkup('chromara'), /atlas-region is-current" data-region="CHROMARA"/);
+  assert.match(globalMapMarkup('sindr'), /atlas-region is-current" data-region="IGNIS"/);
 });
 
 test('a position in any zone lands at its place on the world map', async () => {

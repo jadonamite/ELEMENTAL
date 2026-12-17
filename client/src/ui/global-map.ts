@@ -14,10 +14,8 @@ import type { WaypointDropTarget } from '../story/waypoint-marker.js';
 export type MapRegion = 'IGNIS' | 'AQUES' | 'TERRA' | 'AURA' | 'CHROMARA';
 
 export interface GlobalMapOptions {
-  inTown: boolean;
-  /** The zone the player stands in ('sindr', 'chromara', 'keld' ...), to place them on the world map. */
+  /** The zone the player stands in ('sindr', 'chromara', 'keld' ...), to place them on the world map; Sindr when left out. */
   zone?: string | undefined;
-  navigateToSindr: () => void;
   shrineState?: ShrineState | undefined;
   getPlayerPosition?: (() => { x: number; y: number; z: number }) | undefined;
   /** Which way the hero faces: forward is (sin, cos) on x and z. */
@@ -41,11 +39,11 @@ const REGIONS: ReadonlyArray<{ id: MapRegion; name: string; subtitle: string; de
   { id: 'AURA', name: 'AURA', subtitle: 'The high nation', detail: 'A plateau over the North March cliffs, climbing north to the snows. Hjall stands on the cliff edge facing the capital, with the Lord’s Spire above it.' },
 ];
 
-/** The region a zone lies in, or none outside the world (the arena, the menus). */
+/** The region a zone lies in, or none for a zone the world map does not show. */
 const regionOfZone = (zone: string | undefined): MapRegion | null => (zone && isWorldZone(zone) ? ZONE_NATION[zone] as WorldNation : null);
 
-export function globalMapMarkup(inTown: boolean, zone?: string): string {
-  const current = regionOfZone(zone ?? (inTown ? 'sindr' : undefined)) ?? '';
+export function globalMapMarkup(zone = 'sindr'): string {
+  const current = regionOfZone(zone) ?? '';
   return `
     <section class="atlas-screen" aria-label="World map">
       <div class="atlas-map" role="group" aria-label="Map of the world to scale">
@@ -77,22 +75,12 @@ export function globalMapMarkup(inTown: boolean, zone?: string): string {
           </div>
           <p class="atlas-travel-hint"></p>
         </div>
-        <button type="button" class="home-btn primary atlas-enter" hidden>Enter Sindr</button>
         <p class="atlas-travel-note">Coaches leave Sindr’s East Gate for Chromara and for each nation’s home town, and run back the same way. The roads on the map are the ways they take.</p>
       </aside>
     </section>`;
 }
 
-export function bindGlobalMap(
-  root: ParentNode,
-  inTownOrOptions: boolean | GlobalMapOptions,
-  legacyNavigate?: () => void,
-): { refresh: () => void } {
-  const options: GlobalMapOptions = typeof inTownOrOptions === 'boolean'
-    ? { inTown: inTownOrOptions, navigateToSindr: legacyNavigate ?? (() => {}) }
-    : inTownOrOptions;
-  const inTown = options.inTown;
-  const navigateToSindr = options.navigateToSindr;
+export function bindGlobalMap(root: ParentNode, options: GlobalMapOptions = {}): { refresh: () => void } {
 
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('.atlas-region')];
   const title = root.querySelector<HTMLElement>('.atlas-title');
@@ -107,7 +95,6 @@ export function bindGlobalMap(
   const travelError = root.querySelector<HTMLElement>('.atlas-travel-error');
   const travelList = root.querySelector<HTMLUListElement>('.atlas-travel-list');
   const travelHint = root.querySelector<HTMLElement>('.atlas-travel-hint');
-  const enter = root.querySelector<HTMLButtonElement>('.atlas-enter');
   const travelNote = root.querySelector<HTMLElement>('.atlas-travel-note');
   const map = root.querySelector<HTMLElement>('.atlas-map');
   const layer = root.querySelector<HTMLElement>('.atlas-layer');
@@ -118,7 +105,8 @@ export function bindGlobalMap(
   let scale = 1;
   let panX = 0;
   let panY = 0;
-  let currentSelected: MapRegion = regionOfZone(options.zone ?? (inTown ? 'sindr' : undefined)) ?? 'CHROMARA';
+  const zone = options.zone ?? 'sindr';
+  let currentSelected: MapRegion = regionOfZone(zone) ?? 'CHROMARA';
   let drag: { pointerId: number; x: number; y: number; panX: number; panY: number } | undefined;
   const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
   const paint = (): void => {
@@ -167,7 +155,6 @@ export function bindGlobalMap(
   const pins = [...root.querySelectorAll<HTMLButtonElement>('.world-shrine')];
   /** Names and pins that come in as the map zooms: each carries the zoom it appears at. */
   const zoomed = [...root.querySelectorAll<HTMLElement>('.world-map [data-min]')];
-  const zone = options.zone ?? (inTown ? 'sindr' : undefined);
   const here = regionOfZone(zone);
   let drawnStep = Infinity;
   /** Fits the whole world inside the map area, centred, before any zoom. */
@@ -217,7 +204,7 @@ export function bindGlobalMap(
       const w = zonePointToWorld(zone, scene.x, scene.z);
       return w ? worldPercent(w.x, w.z) : null;
     };
-    const player = inTown ? options.getPlayerPosition?.() : undefined;
+    const player = options.getPlayerPosition?.();
     const spot = player ? at(player) : null;
     if (you) {
       you.hidden = !spot;
@@ -241,7 +228,7 @@ export function bindGlobalMap(
   const select = (id: MapRegion): void => {
     currentSelected = id;
     const region = REGIONS.find(item => item.id === id);
-    if (!region || !title || !description || !status || !places || !enter || !travelNote) return;
+    if (!region || !title || !description || !status || !places || !travelNote) return;
     buttons.forEach(button => {
       const selected = button.dataset.region === id;
       button.setAttribute('aria-pressed', String(selected));
@@ -352,7 +339,7 @@ export function bindGlobalMap(
             travelHint.textContent = '';
           } else {
             travelWrap.hidden = true;
-            travelHint.textContent = inTown ? 'Stand at a lit shrine to fast travel to other lit shrines.' : '';
+            travelHint.textContent = 'Stand at a lit shrine to fast travel to other lit shrines.';
           }
         }
       } else {
@@ -360,10 +347,6 @@ export function bindGlobalMap(
       }
     }
 
-    // Out of the world (the arena), Sindr is the way in.
-    enter.hidden = id !== 'IGNIS' || inTown;
-    enter.textContent = 'Enter Sindr';
-    enter.disabled = false;
     travelNote.hidden = false;
   };
   /** Flies the map to a region: its centre in the middle of the map at its zoom. */
@@ -442,7 +425,6 @@ export function bindGlobalMap(
   });
   const resize = new ResizeObserver(() => { fit(); paint(); });
   if (map) resize.observe(map);
-  enter?.addEventListener('click', navigateToSindr);
   const refresh = (): void => {
     select(currentSelected);
     drawGround();

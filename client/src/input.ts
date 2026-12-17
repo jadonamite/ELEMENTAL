@@ -46,7 +46,7 @@ export class GameInput {
   onJump?: () => void;
 
   constructor(private readonly canvas: HTMLCanvasElement, button: HTMLButtonElement,
-    private readonly orbit: (dx: number, dy: number) => void, status: (text: string) => void, entryLabel = 'Enter the arena') {
+    private readonly orbit: (dx: number, dy: number) => void, status: (text: string) => void, entryLabel = 'Enter the world') {
     const options = { signal: this.events.signal };
     let capturePending = false;
     const capture = (): void => {

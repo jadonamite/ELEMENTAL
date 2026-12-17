@@ -71,8 +71,7 @@ export class ShoulderCamera {
   private readonly ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
   private readonly probe = new RAPIER.Ball(tuning.collisionRadius);
 
-  /** The round arena keeps the camera inside its wall; an open zone has no such limit. */
-  constructor(readonly camera: PerspectiveCamera, private readonly world: RAPIER.World, private readonly bounded = true) {}
+  constructor(readonly camera: PerspectiveCamera, private readonly world: RAPIER.World) {}
 
   /** Impulses camera trauma on heavy impact or receiving damage. */
   shake(amount: number): void {
@@ -137,14 +136,11 @@ export class ShoulderCamera {
     const yaw = this.yaw + shakeYaw;
     const radius = cameraCollisionRadius(this.camera);
     this.probe.radius = radius;
-    const limit = balance.arena.size / 2 - radius - tuning.collisionPadding;
 
-    const reach = Math.hypot(heroPosition.x, heroPosition.z);
-    const pull = this.bounded && reach > limit ? limit / reach : 1;
     this.anchor.set(
-      heroPosition.x * pull,
+      heroPosition.x,
       Math.max(radius + tuning.collisionPadding, heroPosition.y + Math.min(tuning.world.targetHeight, targetHeight)),
-      heroPosition.z * pull,
+      heroPosition.z,
     );
 
     // Sweep upward from the low anchor so crowd framing cannot start inside an eave.

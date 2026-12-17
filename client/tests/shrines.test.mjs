@@ -106,7 +106,7 @@ test('killers: beasts are nobody\'s hand, every villain body is an outlaw', () =
 
 test('globalMapMarkup includes shrines and fast travel markup', async () => {
   const { globalMapMarkup } = await import('../src/ui/global-map.ts');
-  const html = globalMapMarkup(true);
+  const html = globalMapMarkup();
   assert.ok(html.includes('atlas-shrines-wrap'));
   assert.ok(html.includes('Shrines'));
   assert.ok(html.includes('atlas-travel-wrap'));

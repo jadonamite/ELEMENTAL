@@ -487,7 +487,7 @@ function respawn() {
         ];
 
     for (const offset of packOffsets) {
-      const pack = new HoundPack(template, world, offset, true, onKillDropHook);
+      const pack = new HoundPack(template, world, offset, onKillDropHook);
       for (const h of pack.hounds) {
         scene.add(h.model);
         badges.push(

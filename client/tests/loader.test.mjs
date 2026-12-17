@@ -16,7 +16,6 @@ test('both hint classes have at least 60 distinct sourced entries', () => {
     assert.ok(!texts.has(hint.text), hint.text);
     ids.add(hint.id); texts.add(hint.text);
     assert.ok(hint.title && hint.text && hint.source, hint.id);
-    assert.ok(hint.where.includes('town') && hint.where.includes('arena'));
     assert.ok(hintDuration(hint) >= 5000);
     if (hint.kind === 'controls') assert.ok(ACTIONS.some(a => a.id === hint.action));
   }
@@ -205,7 +204,7 @@ test('real progress fills four emblems and fills rule ticks monotonically', () =
   const fx = domFixture();
   let loader;
   try {
-    loader = new Loader({ destination: 'town', onEnter() {} });
+    loader = new Loader({ onEnter() {} });
     const root = document.querySelector('#elements-loader');
     const marks = root.querySelectorAll('.loader-element-reveal');
     const ticks = root.querySelectorAll('.loader-tick-ink');
@@ -243,7 +242,7 @@ test('a single panel alternates only after the full reading time, then fades', t
   const fx = domFixture();
   t.mock.timers.enable({ apis: ['setTimeout'] });
   try {
-    const loader = new Loader({ destination: 'town', onEnter() {} });
+    const loader = new Loader({ onEnter() {} });
     const root = document.querySelector('#elements-loader');
     assert.equal(root.querySelectorAll('.loader-hint').length, 1);
     assert.equal(root.querySelectorAll('button').length, 0);
@@ -275,7 +274,7 @@ test('long hints get 300ms per word and never less than five seconds', () => {
 test('hint glyphs follow the visible hint and device without a second panel', () => {
   const fx = domFixture();
   try {
-    const loader = new Loader({ destination: 'town', onEnter() {} });
+    const loader = new Loader({ onEnter() {} });
     const root = document.querySelector('#elements-loader');
     const hint = data.hints.find(h => h.action === 'strike');
     loader.showHint(hint, true);
@@ -297,7 +296,7 @@ test('ready starts once without input and removes the loader after its fade', t 
   t.mock.timers.enable({ apis: ['setTimeout'] });
   try {
     let entered = 0;
-    const loader = new Loader({ destination: 'arena', onEnter() { entered++; } });
+    const loader = new Loader({ onEnter() { entered++; } });
     loader.setProgress(.99);
     assert.equal(entered, 0);
     loader.ready();
@@ -319,7 +318,7 @@ test('reduced motion swaps content and completes the handover without a fade', t
   t.mock.timers.enable({ apis: ['setTimeout'] });
   try {
     window.matchMedia = query => ({ matches: query.includes('reduced-motion') });
-    const loader = new Loader({ destination: 'town', onEnter() {} });
+    const loader = new Loader({ onEnter() {} });
     const hint = data.hints.find(h => h.action === 'jump');
     loader.showHint(hint);
     assert.equal(loader.getHint().id, hint.id);
@@ -336,16 +335,13 @@ test('the loading screen names the town being loaded, not always Sindr', () => {
   const fx = domFixture();
   try {
     for (const [place, shown] of [['Rauk', 'Rauk'], ['Keld', 'Keld'], ['the Hollow', 'The Hollow'], [undefined, 'Sindr']]) {
-      const loader = new Loader({ destination: 'town', place, onEnter() {} });
+      const loader = new Loader({ place, onEnter() {} });
       const root = document.querySelector('#elements-loader');
       assert.equal(root.getAttribute('aria-label'), `${shown} loading screen`);
       assert.match(root.innerHTML, new RegExp(`<p class="loader-destination">${shown}</p>`));
       loader.dispose();
       root.remove();
     }
-    const arena = new Loader({ destination: 'arena', place: 'Rauk', onEnter() {} });
-    assert.equal(document.querySelector('#elements-loader').getAttribute('aria-label'), 'The arena loading screen');
-    arena.dispose();
   } finally { fx.restore(); }
 });
 
@@ -353,7 +349,7 @@ test('a start that fails says so on the loading screen instead of sitting on its
   const fx = domFixture();
   t.mock.timers.enable({ apis: ['setTimeout'] });
   try {
-    const loader = new Loader({ destination: 'town', place: 'Rauk', onEnter() {} });
+    const loader = new Loader({ place: 'Rauk', onEnter() {} });
     loader.setProgress(0.1, "Raising Rauk's streets");
     const message = startFailureMessage(new Error('Error creating WebGL context.'));
     assert.match(message, /WebGL is off or unavailable/);

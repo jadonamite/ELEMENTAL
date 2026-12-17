@@ -16,7 +16,7 @@ import dialogueData from '../../shared/dialogue.json';
 import { dialogueRules } from '../../shared/src/story/dialogue.js';
 import { stallFacts } from '../../shared/src/story/stall-talk.js';
 import { SpeechMemory } from '../../shared/src/story/speech.js';
-import { createArena, disposeObject, loadProps } from './scene.js';
+import { disposeObject } from './scene.js';
 import { loaders } from './assets/loaders.js';
 import { inTurn } from './world/warmup.js';
 import { createZone, SPAWN } from './world/zone.js';
@@ -52,7 +52,6 @@ import { CityMission } from './story/city-mission.js';
 import { ChatBox } from './ui/chat-box.js';
 import { CHROMARA_SPAWN } from '../../shared/src/world/chromara/chromara.js';
 import { COACH_STOPS, type CoachTown } from '../../shared/src/net/coach.js';
-import { initPhysics } from './physics.js';
 import { FpsCounter } from './fps.js';
 import { loadHero, type HeroInstance } from './hero.js';
 import { parseOutfit } from './body.js';
@@ -66,7 +65,7 @@ import { ComboCount } from './combo-count.js';
 import { loadEnemyTemplate, villainLooks, type EnemyTemplate, type VillainKind } from './enemy.js';
 import { Fight, type HeroView } from './fight.js';
 import { inFront } from './hits.js';
-import { FightHud, type RoundHudInfo } from './hud.js';
+import { FightHud } from './hud.js';
 import { Sustain } from './sustain.js';
 import { ThreatArrows } from './threat-arrows.js';
 import { SwordStance } from './sword.js';
@@ -112,7 +111,6 @@ import type { WaypointDropTarget } from './story/waypoint-marker.js';
 import { LEGACY_SINDR_ORIGIN, NATION_LANDS, outlawEnemyId, regionFor, shardCount, shrineTravel, SINDR_SPAWN, toGlobal, TRADE_REACH, TRAVEL_CONFIG } from '../../shared/src/index.js';
 import type { LootPile } from './economy/api.js';
 import type { NetEnemy } from './net/puppets.js';
-import { isTownMode } from './world-mode.js';
 import './controls/controls.css';
 import { Loader, startFailureMessage } from './ui/loader.js';
 
@@ -170,7 +168,6 @@ import.meta.hot?.dispose(dispose);
 
 async function main(): Promise<void> {
   const params = new URLSearchParams(window.location.search);
-  const inTown = isTownMode(params);
 
   // The opening starts with Play Now: the film plays while the world loads behind it, then the Drawing.
   let openingResult: DrawingResult | null = null;
@@ -195,11 +192,11 @@ async function main(): Promise<void> {
   // Chromara, the Lord's capital, is where the coach last left this player: online the server says so, and
   // ?zone=chromara walks it offline. Its page raises the city in place of Sindr and the national world.
   // Out on the open road online, the server also says where in the world the walker stopped.
-  const travel = inTown && shouldPlayOnline(params) ? await fetchTravel().catch(() => null) : null;
+  const travel = shouldPlayOnline(params) ? await fetchTravel().catch(() => null) : null;
   const residence = travel?.zone ?? null;
   // The Hollow under Chromara's south gate, where the world boss lies: reached by its road from the capital, so
   // online only a resident of Chromara comes down (?zone=hollow); offline the URL walks it.
-  const inHollow = inTown && params.get('zone') === 'hollow' && (shouldPlayOnline(params) ? residence === 'chromara' : true);
+  const inHollow = params.get('zone') === 'hollow' && (shouldPlayOnline(params) ? residence === 'chromara' : true);
   // The Ashfield outside Sindr's East Gate, the field of plots players buy and build on: reached by the field road
   // from Sindr (?zone=ashfield), so not by one who lives in the capital.
   const fieldOfSindr = LAND_FIELDS.IGNIS!;
@@ -213,7 +210,7 @@ async function main(): Promise<void> {
   const signedIn = (): boolean => shouldPlayOnline(params) && !!getStoredAuthToken();
   const pickedByUrl = params.has('zone') || params.has('element') || params.has('nation');
   let home: HomeTown | null = null;
-  if (inTown && !inHollow) {
+  if (!inHollow) {
     if (signedIn()) home = isHomeZone(residence) ? homeTownByZone(residence) : params.has('drawn') && isHomeZone(params.get('zone')) ? homeTownByZone(params.get('zone')!) : null;
     else if (isHomeZone(params.get('zone'))) home = homeTownByZone(params.get('zone')!);
     if (!home && !pickedByUrl && (drawing || !signedIn())) {
@@ -227,19 +224,18 @@ async function main(): Promise<void> {
   }
   const homeTown = home;
   const inHome = homeTown !== null;
-  const inField = inTown && !inHollow && !inHome && params.get('zone') === fieldOfSindr.zone && (shouldPlayOnline(params) ? residence !== 'chromara' && residence !== 'wilds' : true);
-  const inCity = inTown && !inHollow && !inField && !inHome && (shouldPlayOnline(params) ? residence === 'chromara' : params.get('zone') === 'chromara');
+  const inField = !inHollow && !inHome && params.get('zone') === fieldOfSindr.zone && (shouldPlayOnline(params) ? residence !== 'chromara' && residence !== 'wilds' : true);
+  const inCity = !inHollow && !inField && !inHome && (shouldPlayOnline(params) ? residence === 'chromara' : params.get('zone') === 'chromara');
   // The open world between the built places: the rest of each nation's island, Chromara's wards and canals, the
   // straits and their bridges, the wild isles (?zone=wilds&at=x,y,z,facing in world metres). A walker reaches it by
   // stepping off the edge of any built place, and steps back into one the same way. Online the server keeps who is
   // out there and where they stopped, so a reload or a new sign-in opens the road again at that point.
   const arrival = shouldPlayOnline(params) && residence === 'wilds' ? travel?.at ?? walkArrival(params) : walkArrival(params);
-  const inWilds = inTown && (shouldPlayOnline(params) ? residence === 'wilds' : params.get('zone') === 'wilds');
+  const inWilds = (shouldPlayOnline(params) ? residence === 'wilds' : params.get('zone') === 'wilds');
   /** Sindr and its national lands: not the capital, the Hollow, the field or another nation's home town. */
-  const inSindr = inTown && !inCity && !inHollow && !inField && !inHome && !inWilds;
+  const inSindr = !inCity && !inHollow && !inField && !inHome && !inWilds;
   /** The scene a walker crossing the world map is in, for handing them on at its edge. */
-  const walkScene: WalkScene | null = !inTown ? null
-    : inWilds ? 'wilds' : inSindr ? 'sindr' : inCity ? 'chromara' : homeTown ? homeTown.zone : null;
+  const walkScene: WalkScene | null = inWilds ? 'wilds' : inSindr ? 'sindr' : inCity ? 'chromara' : homeTown ? homeTown.zone : null;
   const wildsAt = inWilds ? wildsSpawn(arrival?.x ?? 0, arrival?.z ?? CHROMARA_CITY.quarter.z1 + 40, arrival?.facing ?? 0, arrival?.y) : null;
   const wildsCrowd = wildsAt ? wildsNation(wildsAt.x, wildsAt.z) : undefined;
   /** In the open world, the place whose law and talk hold where the walker came in: the capital's wards or a nation. */
@@ -255,11 +251,11 @@ async function main(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game');
   if (!canvas) throw new Error('Game canvas is missing.');
   canvas.tabIndex = 0;
-  canvas.setAttribute('aria-label', `${inTown ? townName : 'Arena'}. WASD to move. Shift to run. Click to capture the mouse.`);
+  canvas.setAttribute('aria-label', `${townName}. WASD to move. Shift to run. Click to capture the mouse.`);
 
   const panel = document.createElement('section');
   panel.id = 'hero-hud';
-  panel.setAttribute('aria-label', inTown ? 'Town controls' : 'Arena controls');
+  panel.setAttribute('aria-label', 'Town controls');
   panel.hidden = true;
   panel.innerHTML = '<button type="button" disabled>Loading</button>' +
     '<p id="control-status" class="hud-status" role="status"></p>';
@@ -280,7 +276,6 @@ async function main(): Promise<void> {
 
   let picker: FighterSelect | null = null;
   const loader = new Loader({
-    destination: inTown ? 'town' : 'arena',
     place: townName,
     onEnter: () => {
       picker?.close();
@@ -290,51 +285,49 @@ async function main(): Promise<void> {
   cleanup.push(() => loader.dispose());
   loader.setProgress(0.05, 'Reading the world manifest');
 
-  loader.setProgress(0.10, inTown ? `Raising ${townName}'s streets` : 'Shaping the arena');
+  loader.setProgress(0.10, `Raising ${townName}'s streets`);
   const zoneStart = performance.now();
-  const zone = inTown ? await (inHollow ? createHollow(canvas) : inField ? createAshfield(canvas) : homeTown ? createHomeTown(canvas, homeTown)
-    : inCity ? createChromara(canvas) : inWilds ? createWilds(canvas, wildsAt!) : createZone(canvas)) : null;
+  const zone = await (inHollow ? createHollow(canvas) : inField ? createAshfield(canvas) : homeTown ? createHomeTown(canvas, homeTown)
+    : inCity ? createChromara(canvas) : inWilds ? createWilds(canvas, wildsAt!) : createZone(canvas));
   // A field of plots on hand: the Ashfield's own zone, or a home town's field out on its land.
   const ourField = inField ? fieldOfSindr : homeTown ? LAND_FIELDS[homeTown.nation] ?? null : null;
-  const fieldZone = ourField && zone && 'plots' in zone ? zone as FieldZone : null;
-  if (zone) (window as unknown as { zoneLoadMs?: number }).zoneLoadMs = performance.now() - zoneStart;
-  const physics = zone ? zone.physics : await initPhysics(initialChoice);
+  const fieldZone = ourField && 'plots' in zone ? zone as FieldZone : null;
+  (window as unknown as { zoneLoadMs?: number }).zoneLoadMs = performance.now() - zoneStart;
+  const physics = zone.physics;
   if (disposed) { physics.dispose(); return; }
   cleanup.push(() => physics.dispose());
-  const arena = zone ?? createArena(canvas, initialChoice, isFullMoon);
-  const { scene, camera, renderer } = arena;
+  const { scene, camera, renderer } = zone;
   const assets = loaders(renderer);
-  if (!zone) loadProps(scene, assets, initialChoice).catch((error: unknown) => console.error('Arena props failed to load:', error));
-  cleanup.push(() => { renderer.setAnimationLoop(null); arena.dispose(); });
-  loader.setProgress(0.40, inTown ? `Raising ${townName}'s streets` : 'Shaping the arena');
-  const controller = new HeroController(physics.world, zone ? townSpawn : undefined, undefined, !zone);
+  cleanup.push(() => { renderer.setAnimationLoop(null); zone.dispose(); });
+  loader.setProgress(0.40, `Raising ${townName}'s streets`);
+  const controller = new HeroController(physics.world, townSpawn);
   cleanup.push(() => controller.dispose());
-  zone?.follow(controller.position);
-  const shoulderCamera = new ShoulderCamera(camera, physics.world, !zone);
-  if (zone) { controller.facing = townSpawn.facing; shoulderCamera.yaw = townSpawn.facing + Math.PI; }
+  zone.follow(controller.position);
+  const shoulderCamera = new ShoulderCamera(camera, physics.world);
+  controller.facing = townSpawn.facing; shoulderCamera.yaw = townSpawn.facing + Math.PI;
   // Off the coach in Sindr: set down at its stop inside the East Gate, facing into town.
-  if (zone && inSindr && params.get('arrive') === 'coach') {
+  if (inSindr && params.get('arrive') === 'coach') {
     const alight = COACH_STOPS.sindr.alight;
     controller.place(alight.x, 0.1, alight.z);
     controller.facing = alight.facing;
     shoulderCamera.yaw = alight.facing + Math.PI;
   }
   // Off the post coach in a home town: by its stop inside the east wall, facing up the street.
-  if (zone && homeTown && params.get('arrive') === 'coach') {
+  if (homeTown && params.get('arrive') === 'coach') {
     const alight = COACH_STOPS[homeTown.zone].alight;
     controller.place(alight.x, 0.1, alight.z);
     controller.facing = alight.facing;
     shoulderCamera.yaw = alight.facing + Math.PI;
   }
   // Back in from the field road: by the road post inside the East Gate, facing into town.
-  if (zone && inSindr && params.get('arrive') === 'field') {
+  if (inSindr && params.get('arrive') === 'field') {
     const back = townArrival(fieldOfSindr);
     controller.place(back.x, 0.1, back.z);
     controller.facing = back.facing;
     shoulderCamera.yaw = back.facing + Math.PI;
   }
   // Back up the road from the Hollow: stand inside Chromara's road gate, facing into the city.
-  if (zone && inCity && params.get('arrive') === 'hollow') {
+  if (inCity && params.get('arrive') === 'hollow') {
     controller.place(HOLLOW_GATE.inside.x, 0.1, HOLLOW_GATE.inside.z);
     controller.facing = HOLLOW_GATE.inside.facing;
     shoulderCamera.yaw = HOLLOW_GATE.inside.facing + Math.PI;
@@ -344,7 +337,7 @@ async function main(): Promise<void> {
   // ?cam=x,y,z,tx,ty,tz holds the camera at a point looking at another, for screenshots that match from place to place.
   const camParam = params.get('cam')?.split(',').map(Number);
   shotCamera = camParam && camParam.length === 6 && camParam.every(Number.isFinite) ? camParam : null;
-  if (zone && view && view.length >= 2 && view.every(Number.isFinite)) {
+  if (view && view.length >= 2 && view.every(Number.isFinite)) {
     // The open world's ground stands far above or below zero: set the hero on it (or on a bridge's deck), not in the air.
     // A town's raised ground (Sindr's Rise, a home town's terraces) stands above zero too: drop onto whatever is solid there.
     let y = inWilds ? wildsSpawn(view[0]!, view[1]!).y : 0.1;
@@ -370,7 +363,7 @@ async function main(): Promise<void> {
     shoulderCamera.yaw = controller.facing + Math.PI;
   }
   // Walked in from the open world (or out of it): set down at the same world point, once the ground there is solid.
-  if (zone && arrival && walkScene && walkScene !== 'wilds') {
+  if (arrival && walkScene && walkScene !== 'wilds') {
     const at = worldPointToZone(walkScene, arrival.x, arrival.y, arrival.z);
     await zone.prepareAt?.(at.x, at.z).catch((error: unknown) => console.warn('Ground at the arrival point is still loading:', error));
     controller.place(at.x, at.y + 0.6, at.z);
@@ -382,13 +375,11 @@ async function main(): Promise<void> {
   const initialBoneRotations = new Map<string, { x: number; y: number; z: number }>();
   let wasWindskiffActive = false;
   loader.setProgress(0.42, 'Forging the hero');
-  // The arena's waves start at once, so it loads villains before play; the town brings them in after play
-  // starts (bringInLater), and everything waiting on this promise (fight, robber gang, online) gets them then.
+  // The villains come in after play starts (bringInLater), and everything waiting on this promise (robber gang,
+  // online) gets them then.
   let villainsArrived: (template: EnemyTemplate) => void = () => undefined;
   let villainsFailed: (error: unknown) => void = () => undefined;
-  const villains: Promise<EnemyTemplate> = zone
-    ? new Promise((resolve, reject) => { villainsArrived = resolve; villainsFailed = reject; })
-    : loadEnemyTemplate(assets);
+  const villains = new Promise<EnemyTemplate>((resolve, reject) => { villainsArrived = resolve; villainsFailed = reject; });
   villains.catch(() => undefined);
   try {
     hero = await loadHero(assets);
@@ -415,7 +406,7 @@ async function main(): Promise<void> {
   const togglePlaying = (): void => { document.body.classList.toggle('playing', document.pointerLockElement === canvas); };
   document.addEventListener('pointerlockchange', togglePlaying);
   cleanup.push(() => { document.removeEventListener('pointerlockchange', togglePlaying); document.body.classList.remove('playing'); });
-  const input = new GameInput(canvas, button, (dx, dy) => shoulderCamera.orbit(dx, dy), status, inTown ? `Enter ${townName}` : 'Enter the arena');
+  const input = new GameInput(canvas, button, (dx, dy) => shoulderCamera.orbit(dx, dy), status, `Enter ${townName}`);
   input.onSatchelToggle = () => townEconomy?.toggleSatchel();
   cleanup.push(() => input.dispose());
   let controls: Controls | null = null;
@@ -471,18 +462,18 @@ async function main(): Promise<void> {
   /** Mission 2's people in Chromara: the Sentry at the Edict stone and the Arena registrar. */
   let cityMission: CityMission | null = null;
   // The coach only carries those who finished the first mission, so the city is always past it.
-  let missionAccess = !inTown || inCity || inHollow;
+  let missionAccess = inCity || inHollow;
   let lifeSystem: SindrLifeSystem | null = null;
   let townEconomy: TownEconomy | null = null;
   let remoteLock: NetEnemy | null = null;
   let pendingDuelLock: string | null = null;
   // Debug builds expose the live objects for frame sampling.
-  if (fps) Object.assign(window, { elements: { ...(window as unknown as { elements?: object }).elements, hero, controller, camera, renderer, shoulderCamera, input, get remoteLock() { return remoteLock; }, get economy() { return townEconomy; }, clock: zone?.clock, land: zone?.land, surfaceAt: zone?.surfaceAt, sounds: zone?.sounds, get life() { return lifeSystem; }, get hud() { return fightHud; }, get slowMotion() { return slowMotion; }, get fight() { return fight; }, get combat() { return combat; }, get sword() { return sword; }, get bending() { return bending; }, get setFightingStyle() { return setFightingStyle; }, locomotion: { get turnInPlace() { return turnInPlace; }, set turnInPlace(v: boolean) { turnInPlace = v; } } } });
+  if (fps) Object.assign(window, { elements: { ...(window as unknown as { elements?: object }).elements, hero, controller, camera, renderer, shoulderCamera, input, get remoteLock() { return remoteLock; }, get economy() { return townEconomy; }, clock: zone.clock, land: zone.land, surfaceAt: zone.surfaceAt, sounds: zone.sounds, get life() { return lifeSystem; }, get hud() { return fightHud; }, get slowMotion() { return slowMotion; }, get fight() { return fight; }, get combat() { return combat; }, get sword() { return sword; }, get bending() { return bending; }, get setFightingStyle() { return setFightingStyle; }, locomotion: { get turnInPlace() { return turnInPlace; }, set turnInPlace(v: boolean) { turnInPlace = v; } } } });
   if (fps) cleanup.push(() => fps.dispose());
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   function resize(): void {
-    arena.setSize(window.innerWidth, window.innerHeight);
+    zone.setSize(window.innerWidth, window.innerHeight);
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
   }
@@ -506,17 +497,6 @@ async function main(): Promise<void> {
   const rules = createCombatRules(balance.combat as unknown as CombatBalance);
   const elementFx = new ElementEffects(scene, new URLSearchParams(window.location.search).get('fxQuality') === 'low' ? 'low' : 'high');
   cleanup.push(() => elementFx.dispose());
-  // Attuned water sources for AQUES: the Wellspring and natural pools
-  if (!zone) {
-    if (initialChoice === 'AQUES') {
-      elementFx.wellspring(new Vector3(0, 0, 11));
-      elementFx.basin(new Vector3(-6, 0, -4));
-      elementFx.basin(new Vector3(7, 0, 3));
-    } else {
-      elementFx.basin(new Vector3(-8.5, 0, 6.5));
-      elementFx.basin(new Vector3(9, 0, -6.5));
-    }
-  }
   // A TERRA wall stops bodies for as long as it stands and physically blocks any elemental attacks.
   let walls = 0;
   elementFx.onWall = (center, facing, size, seconds) => {
@@ -599,7 +579,7 @@ async function main(): Promise<void> {
     shoulderCamera.shake(0.26);
   };
   let blastSwingAt = -1;
-  const fight = new Fight(zone ? null : await villains, physics.world, scene, {
+  const fight = new Fight(null, physics.world, scene, {
     comboLanded: nameCombo,
     heroHit(blocked) {
       hurtAt = performance.now();
@@ -710,46 +690,26 @@ async function main(): Promise<void> {
         markKill(fight.allDead);
       }
     },
-    roundStarted(roundNumber, villainCount) {
-      fightHud.say(`Round ${roundNumber} — ${villainCount} ${villainCount === 1 ? 'Villain' : 'Villains'}`);
-      setTimeout(() => {
-        if (fight.heroAlive && !fight.isVictory && fight.intermissionRemaining <= 0) {
-          fightHud.say('');
-        }
-      }, 2500);
-    },
-    roundCleared(roundNumber, nextTarget) {
-      fightHud.say(`Round ${roundNumber} Cleared!`);
-      sound.playSwing(1.0, true);
-    },
-    victory() {
-      fightHud.say('Victory! All 15 Waves Cleared!');
-      slowMotion = 2.5;
-    },
-  }, undefined, !zone);
+  });
   // Wind and water put out fire and turn aside earth while the hero is bending, guarding or riding the windskiff.
   fight.guardSoak = (damage) => sustain.soak(damage);
   fight.isAttackCountered = (element) =>
     (element === 'IGNIS' || element === 'TERRA') && (heroElement === 'AURA' || heroElement === 'AQUES')
     && (isLit || combat.blocking || bend.windskiffActive);
-  // ?round=N starts the wave mode at round N, for testing later waves.
-  const startRound = Number(new URLSearchParams(window.location.search).get('round'));
-  if (startRound > 1) fight.setRound(startRound);
-  if (zone) { fight.stopWaves(); fightHud.say(''); }
   // Out on the roads: IGNIS's hounds and villains round Sindr, and each home nation's own beasts and villains on its
   // land (river serpents in the delta, hounds in the canyon and on the heights).
   // Online the open road's foes are the server's, as on Sindr's roads.
-  const nationalEncounters = zone && inWilds && !playingOnline
+  const nationalEncounters = inWilds && !playingOnline
     ? new NationalEncounterManager(fight, physics.world, renderer, true, params.get('ambush'), (msg) => notice(msg), wildsEncounters())
-    : zone && inSindr && !playingOnline && !params.has('legacyEast')
+    : inSindr && !playingOnline && !params.has('legacyEast')
     ? new NationalEncounterManager(fight, physics.world, renderer, true, params.get('ambush'), (msg) => notice(msg))
-    : zone && homeTown && !playingOnline
+    : homeTown && !playingOnline
       ? new NationalEncounterManager(fight, physics.world, renderer, true, params.get('ambush'), (msg) => notice(msg), homeEncounters(NATION_LANDS[homeTown.zone]))
       : null;
   cleanup.push(() => nationalEncounters?.dispose());
   // Each town's street life: Sindr's named townsfolk and crowd, or the capital's keepers, Sentries and crowd.
   // Sindr's master and its story stay in Sindr (see `inSindr` below).
-  if (zone && !inHollow && !inField) {
+  if (!inHollow && !inField) {
     loader.setProgress(0.70, 'Waking the crowd');
     lifeSystem = new SindrLifeSystem({
       town: inWilds ? 'wilds' : coachTown,
@@ -801,7 +761,7 @@ async function main(): Promise<void> {
   // The town's master keeps a post in the shrine court once the intro is done: where a fighter climbs the tiers.
   let masterPost: MasterPost | null = null;
   // The Lord's coach between Sindr's East Gate and Chromara's coach yard.
-  const coachRide = zone && !inHollow && !inField && !inWilds ? new CoachRide({
+  const coachRide = !inHollow && !inField && !inWilds ? new CoachRide({
     town: coachTown,
     // From Sindr the Lord's coach goes to the capital, and a rider of another nation can ride home by post coach.
     routes: () => coachTown === 'sindr' ? ['chromara', ...(homeTownOf(kitElement) ? [homeTownOf(kitElement)!.zone] : [])] : ['sindr'],
@@ -813,7 +773,7 @@ async function main(): Promise<void> {
     ...(playingOnline ? { payFromWallet } : {}),
   }) : null;
   // The road between Chromara's south gate and the Hollow, and the fight down there.
-  const hollowRoad = zone && (inCity || inHollow) ? new HollowRoad({
+  const hollowRoad = (inCity || inHollow) ? new HollowRoad({
     end: inHollow ? 'hollow' : 'chromara',
     position: () => controller.position,
     notice: (msg) => notice(msg),
@@ -825,7 +785,7 @@ async function main(): Promise<void> {
     now: params.has('bossRisen') ? () => riseWindow(Date.now()).opensAt + (riseWindow(Date.now()).risen ? 0 : 60_000) : undefined,
   }) : null;
   // Over the edge of a built place into the open world, or back in: carried on to that scene's page.
-  const walkWatch = zone && walkScene ? new WalkWatch({
+  const walkWatch = walkScene ? new WalkWatch({
     scene: walkScene,
     position: () => controller.position,
     facing: () => controller.facing,
@@ -835,13 +795,13 @@ async function main(): Promise<void> {
     notice: (msg) => notice(msg),
   } satisfies WalkHost) : null;
   // The name of each place the walker comes into, on the walkable map.
-  const placeBanner = zone && walkScene ? new PlaceBanner(document.body) : null;
+  const placeBanner = walkScene ? new PlaceBanner(document.body) : null;
   cleanup.push(() => placeBanner?.dispose());
   // Birds over the walkable world: gulls on the water, pigeons over the capital, crows and AURA's kites inland.
-  const skyBirds = zone && walkScene ? createSkyBirds(scene, walkScene) : null;
+  const skyBirds = walkScene ? createSkyBirds(scene, walkScene) : null;
   cleanup.push(() => skyBirds?.dispose());
   // The field road between Sindr's East Gate and the Ashfield.
-  const fieldRoad = zone && (inSindr || inField) ? new FieldRoad({
+  const fieldRoad = (inSindr || inField) ? new FieldRoad({
     end: inField ? 'field' : 'town',
     field: fieldOfSindr,
     position: () => controller.position,
@@ -850,7 +810,7 @@ async function main(): Promise<void> {
     go: (url) => { window.location.assign(url); },
     href: () => window.location.href,
   }) : null;
-  const bossFight = zone && inHollow ? new HollowFight({
+  const bossFight = inHollow ? new HollowFight({
     scene, world: physics.world,
     stone: zone.surface?.('basalt_rock_face') ?? new MeshStandardMaterial({ color: 0x2c2422, roughness: 0.95 }),
     notice: (msg) => notice(msg),
@@ -862,7 +822,7 @@ async function main(): Promise<void> {
   }, params) : null;
   cleanup.push(() => bossFight?.dispose());
   // The town chat. In Chromara a Sentry fines a banished name spoken aloud.
-  const chatBox = zone ? new ChatBox({
+  const chatBox = new ChatBox({
     zone: hereZone,
     done: () => canvas.focus({ preventScroll: true }),
     edict: (result) => {
@@ -871,21 +831,21 @@ async function main(): Promise<void> {
       if (result.owed && playingOnline) void payFromWallet(result.owed).catch(() => notice('The fine is still set against your name.'));
       void townEconomy?.refresh();
     },
-  }) : null;
+  });
   cleanup.push(() => chatBox?.dispose());
   // The Great Forge in Sindr: the Hush craft at its anvils, Shapers merge, anyone mends or takes up a piece.
   // Land and guilds: the surveyor and the plots in the field, the guild page anywhere in town.
-  const landStation = zone ? new LandStation(ourField, {
+  const landStation = new LandStation(ourField, {
     notice: (msg) => notice(msg),
     coin: () => townEconomy?.carried?.chroma ?? 0,
     satchel: () => townEconomy?.satchelItems ?? {},
     showPlots: (plots) => fieldZone?.plots.show(plots),
     changed: () => void townEconomy?.refresh(),
-  }) : null;
+  });
   cleanup.push(() => landStation?.dispose());
   // Things read in the world: the Allborn's records in Sindr, Chromara and the home towns, and a shrine's terms for
   // awakening.
-  const recordPanel = zone ? new RecordPanel() : null;
+  const recordPanel = new RecordPanel();
   cleanup.push(() => recordPanel?.dispose());
   const signedInServer = Boolean(getStoredAuthToken()) && hasGameServer();
   const allbornTrail = recordPanel && (inSindr || inCity || homeTown) ? new AllbornTrail({
@@ -902,7 +862,7 @@ async function main(): Promise<void> {
   // ?maps=sample shows two maps offline, for a screenshot of the window.
   // The player standing within reach of the hero, once the world is online (a map can be handed to them).
   let nearestPlayer: (() => { id: string; name: string } | null) | null = null;
-  const treasureMaps = zone ? new TreasureMaps({
+  const treasureMaps = new TreasureMaps({
     notice: (msg) => notice(msg),
     here: () => (inSindr ? toGlobal(controller.position, LEGACY_SINDR_ORIGIN)
       : homeTown ? { x: controller.position.x, z: controller.position.z, zone: homeTown.zone } : null),
@@ -910,7 +870,7 @@ async function main(): Promise<void> {
     // Rumours and maps on chain are paid for and read from the player's own wallet.
     chain: () => (playingOnline ? chainSession() : Promise.resolve(null)),
     nearby: () => nearestPlayer?.() ?? null,
-  }, params.get('maps') === 'sample' ? sampleMaps() : []) : null;
+  }, params.get('maps') === 'sample' ? sampleMaps() : []);
   cleanup.push(() => treasureMaps?.dispose());
   input.onMapsToggle = () => treasureMaps?.toggle();
   // H drinks a potion from the satchel: the health comes back at once, and the drinker stands open for a moment.
@@ -933,7 +893,7 @@ async function main(): Promise<void> {
   if (params.get('maps') === 'sample' && params.has('mapsOpen')) treasureMaps?.open();
   // Offline nothing is held, so every plot stands free; ?plots=sample shows a settled field to look at.
   if (fieldZone && ourField && !playingOnline) fieldZone.plots.show(params.get('plots') === 'sample' ? samplePlots(ourField) : freePlotViews(ourField));
-  const forgeStation = zone && (inSindr || inField) ? new ForgeStation(inField ? fieldOfSindr.zone : 'sindr', {
+  const forgeStation = (inSindr || inField) ? new ForgeStation(inField ? fieldOfSindr.zone : 'sindr', {
     extraPlace: (hero) => landStation?.forgeHere(hero) ?? null,
     notice: (msg) => notice(msg),
     strikeSound: (clean) => sound.playImpact(false, clean),
@@ -1060,7 +1020,7 @@ async function main(): Promise<void> {
     const map = lifeSystem?.townManager.map, i = map?.nearest(at, reach);
     return map && i != null ? new Vector3(map.x[i]!, map.y[i]!, map.z[i]!) : null;
   };
-  const streetChallenges = zone && inSindr && !playingOnline ? new StreetChallenges({
+  const streetChallenges = inSindr && !playingOnline ? new StreetChallenges({
     spawnVillain: (at) => fight.spawnVillain(at, 'robber', 100),
     villainsReady: () => fight.villainsReady,
     enemies: () => fight.enemies,
@@ -1077,7 +1037,7 @@ async function main(): Promise<void> {
     say: (speaker, concept) => villainSay(speaker, concept),
   }) : null;
   let deserterBand: ClientDeserterBand | null = null;
-  if (zone && inSindr && !playingOnline) {
+  if (inSindr && !playingOnline) {
     villains.then((template) => {
       robberGang = new ClientRobberGang({
         onAlert: (msg) => notice(msg),
@@ -1230,14 +1190,14 @@ async function main(): Promise<void> {
   const hudLine = (text: string, ms: number): void => {
     fightHud.say(text);
     clearTimeout(hudClear);
-    hudClear = setTimeout(() => { if (fight.heroAlive && !fight.isVictory) fightHud.say(''); }, ms);
+    hudClear = setTimeout(() => { if (fight.heroAlive) fightHud.say(''); }, ms);
   };
   const notice = (text: string): void => {
     status(text);
     hudLine(text, 1600);
   };
-  const shrineState = new ShrineState({ onNotice: notice, onChange: (lit) => zone?.settlements?.setLit(lit) });
-  zone?.settlements?.setLit(shrineState.lit);
+  const shrineState = new ShrineState({ onNotice: notice, onChange: (lit) => zone.settlements?.setLit(lit) });
+  zone.settlements?.setLit(shrineState.lit);
   /** In a fight, for shrines: a living foe within the stance's engage radius, as the server judges it online. */
   const heroInFight = (): boolean => fight.nearestDistance(controller.position) < balance.stance.engageRadius;
   /** The death marker follows the pile the server made: the outlaw holding it while he lives, else the pile. */
@@ -1274,7 +1234,7 @@ async function main(): Promise<void> {
   };
   // Loot, the market stalls and death drops, held by the server. Sindr is an IGNIS town.
   let knownFlags: number | null = null;
-  townEconomy = zone ? new TownEconomy(scene, physics.world, hereZone,
+  townEconomy = new TownEconomy(scene, physics.world, hereZone,
     homeTown ? homeTown.nation : inCity || inHollow || wildsPlace === 'chromara' && inWilds ? 'CHROMARA' : inWilds && wildsCrowd ? wildsCrowd : 'IGNIS', {
     notice,
     standingChanged: (s) => {
@@ -1301,7 +1261,7 @@ async function main(): Promise<void> {
       fight.setHeroArmour(worn.armour);
     },
     nightness: () => nightness.value,
-  }) : null;
+  });
   cleanup.push(() => townEconomy?.dispose());
   /**
    * Works out the fighting style from what the hero fights with and whether they bend. It never draws the
@@ -1330,7 +1290,6 @@ async function main(): Promise<void> {
   }
 
   const homeMenu = new HomeMenu({
-    inTown,
     zone: hereZone,
     getCharacterState: () => ({ element: kitElement, isDim, tier: fight.tier }),
     onOpenPicker: () => picker?.open(true),
@@ -1342,7 +1301,7 @@ async function main(): Promise<void> {
     // The world map's own picture is painted to one look; IGNIS's finer bake laid over it read as a pasted tile.
     getPlaceName: () => {
       if (inHollow) return 'The Hollow / Beneath Chromara';
-      if (!walkScene) return inTown ? 'Sindr / IGNIS Nation' : 'Combat Arena';
+      if (!walkScene) return 'Sindr / IGNIS Nation';
       const at = sceneToWorld(walkScene, controller.position.x, controller.position.y, controller.position.z), here = whereabouts(at.x, at.z);
       return `${here.name} / ${here.region}`;
     },
@@ -1391,7 +1350,7 @@ async function main(): Promise<void> {
   homeMenu.mountControls(controls!);
 
   let nationIntro: NationIntroFlow | null = null;
-  if (zone && lifeSystem && inSindr) {
+  if (lifeSystem && inSindr) {
     storyMission = new MissionFlow({
       scene, loaders: assets, controller, notice,
       accountDrawing: account => {
@@ -1414,7 +1373,7 @@ async function main(): Promise<void> {
     });
     cleanup.push(() => storyMission?.dispose());
   }
-  if (zone && lifeSystem && homeTown) {
+  if (lifeSystem && homeTown) {
     homeDesk = new HomeRegistrar({
       scene, loaders: assets, controller, town: homeTown, notice,
       accountDrawing: account => {
@@ -1434,7 +1393,7 @@ async function main(): Promise<void> {
     cleanup.push(() => homeDesk?.dispose());
   }
   cleanup.push(() => nationIntro?.dispose());
-  if (zone && inCity) {
+  if (inCity) {
     cityMission = new CityMission({
       scene, loaders: assets, controller, notice,
       changed: snapshot => { applyTier(snapshot.tier); void townEconomy?.refresh(); },
@@ -1474,7 +1433,7 @@ async function main(): Promise<void> {
   // The master walks up once the player can see the street: the loader has handed over and the Draw is closed.
   // The Drawing is applied first (its handler was registered earlier), so the intro gets the drawn nation's master.
   const startNationIntro = async (): Promise<void> => {
-    if (!zone || !lifeSystem || !storyMission || params.has('skipIntro')) return;
+    if (!lifeSystem || !storyMission || params.has('skipIntro')) return;
     const life = lifeSystem, mission = storyMission;
     await openingClosed;
     await mission.ready;
@@ -1514,7 +1473,7 @@ async function main(): Promise<void> {
   // A home town's newcomer: their own master trains them where they woke, as Brandr does in Sindr, and the first walk
   // ends at the town's registrar before the east arch, with the sign-in and the first level.
   const startHomeIntro = async (): Promise<void> => {
-    if (!zone || !lifeSystem || !homeTown || !homeDesk || params.has('skipIntro')) return;
+    if (!lifeSystem || !homeTown || !homeDesk || params.has('skipIntro')) return;
     const life = lifeSystem, town = homeTown, desk = homeDesk;
     await openingClosed;
     await desk.ready;
@@ -1547,7 +1506,7 @@ async function main(): Promise<void> {
   const townMaster = getNationIntroConfig(homeTown ? homeTown.nation : 'IGNIS').master;
   const masterAt = homeTown ? homeAnchor(homeTown, 'master_post') : null;
   const masterPostAt = masterAt ? { x: masterAt.x, z: masterAt.z, facing: masterAt.yaw ?? 0 } : townMaster.post;
-  if (zone && lifeSystem && (inSindr || inHome) && masterPostAt) {
+  if (lifeSystem && (inSindr || inHome) && masterPostAt) {
     const life = lifeSystem;
     masterPost = new MasterPost({
       scene, loaders: assets, nation: homeTown ? homeTown.nation : 'IGNIS', master: { ...townMaster, post: masterPostAt }, voices: life.voices, memory: life.dialogueMemory.speech,
@@ -1861,7 +1820,7 @@ async function main(): Promise<void> {
           // Slash wave
           bending.spawnSlashWave(controller.position, controller.facing, heroElement, action === 'heavy' || action === 'dash');
           sound.playFireBurst(0.25);
-          // IGNIS fire spews out into the arena on weapon swings!
+          // IGNIS fire spews out on weapon swings!
           if (heroElement === 'IGNIS') {
             const forward = new Vector3(Math.sin(controller.facing), 0, Math.cos(controller.facing));
             const spewPos = controller.position.clone().addScaledVector(forward, action === 'heavy' ? 2.2 : 1.6);
@@ -2034,12 +1993,12 @@ async function main(): Promise<void> {
           shoulderCamera.yaw = facing + Math.PI;
         }
       },
-      clock: zone?.clock,
+      clock: zone.clock,
     }, {
       server: getServerUrl(),
-      zone: inHollow ? 'hollow' : inField ? fieldOfSindr.zone : homeTown ? homeTown.zone : inCity ? 'chromara' : inWilds ? 'wilds' : inTown && !params.has('legacyEast')
+      zone: inHollow ? 'hollow' : inField ? fieldOfSindr.zone : homeTown ? homeTown.zone : inCity ? 'chromara' : inWilds ? 'wilds' : !params.has('legacyEast')
         ? regionFor(toGlobal({ x: SINDR_SPAWN.x, y: 0, z: SINDR_SPAWN.z }, LEGACY_SINDR_ORIGIN)).id
-        : inTown ? 'sindr' : 'arena',
+        : 'sindr',
       token: getStoredAuthToken(),
       element: kitElement, role: isDim ? 'Hush' : 'Shaper', lag: lagMs / 1000,
       forcedCarry: forcedCarry ?? undefined,
@@ -2097,34 +2056,28 @@ async function main(): Promise<void> {
   }
   // --- End online ---
 
-  if (zone) {
-    loader.setProgress(0.80, 'Lighting the braziers');
-    await Promise.all([zone.ready, bending.ready, lifeSystem?.ready]);
-    if (disposed) return;
-    loader.setProgress(0.92, 'Warming the world');
-    const warming = zone.warm(scene, (p) => {
-      loader.setProgress(0.92 + p * 0.07, 'Warming the world');
-    });
-    // Under the opening the film hides the warming, however long it takes. With nothing over the loader (a page
-    // opened after the Draw, a reload) the town opens after a few seconds and the rest warms on as it plays: a
-    // whole nation's land can take a slow card far longer than anyone should watch a loader for.
-    const covered = !!document.getElementById('opening-overlay');
-    warming.catch((error: unknown) => console.error('Warming the world failed:', error));
-    await (covered ? warming : Promise.race([warming, new Promise<void>(resolve => setTimeout(resolve, UNCOVERED_WARM_MS))]));
-    if (disposed) return;
-  } else {
-    loader.setProgress(0.85, 'Lighting the braziers');
-    await bending.ready;
-    loader.setProgress(0.92, 'Attuning the elements');
-  }
-  loader.setProgress(1.0, zone ? `${townName} is ready` : 'The arena is ready');
+  loader.setProgress(0.80, 'Lighting the braziers');
+  await Promise.all([zone.ready, bending.ready, lifeSystem?.ready]);
+  if (disposed) return;
+  loader.setProgress(0.92, 'Warming the world');
+  const warming = zone.warm(scene, (p) => {
+    loader.setProgress(0.92 + p * 0.07, 'Warming the world');
+  });
+  // Under the opening the film hides the warming, however long it takes. With nothing over the loader (a page
+  // opened after the Draw, a reload) the town opens after a few seconds and the rest warms on as it plays: a
+  // whole nation's land can take a slow card far longer than anyone should watch a loader for.
+  const covered = !!document.getElementById('opening-overlay');
+  warming.catch((error: unknown) => console.error('Warming the world failed:', error));
+  await (covered ? warming : Promise.race([warming, new Promise<void>(resolve => setTimeout(resolve, UNCOVERED_WARM_MS))]));
+  if (disposed) return;
+  loader.setProgress(1.0, `${townName} is ready`);
   resetTime();
   button.disabled = false;
-  button.textContent = zone ? `Enter ${townName}` : 'Enter the arena';
+  button.textContent = `Enter ${townName}`;
   status('');
   panel.hidden = true;
   loader.ready();
-  if (zone) void bringInLater().catch((error: unknown) => console.error('Loading after play failed:', error));
+  void bringInLater().catch((error: unknown) => console.error('Loading after play failed:', error));
 
   /**
    * What the town needs after the first street, in order: the rest of the crowd (an empty street shows),
@@ -2132,7 +2085,6 @@ async function main(): Promise<void> {
    * drawing before it shows.
    */
   async function bringInLater(): Promise<void> {
-    if (!zone) return;
     await lifeSystem?.bringInRest().catch((error: unknown) => console.error('Townsfolk failed to load:', error));
     if (disposed) return;
     try {
@@ -2163,7 +2115,7 @@ async function main(): Promise<void> {
       masterName: getNationIntroConfig(kitElement).master.name, trained: (storyMission ?? homeDesk)?.trainingReady ?? false,
       ...(homeTown ? { registrarAt: homeTown.archName } : {}),
     }),
-    hidden: () => !!document.getElementById('opening-overlay') || !zone
+    hidden: () => !!document.getElementById('opening-overlay')
       || ((nationIntro?.isRunning ?? false) && nationIntro?.step !== 'active_mission'),
   });
   missionTracker.mountJournal(homeMenu.journal);
@@ -2272,9 +2224,9 @@ async function main(): Promise<void> {
         sword.forceSheathe();
       }
     }
-    // The arena always fights; in the world the shoulder view comes with a drawn weapon, a move, a hit or a villain close by.
+    // The shoulder view comes with a drawn weapon, a move, a hit or a villain close by.
     const hurtRecently = performance.now() - hurtAt < balance.stance.calmAfterSeconds * 1000;
-    const bareReady = fightingStyle !== 'weapon' && (!zone || fight.nearestDistance(controller.position) < balance.stance.engageRadius);
+    const bareReady = fightingStyle !== 'weapon' && fight.nearestDistance(controller.position) < balance.stance.engageRadius;
     shoulderCamera.fight = (sword.engaged || bareReady || combat.current !== null || hurtRecently) ? 1 : 0;
     // Three or more foes close and fighting: the fight view pulls out wide.
     const hx = controller.position.x, hz = controller.position.z;
@@ -2285,56 +2237,52 @@ async function main(): Promise<void> {
       combat.reset();
       sustain.reset();
       fightHud.say('');
-      if (zone) {
-        // A death inside a story fight wakes at its checkpoint; anywhere else, at the nearest lit shrine.
-        const checkpoint = storyMission?.checkpoint;
-        const spot = checkpoint ? { ...checkpoint, facing: SPAWN.facing } : inHollow ? { ...HOLLOW_SPAWN, y: 0.1 } : inField ? { ...ASHFIELD_SPAWN, y: 0.1 } : inCity ? CHROMARA_SPAWN : inWilds ? townSpawn : shrineState.wakeSpot(fallPosition ?? controller.position);
-        controller.place(spot.x, spot.y, spot.z);
-        controller.facing = spot.facing;
-        shoulderCamera.yaw = spot.facing + Math.PI;
-      }
+      // A death inside a story fight wakes at its checkpoint; anywhere else, at the nearest lit shrine.
+      const checkpoint = storyMission?.checkpoint;
+      const spot = checkpoint ? { ...checkpoint, facing: SPAWN.facing } : inHollow ? { ...HOLLOW_SPAWN, y: 0.1 } : inField ? { ...ASHFIELD_SPAWN, y: 0.1 } : inCity ? CHROMARA_SPAWN : inWilds ? townSpawn : shrineState.wakeSpot(fallPosition ?? controller.position);
+      controller.place(spot.x, spot.y, spot.z);
+      controller.facing = spot.facing;
+      shoulderCamera.yaw = spot.facing + Math.PI;
     }
     shrineState.update(delta, controller.position, heroInFight(), playingOnline);
     if (!picking) nationalEncounters?.update(delta, controller.position, nightness.value);
-    if (zone) {
-      streetChallenges?.update(delta, controller.position, alive, controller.facing);
+    streetChallenges?.update(delta, controller.position, alive, controller.facing);
 
-      // --- [creatures: outlaw encounter evaluation in Sindr] ---
-      if (robberGang && alive) {
-        const isNight = nightness.value >= NIGHT_FROM;
-        const hour = isNight ? 23 : 14;
-        const zoneType = sindrStreet(controller.position.x, controller.position.z);
+    // --- [creatures: outlaw encounter evaluation in Sindr] ---
+    if (robberGang && alive) {
+      const isNight = nightness.value >= NIGHT_FROM;
+      const hour = isNight ? 23 : 14;
+      const zoneType = sindrStreet(controller.position.x, controller.position.z);
 
-        const quarry: Quarry = {
-          position: controller.position,
-          alive: fight.heroAlive,
-        };
+      const quarry: Quarry = {
+        position: controller.position,
+        alive: fight.heroAlive,
+      };
 
-        const sentryDistance = sindrSentryDistance(controller.position.x, controller.position.z);
-        const sentryNearShrine = sentryDistance < 25;
+      const sentryDistance = sindrSentryDistance(controller.position.x, controller.position.z);
+      const sentryNearShrine = sentryDistance < 25;
 
-        const senses: OutlawSenses = {
-          playerCarry: {
-            accountId: 'player_hero',
-            chroma: carried().chroma,
-            satchelWeight: carried().weight,
-          },
-          playerLocation: {
-            x: controller.position.x,
-            z: controller.position.z,
-            zoneType,
-          },
-          timeOfDay: isNight ? 'night' : 'day',
-          hour,
-          sentriesNear: sentryNearShrine,
-          sentryDistance,
-        };
+      const senses: OutlawSenses = {
+        playerCarry: {
+          accountId: 'player_hero',
+          chroma: carried().chroma,
+          satchelWeight: carried().weight,
+        },
+        playerLocation: {
+          x: controller.position.x,
+          z: controller.position.z,
+          zoneType,
+        },
+        timeOfDay: isNight ? 'night' : 'day',
+        hour,
+        sentriesNear: sentryNearShrine,
+        sentryDistance,
+      };
 
-        if (zoneType === 'road_out_of_town' && deserterBand) {
-          deserterBand.update(delta, quarry, senses.playerCarry, senses.playerLocation);
-        } else {
-          robberGang.update(delta, quarry, senses);
-        }
+      if (zoneType === 'road_out_of_town' && deserterBand) {
+        deserterBand.update(delta, quarry, senses.playerCarry, senses.playerLocation);
+      } else {
+        robberGang.update(delta, quarry, senses);
       }
     }
     hero.sword.updateMatrixWorld(true);
@@ -2352,7 +2300,7 @@ async function main(): Promise<void> {
     if (!sustain.canRun) wish.running = false;
     // In the Hollow's flood everyone but the Aques wades.
     const speedMultiplier = (isLit ? 1.25 : 1.0) * (bend.windskiffActive ? 1.85 : 1.0) * (bossFight?.slowFor(isDim ? null : kitElement) ?? 1);
-    const groundReady = zone?.groundStep(controller) ?? true;
+    const groundReady = zone.groundStep(controller) ?? true;
     // Locked on, the body keeps its chest to the target while the feet carry it any way.
     const lockAt = shoulderCamera.lockTarget;
     const facingLock = lockAt
@@ -2534,15 +2482,7 @@ async function main(): Promise<void> {
     bending.update(delta, drawn, camera);
     scene.userData.cameraQuaternion = camera.quaternion;
     elementFx.update(delta);
-    fight.draw(picking ? 0 : animDelta, alpha, controller.position);
-    const roundInfo: RoundHudInfo = {
-      round: fight.currentRoundNumber,
-      totalRounds: fight.totalRounds,
-      target: fight.roundVillainTarget,
-      remaining: fight.villainsRemaining,
-      isVictory: fight.isVictory,
-      intermission: fight.intermissionRemaining,
-    };
+    fight.draw(picking ? 0 : animDelta, alpha);
     fightHud.update(
       delta,
       fight.heroHealth,
@@ -2553,7 +2493,6 @@ async function main(): Promise<void> {
       sword.armed,
       lockedEnemy,
       heroElement,
-      zone ? undefined : roundInfo,
       fightingStyle,
       isDim,
       shoulderCamera.fight > 0,
@@ -2566,7 +2505,7 @@ async function main(): Promise<void> {
     fightHud.setBending(bend.meter, bend.max, bend.weakBelow, supply);
     comboCount.tick(delta);
     fightHud.setCombo(comboCount.count, comboCount.named, comboCount.showing);
-    fightHud.setPurse(zone ? (forcedCarry ?? townEconomy?.carried?.chroma ?? null) : null, forcedCarry === null ? townEconomy?.purseNote : undefined);
+    fightHud.setPurse(forcedCarry ?? townEconomy?.carried?.chroma ?? null, forcedCarry === null ? townEconomy?.purseNote : undefined);
     shoulderCamera.update(drawn, delta, reducedMotion.matches);
     nationIntro?.applyCamera(camera, delta, reducedMotion.matches);
     if (shotCamera) { camera.position.set(shotCamera[0]!, shotCamera[1]!, shotCamera[2]!); camera.lookAt(shotCamera[3]!, shotCamera[4]!, shotCamera[5]!); }
@@ -2604,21 +2543,19 @@ async function main(): Promise<void> {
     });
     sound.update(delta, camera, controller, fight.enemies, sword, {
       heroSteps: hero.anim.takeLanded(),
-      ...(zone ? {
-        minute: zone.clock.minute,
-        playerPos: controller.position,
-        surfaceAt: (p: { x: number; y: number; z: number }) => zone.surfaceAt(p.x, p.y, p.z),
-        market: zone.sounds.market,
-        forge: zone.sounds.forge,
-        people: lifeSystem?.townManager.townsfolk,
-      } : {}),
+      minute: zone.clock.minute,
+      playerPos: controller.position,
+      surfaceAt: (p: { x: number; y: number; z: number }) => zone.surfaceAt(p.x, p.y, p.z),
+      market: zone.sounds.market,
+      forge: zone.sounds.forge,
+      people: lifeSystem?.townManager.townsfolk,
     });
     fps?.tick();
     // Under the opening nobody sees the world: twice a second keeps it warm under the film, never under the Drawing.
     const covering = (opening as OpeningFlow | null)?.covering ?? null;
     if (!covering || (covering === 'film' && now - lastCoveredRender >= 500)) {
       if (covering) lastCoveredRender = now;
-      arena.render();
+      zone.render();
     }
   });
 }

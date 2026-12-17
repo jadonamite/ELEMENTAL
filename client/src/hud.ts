@@ -4,15 +4,6 @@ import { type Health } from '../../shared/src/index.js';
 
 import type { Enemy } from './enemy.js';
 
-export interface RoundHudInfo {
-  round: number;
-  totalRounds: number;
-  target: number;
-  remaining: number;
-  isVictory: boolean;
-  intermission: number;
-}
-
 interface DamagePopup {
   el: HTMLDivElement;
   pos: Vector3;
@@ -45,9 +36,6 @@ export class FightHud {
   private chroma: number | null = null;
   private purseKey = '';
   private standing = { redFlags: 0, hasBounty: false };
-  private readonly roundTracker: HTMLDivElement;
-  private readonly roundTitle: HTMLSpanElement;
-  private readonly roundSub: HTMLSpanElement;
   private readonly lockReticle: HTMLDivElement;
   private readonly bars = new Map<Enemy, HTMLDivElement>();
   private damagePopups: DamagePopup[] = [];
@@ -63,10 +51,6 @@ export class FightHud {
     this.root = document.createElement('div');
     this.root.id = 'fight-hud';
     this.root.innerHTML =
-      '<div class="round-tracker">' +
-      '<span class="round-title">ROUND 1/8</span>' +
-      '<span class="round-sub">1 Villain • Remaining: 1</span>' +
-      '</div>' +
       '<div class="hud-purse" hidden>' +
       `<button type="button" class="purse-coin" aria-label="Open satchel (I)" title="Open satchel (I)"><img src="${ART}/coin.png" alt=""><b class="coin-amount" aria-label="CHROMA">0</b><span class="coin-incoming" hidden></span></button>` +
       '<div class="purse-flags" role="status"></div>' +
@@ -93,9 +77,6 @@ export class FightHud {
     this.root.classList.toggle('debug', this.debug);
     document.body.appendChild(this.root);
 
-    this.roundTracker = this.root.querySelector('.round-tracker')!;
-    this.roundTitle = this.root.querySelector('.round-title')!;
-    this.roundSub = this.root.querySelector('.round-sub')!;
     this.heroFill = this.root.querySelector('.fill')!;
     this.heroTrail = this.root.querySelector('.trail')!;
     this.heroScars = this.root.querySelector('.scars')!;
@@ -153,7 +134,7 @@ export class FightHud {
   }
 
   /**
-   * Coin the player carries, or null where there is no purse (the arena, offline without a sign-in). A wallet
+   * Coin the player carries, or null where there is no purse (offline without a sign-in). A wallet
    * player's purse is sealed on chain: while it is still being read here it shows as pending, and coin the
    * town has sent that has not reached it yet shows beside it as on its way.
    */
@@ -242,7 +223,6 @@ export class FightHud {
     isArmed = false,
     lockedEnemy: Enemy | null = null,
     element = 'IGNIS',
-    roundInfo?: RoundHudInfo,
     fightingStyle: 'weapon' | 'bare_hands' | 'legs' | 'bending' = 'weapon',
     isDim = false,
     inFight = true,
@@ -254,25 +234,6 @@ export class FightHud {
     this.stanceBadge.textContent = fightingStyle === 'weapon' ? (isArmed ? 'Blade drawn' : 'Blade')
       : fightingStyle === 'legs' ? 'Kicks' : fightingStyle === 'bare_hands' ? 'Hands' : 'Bending';
     this.stanceBadge.className = 'stance-badge';
-
-    // Update round tracker; open zones have no rounds.
-    this.roundTracker.style.display = roundInfo ? '' : 'none';
-    if (roundInfo) {
-      if (roundInfo.isVictory) {
-        this.roundTracker.className = 'round-tracker victory';
-        this.roundTitle.textContent = 'VICTORY';
-        this.roundSub.textContent = 'All waves cleared';
-      } else if (roundInfo.intermission > 0) {
-        this.roundTracker.className = 'round-tracker intermission';
-        this.roundTitle.textContent = `ROUND ${roundInfo.round} CLEARED`;
-        this.roundSub.textContent = `Next Wave (${roundInfo.target} Villains) in ${roundInfo.intermission.toFixed(1)}s`;
-      } else {
-        this.roundTracker.className = 'round-tracker';
-        this.roundTitle.textContent = `ROUND ${roundInfo.round}/${roundInfo.totalRounds}`;
-        const plural = roundInfo.target === 1 ? 'Villain' : 'Villains';
-        this.roundSub.textContent = `${roundInfo.target} ${plural} • Remaining: ${roundInfo.remaining}`;
-      }
-    }
 
     const share = hero.current / hero.maximum;
     const scars = hero.scars ?? 0;

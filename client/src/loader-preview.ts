@@ -5,7 +5,6 @@ import { LOADER_PICTURES, loaderPictureDetails } from './ui/loader-pictures.js';
 
 let activePlateIndex = 0;
 let activeProgress = 0.15;
-let activeDestination: 'town' | 'arena' = 'town';
 let activeLoader: Loader | null = null;
 let animationTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -35,7 +34,6 @@ function mountLoader(): void {
   const picturePath = `/assets/ui/loader/pictures/${plateId}.webp`;
 
   activeLoader = new Loader({
-    destination: activeDestination,
     picture: picturePath,
     onEnter: () => {
       console.log('Loader onEnter triggered');
@@ -92,18 +90,6 @@ function setupControls(): void {
   });
   selectLabel.appendChild(select);
   bar.appendChild(selectLabel);
-
-  // Destination Toggle
-  const destBtn = document.createElement('button');
-  destBtn.type = 'button';
-  destBtn.textContent = 'Dest: Town';
-  destBtn.style.cssText = 'background: #2a2b27; color: #efede7; border: 1px solid #60615d; border-radius: 4px; padding: 3px 8px; cursor: pointer;';
-  destBtn.addEventListener('click', () => {
-    activeDestination = activeDestination === 'town' ? 'arena' : 'town';
-    destBtn.textContent = `Dest: ${activeDestination === 'town' ? 'Town' : 'Arena'}`;
-    mountLoader();
-  });
-  bar.appendChild(destBtn);
 
   // Progress Slider
   const sliderLabel = document.createElement('label');

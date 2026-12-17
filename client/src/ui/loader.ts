@@ -13,13 +13,11 @@ export interface Hint {
   text: string;
   action?: ControlAction;
   element: Element | null;
-  where: Array<'town' | 'arena'>;
   minSeconds?: number;
   source?: string;
 }
 
 export interface LoaderOptions {
-  destination: 'town' | 'arena';
   /** The place being loaded, as the screen names it ("Rauk", "the Hollow"); Sindr when a town gives none. */
   place?: string | undefined;
   onEnter: () => void;
@@ -113,14 +111,12 @@ export class Loader {
 
   constructor(options: LoaderOptions) {
     this.onEnter = options.onEnter;
-    this.hints = (hintData.hints as Hint[]).filter(h => h.where.includes(options.destination));
+    this.hints = hintData.hints as Hint[];
     this.device = window.matchMedia?.('(pointer: coarse)').matches ||
       (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) ? 'touch' : 'desktop';
-    const place = options.destination === 'town' ? options.place?.trim() || 'Sindr' : 'The arena';
+    const place = options.place?.trim() || 'Sindr';
     const destination = place.charAt(0).toUpperCase() + place.slice(1);
-    const backdropSrc = options.destination === 'arena'
-      ? '/assets/ui/loader/backgrounds/concept-volcano-road.webp'
-      : '/assets/ui/loader/backgrounds/concept-market-canal.webp';
+    const backdropSrc = '/assets/ui/loader/backgrounds/concept-market-canal.webp';
     const picture = options.picture ?? nextLoaderPicture();
     const plate = loaderPictureDetails(picture);
     const diagramSeed = Number(plate.number) * 7919;

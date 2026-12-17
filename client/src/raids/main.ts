@@ -98,9 +98,9 @@ async function main(): Promise<void> {
   const assets = loaders(stage.renderer);
   const [hero, template] = await Promise.all([loadHero(assets), loadEnemyTemplate(assets)]);
   scene.add(hero.model);
-  const controller = new HeroController(world, HALL.spawn, undefined, false);
+  const controller = new HeroController(world, HALL.spawn);
   controller.facing = HALL.spawn.facing;
-  const shoulder = new ShoulderCamera(camera, world, false);
+  const shoulder = new ShoulderCamera(camera, world);
   shoulder.yaw = controller.facing + Math.PI;
   const enterBtn = h('button', { class: 'raid-btn', type: 'button', hidden: true }, 'Play');
   layer.append(enterBtn);
@@ -141,7 +141,6 @@ async function main(): Promise<void> {
       if (killed) shoulder.killCloseUp();
     },
   }, makeFoe);
-  fight.stopWaves();
   const combat = new Combat(hero.anim, (m) => fight.ready(m, false), (m, at) => { fight.startMove(m, at, false); });
   const sword = new SwordStance(hero);
   let style: FightingStyle = 'weapon';
@@ -387,7 +386,7 @@ async function main(): Promise<void> {
     for (const g of gates.values()) { g.mesh.removeFromParent(); world.removeCollider(g.collider, false); }
     gates.clear();
     run = null;
-    if (!fight.heroAlive) { fight.reviveHero(); fight.stopWaves(); fight.dispose(); combat.reset(); }
+    if (!fight.heroAlive) { fight.reviveHero(); fight.dispose(); combat.reset(); }
     showHall();
     teleportHero(HALL.salvage.x - 2.5, HALL.salvage.z, Math.PI / 2);
     ending = false;
@@ -542,7 +541,7 @@ async function main(): Promise<void> {
     }
     hero.anim.update(delta);
     sword.update(delta);
-    fight.draw(paused ? 0 : delta, alpha, controller.position);
+    fight.draw(paused ? 0 : delta, alpha);
     for (const a of allies.values()) a.draw(paused ? 0 : delta, alpha);
     for (const f of figures.values()) f.update(delta);
 
@@ -616,7 +615,7 @@ async function main(): Promise<void> {
       boardTimer -= delta;
       if (boardTimer <= 0 && !counter.isOpen) { boardTimer = 2.5; void refresh().catch(() => null); }
     }
-    if (reviveIn < 1e8 && reviveIn > 0 && (reviveIn -= delta) <= 0) { fight.reviveHero(); fight.stopWaves(); combat.reset(); }
+    if (reviveIn < 1e8 && reviveIn > 0 && (reviveIn -= delta) <= 0) { fight.reviveHero(); combat.reset(); }
 
     // Party frame: players, then hired fighters.
     const rows = [{ name, tag: 'you', hp: fight.heroHealth.current, max: fight.heroHealth.maximum, fighter: false, out: alive ? null : 'down' }];
@@ -656,7 +655,7 @@ async function main(): Promise<void> {
     nearSpot = null;
     if (!paused) for (const s of spots()) if (Math.hypot(controller.position.x - s.at.x, controller.position.z - s.at.z) < s.r) { nearSpot = s; break; }
     prompt.set(nearSpot?.text ?? null);
-    fightHud.update(delta, fight.heroHealth, fight.enemies, camera, balance.enemy.healthBarHeight, false, sword.armed, locked, 'IGNIS', undefined, style, false);
+    fightHud.update(delta, fight.heroHealth, fight.enemies, camera, balance.enemy.healthBarHeight, false, sword.armed, locked, 'IGNIS', style, false);
     shoulder.update(drawn, delta, reduced.matches);
     threatArrows.update(controller.position, fight.enemies, camera);
     stage.focus.copy(drawn);

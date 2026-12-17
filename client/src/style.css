@@ -73,45 +73,6 @@ body.playing #hero-hud { opacity: 0; pointer-events: none; }
 
 /* Fight HUD: quiet until something happens. */
 #fight-hud { position: fixed; inset: 0; pointer-events: none; }
-.round-tracker {
-  position: absolute;
-  top: max(var(--space-6), env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  background: rgb(14 12 10 / 0.85);
-  border: 1px solid rgb(214 170 110 / 0.45);
-  border-radius: var(--radius-sm);
-  padding: 8px 24px;
-  box-shadow: 0 4px 20px rgb(0 0 0 / 0.7);
-  backdrop-filter: blur(4px);
-  text-align: center;
-}
-.round-tracker.intermission {
-  border-color: #ffd040;
-  box-shadow: 0 0 16px rgb(255 208 64 / 0.35);
-}
-.round-tracker.victory {
-  border-color: #22ee88;
-  box-shadow: 0 0 24px rgb(34 238 136 / 0.4);
-}
-.round-title {
-  font: var(--font-weight-bold) var(--font-size-base)/1 var(--font-family-display);
-  letter-spacing: var(--letter-spacing-widest);
-  color: rgb(246 238 226);
-  text-transform: uppercase;
-}
-.round-tracker.intermission .round-title { color: #ffd040; }
-.round-tracker.victory .round-title { color: #22ee88; }
-.round-sub {
-  font: var(--font-size-xs)/1 var(--font-family-body);
-  letter-spacing: var(--letter-spacing-wide);
-  color: rgb(200 185 170);
-  text-transform: uppercase;
-}
 .combat-status {
   display: flex;
   gap: var(--space-2);

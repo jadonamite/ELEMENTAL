@@ -91,7 +91,6 @@ export class ClientDeserterBand {
         this.space.standOff(this.feet, angle, spawnDist, new Vector3()),
         member.maxHealth,
         kind,
-        false,
         member.id,
       );
 
