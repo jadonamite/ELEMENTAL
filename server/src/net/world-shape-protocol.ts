@@ -1,7 +1,4 @@
-import type { Frame, Solids } from '../generated/world-shape.js';
-
-/** Every cell the builder indexes: the whole IGNIS nation (63 x 71 cells of 256 m) with four cells to spare. */
-export const CELL_RANGE = { x0: -4, x1: 66, z0: -4, z1: 74 } as const;
+import type { Frame, SceneName, Solids } from '../generated/world-shape.js';
 
 /** Index entries per message: few enough that receiving one never holds up the game loop more than a millisecond or two. */
 export const INDEX_PART = 400;
@@ -13,9 +10,11 @@ export const INDEX_PART = 400;
  */
 export type IndexEntry = [cell: string, id: string, cells?: string[]];
 
-export type BuilderRequest = { id: string };
+/** Index a scene (once), or build one piece of any scene indexed so far (piece ids are unique across scenes). */
+export type BuilderRequest = { kind: 'scene'; scene: SceneName } | { kind: 'build'; id: string };
 export type BuilderReply =
-  | { kind: 'index-part'; source: string; entries: IndexEntry[] }
-  | { kind: 'index'; frame: Frame }
+  | { kind: 'index-part'; scene: SceneName; source: string; entries: IndexEntry[] }
+  | { kind: 'index'; scene: SceneName; frame: Frame }
+  | { kind: 'index-failed'; scene: SceneName; reason: string }
   | { kind: 'solids'; id: string; solids: Solids }
   | { kind: 'failed'; id: string; reason: string };

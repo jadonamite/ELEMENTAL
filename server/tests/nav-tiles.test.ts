@@ -56,6 +56,35 @@ test("online, Sindr's region room walks the same map: the same tiles, its routes
   } finally { sindr.dispose(); online.dispose(); rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("Keld's room walks Keld's own map: a route out of the town goes through the Harbor Gate, kept in Keld's folder", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nav-'));
+  const nav = await NavTiles.forZone('keld', { dir });
+  assert.ok(nav);
+  try {
+    // Inside by the east wall and outside it, north of the gate (the wall runs x 92 to 95; the gate at z 0, 9 m wide).
+    const from = { x: 80, y: 0.2, z: 30 }, to = { x: 100, y: 0.2, z: 30 };
+    await nav.settle([from, to]);
+    const route = nav.routes.route(from, to);
+    assert.ok(route.length >= 3, `a route with corners (${route.length})`);
+    const end = route.at(-1)!;
+    assert.ok(Math.hypot(end.x - to.x, end.z - to.z) < 1, `it reaches the player (${end.x.toFixed(1)}, ${end.z.toFixed(1)})`);
+    assert.ok(length(from, route) > 2 * 20, `round by the gate, not through the wall (${length(from, route).toFixed(1)} m)`);
+    let prev: Vec3 = from;
+    for (const q of route) {
+      // Where a leg crosses the wall's line, it does so in the gate.
+      for (const x of [92, 95]) {
+        if ((prev.x - x) * (q.x - x) >= 0) continue;
+        const z = prev.z + (q.z - prev.z) * (x - prev.x) / (q.x - prev.x);
+        assert.ok(Math.abs(z) < 4.5, `crosses the wall's line at z ${z.toFixed(2)}, in the gate`);
+      }
+      prev = q;
+    }
+    const key = readdirSync(dir)[0]!;
+    assert.ok(readdirSync(join(dir, key, 'keld')).some(f => f.endsWith('.tile')), "Keld's tiles kept in a folder of their own");
+    assert.equal(readdirSync(join(dir, key)).some(f => f.endsWith('.tile')), false, "none among Sindr's");
+  } finally { nav.dispose(); rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("robbers' routes go round Sindr's walls, built off the loop and kept on disk", async () => {
   const dir = mkdtempSync(join(tmpdir(), 'nav-'));
   const nav = await NavTiles.forZone('sindr', { dir });

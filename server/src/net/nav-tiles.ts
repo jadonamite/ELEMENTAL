@@ -10,6 +10,7 @@ import {
 } from './nav-config.js';
 import { recast, type NavMesh, type RecastModule } from './recast-api.js';
 import { roomScene } from './world-shape.js';
+import type { SceneName } from '../generated/world-shape.js';
 
 /**
  * The robbers' walk map on the game loop: a Recast navigation mesh made of 32 m tiles, loaded only near where robbers
@@ -83,7 +84,7 @@ export class NavTiles {
    */
   private constructor(private readonly R: Recast, readonly dir: string | null, private readonly key: string,
     private readonly log: (message: string) => void, readonly seed: string | null = null,
-    private readonly place: Place = { x: 0, y: 0, z: 0 }) {
+    private readonly place: Place = { x: 0, y: 0, z: 0 }, readonly scene: SceneName = 'sindr') {
     const { NavMesh, NavMeshParams, NavMeshQuery } = R;
     this.navMesh = new NavMesh();
     const params = NavMeshParams.create({ orig: { x: 0, y: 0, z: 0 }, tileWidth: NAV_TILE, tileHeight: NAV_TILE, maxTiles: NAV_MAX_TILES, maxPolys: NAV_MAX_POLYS });
@@ -107,7 +108,9 @@ export class NavTiles {
     const key = await navStoreKey();
     const store = options.dir === undefined ? NAV_STORE : options.dir;
     const seed = options.seed === undefined ? (store !== null && resolve(store) !== resolve(NAV_BUILT_IN) ? NAV_BUILT_IN : null) : options.seed;
-    return new NavTiles(R, store === null ? null : join(store, key), key, options.log ?? console.error, seed === null ? null : join(seed, key), scene.place);
+    // Sindr's tiles keep the store's top folder; every other scene's have a folder of their own in it.
+    const folder = (root: string): string => scene.scene === 'sindr' ? join(root, key) : join(root, key, scene.scene);
+    return new NavTiles(R, store === null ? null : folder(store), key, options.log ?? console.error, seed === null ? null : folder(seed), scene.place, scene.scene);
   }
 
   /** Like forZone, but never fails: without a walk map robbers walk straight, as they did before. */
@@ -197,7 +200,7 @@ export class NavTiles {
   private startWorker(): Worker {
     if (this.worker) return this.worker;
     // Bundled by scripts/bundle-world-shape.mjs into generated/, in src/ and dist/ alike.
-    const w = new Worker(new URL('../generated/nav-tiles-worker.js', import.meta.url), { workerData: { dir: this.dir, key: this.key } });
+    const w = new Worker(new URL('../generated/nav-tiles-worker.js', import.meta.url), { workerData: { dir: this.dir, key: this.key, scene: this.scene } });
     this.worker = w;
     this.workerReady = new Promise<void>((resolve, reject) => {
       w.on('message', (reply: NavReply) => {

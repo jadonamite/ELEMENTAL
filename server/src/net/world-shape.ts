@@ -4,8 +4,9 @@ import { Worker } from 'node:worker_threads';
 import { LEGACY_SINDR_ORIGIN } from '@elements/shared';
 import { balance } from './balance.js';
 import { nationalRegion } from './coordinates.js';
-import type { Frame, ShapePiece, ShapeSource, ShapeStream, Solids } from '../generated/world-shape.js';
-import type { BuilderReply } from './world-shape-protocol.js';
+import { isHomeZone } from '@elements/shared';
+import type { Frame, SceneName, ShapePiece, ShapeSource, ShapeStream, Solids } from '../generated/world-shape.js';
+import type { BuilderReply, BuilderRequest } from './world-shape-protocol.js';
 
 /**
  * The game loop's part of the world shape: the shape stream alone (server/scripts/bundle-world-shape.mjs). The rest
@@ -39,7 +40,7 @@ export function loadRapier(): Promise<void> {
 
 /**
  * Builds the world's pieces on a thread of its own, so the game loop never waits on it. One per process, shared by
- * every room on the same zone: the Sindr sources (about 1.6 s) and each piece (a ground cell is about 100 ms) are
+ * every room on the same scene: a scene's sources (Sindr's about 1.6 s) and each piece (a ground cell is about 100 ms) are
  * built there once, and the game loop only receives the finished solids.
  */
 /** Per source, in the builder's order: per cell, the pieces standing there. One object per piece, shared by its cells. */
@@ -47,46 +48,73 @@ type PieceIndex = Map<string, Map<string, ShapePiece[]>>;
 
 class ShapeBuilder {
   private readonly pending = new Map<string, { resolve(s: Solids): void; reject(e: Error): void }[]>();
-  readonly ready: Promise<{ index: PieceIndex; frame: Frame }>;
+  private readonly scenes = new Map<SceneName, { index: PieceIndex; byId: Map<string, ShapePiece>; ready: Promise<{ index: PieceIndex; frame: Frame }>;
+    resolve(v: { index: PieceIndex; frame: Frame }): void; reject(e: Error): void; done: boolean }>();
   private readonly worker: Worker;
-  private indexed = false;
+  private failed: Error | null = null;
 
   /** The builder keeps the process alive only while it owes an answer, so a test or a stopping server can exit. */
-  private idle(): void { if (this.indexed && !this.pending.size) this.worker.unref(); }
+  private idle(): void {
+    if (this.pending.size) return;
+    for (const s of this.scenes.values()) if (!s.done) return;
+    this.worker.unref();
+  }
 
   constructor() {
     // Bundled by scripts/bundle-world-shape.mjs into generated/, beside the shape, in src/ and dist/ alike.
     this.worker = new Worker(new URL('../generated/world-shape-worker.js', import.meta.url));
-    const index: PieceIndex = new Map(), byId = new Map<string, ShapePiece>();
-    this.ready = new Promise((resolve, reject) => {
-      this.worker.on('message', (reply: BuilderReply) => {
-        if (reply.kind === 'index-part') {
-          let byCell = index.get(reply.source);
-          if (!byCell) index.set(reply.source, byCell = new Map());
-          for (const [cell, id, cells] of reply.entries) {
-            let piece = byId.get(id);
-            if (!piece) byId.set(id, piece = { id, cells: cells ?? [cell] });
-            const here = byCell.get(cell);
-            if (here) here.push(piece); else byCell.set(cell, [piece]);
-          }
-          return;
+    this.worker.unref();
+    this.worker.on('message', (reply: BuilderReply) => {
+      if (reply.kind === 'index-part') {
+        const scene = this.scenes.get(reply.scene);
+        if (!scene) return;
+        let byCell = scene.index.get(reply.source);
+        if (!byCell) scene.index.set(reply.source, byCell = new Map());
+        for (const [cell, id, cells] of reply.entries) {
+          let piece = scene.byId.get(id);
+          if (!piece) scene.byId.set(id, piece = { id, cells: cells ?? [cell] });
+          const here = byCell.get(cell);
+          if (here) here.push(piece); else byCell.set(cell, [piece]);
         }
-        if (reply.kind === 'index') { resolve({ index, frame: reply.frame }); this.idle(); return; }
-        const waiters = this.pending.get(reply.id) ?? [];
-        this.pending.delete(reply.id);
+        return;
+      }
+      if (reply.kind === 'index' || reply.kind === 'index-failed') {
+        const scene = this.scenes.get(reply.scene);
+        if (!scene) return;
+        scene.done = true;
+        if (reply.kind === 'index') scene.resolve({ index: scene.index, frame: reply.frame });
+        else { this.scenes.delete(reply.scene); scene.reject(new Error(reply.reason)); }
         this.idle();
-        for (const w of waiters) reply.kind === 'solids' ? w.resolve(reply.solids) : w.reject(new Error(reply.reason));
-      });
-      const fail = (err: Error) => {
-        reject(err);
-        for (const waiters of this.pending.values()) for (const w of waiters) w.reject(err);
-        this.pending.clear();
-        if (builder === this) builder = null;
-      };
-      this.worker.on('error', fail);
-      this.worker.on('exit', code => fail(new Error(`world shape builder stopped (exit ${code})`)));
+        return;
+      }
+      const waiters = this.pending.get(reply.id) ?? [];
+      this.pending.delete(reply.id);
+      this.idle();
+      for (const w of waiters) reply.kind === 'solids' ? w.resolve(reply.solids) : w.reject(new Error(reply.reason));
     });
-    void this.ready.then(() => { this.indexed = true; this.idle(); }, () => {});
+    const fail = (err: Error) => {
+      this.failed = err;
+      for (const scene of this.scenes.values()) if (!scene.done) scene.reject(err);
+      for (const waiters of this.pending.values()) for (const w of waiters) w.reject(err);
+      this.pending.clear();
+      if (builder === this) builder = null;
+    };
+    this.worker.on('error', fail);
+    this.worker.on('exit', code => fail(new Error(`world shape builder stopped (exit ${code})`)));
+  }
+
+  /** The scene's index of pieces, asked of the builder the first time (Sindr's takes about 1.6 s). */
+  scene(name: SceneName): Promise<{ index: PieceIndex; frame: Frame }> {
+    const known = this.scenes.get(name);
+    if (known) return known.ready;
+    if (this.failed) return Promise.reject(this.failed);
+    let resolve!: (v: { index: PieceIndex; frame: Frame }) => void, reject!: (e: Error) => void;
+    const ready = new Promise<{ index: PieceIndex; frame: Frame }>((res, rej) => { resolve = res; reject = rej; });
+    void ready.catch(() => {});
+    this.scenes.set(name, { index: new Map(), byId: new Map(), ready, resolve, reject, done: false });
+    this.worker.ref();
+    this.worker.postMessage({ kind: 'scene', scene: name } satisfies BuilderRequest);
+    return ready;
   }
 
   build(id: string): Promise<Solids> {
@@ -95,7 +123,7 @@ class ShapeBuilder {
       if (waiters) { waiters.push({ resolve, reject }); return; }
       this.pending.set(id, [{ resolve, reject }]);
       this.worker.ref();
-      this.worker.postMessage({ id });
+      this.worker.postMessage({ kind: 'build', id } satisfies BuilderRequest);
     });
   }
 }
@@ -110,10 +138,12 @@ function indexedSource(name: string, byCell: Map<string, ShapePiece[]>): ShapeSo
 /**
  * The scene a room stands in and where the scene's origin lies in the room's own metres. Sindr's room keeps Sindr's
  * metres; each IGNIS region room (where players walk the nation online) keeps its region's, so Sindr's scene is moved
- * by the difference: a wall stands at the same place on the nation's ground in both.
+ * by the difference: a wall stands at the same place on the nation's ground in both. A home town's room keeps its
+ * town's metres.
  */
-export function roomScene(zone: string): { scene: 'sindr'; place: { x: number; y: number; z: number } } | null {
+export function roomScene(zone: string): { scene: SceneName; place: { x: number; y: number; z: number } } | null {
   if (zone === 'sindr') return { scene: 'sindr', place: { x: 0, y: 0, z: 0 } };
+  if (isHomeZone(zone)) return { scene: zone, place: { x: 0, y: 0, z: 0 } };
   const region = nationalRegion(zone);
   if (!region) return null;
   const o = LEGACY_SINDR_ORIGIN, r = region.origin;
@@ -122,7 +152,7 @@ export function roomScene(zone: string): { scene: 'sindr'; place: { x: number; y
 
 /**
  * A room's solid world: the same walls, roofs, ground and trunks the browser stands on, built from the same code,
- * kept only in the cells near the given points. Sindr's room and IGNIS's region rooms have one.
+ * kept only in the cells near the given points. Sindr's room, IGNIS's region rooms and the home towns' rooms have one.
  * Pieces are built on the builder thread; each update the game loop asks for the ones now wanted and makes the
  * delivered ones solid a few solids at a time, never spending more than INSTALL_BUDGET_MS on it after the first.
  */
@@ -148,7 +178,7 @@ export class RoomShape {
     const shape = await load();
     await loadRapier();
     const b = startBuilder();
-    const { index, frame } = await b.ready;
+    const { index, frame } = await b.scene(scene.scene);
     const world = into ?? new RAPIER.World({ x: 0, y: -balance.controller.gravity, z: 0 });
     if (!into) world.timestep = balance.controller.fixedStep;
     const shapes = new shape.ShapeStream(world, { frame, installMs: INSTALL_BUDGET_MS, place: scene.place });
@@ -176,7 +206,7 @@ export class RoomShape {
    * player and no running room waits on any of it. Never fails; a room that then cannot load logs why (see load).
    */
   static async warm(log: (message: string) => void = console.error): Promise<void> {
-    try { await loadBundle(); await loadRapier(); startBuilder(); }
+    try { await loadBundle(); await loadRapier(); void startBuilder().scene('sindr'); }
     catch (err) { log(`world shape not warmed: ${err instanceof Error ? err.message : String(err)}`); }
   }
 

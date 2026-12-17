@@ -38,3 +38,20 @@ export declare const SINDR_FRAME: Frame;
 /** The water's surface at a point of the Sindr scene (scene metres), or null on dry land. */
 export declare function sindrWaterAt(x: number, z: number): number | null;
 export declare function sindrShapeSources(options?: SindrShapeOptions): ShapeSource[];
+
+export type HomeZone = 'keld' | 'rauk' | 'hjall';
+export declare const HOME_FRAME: Frame;
+export declare function homeTownShapeSources(zone: HomeZone, options?: { town?: Solids }): ShapeSource[];
+export declare function homeWaterAt(zone: HomeZone): (x: number, z: number) => number | null;
+
+/** The scenes a room can stand in. */
+export type SceneName = 'sindr' | HomeZone;
+export declare const SCENE_NAMES: readonly SceneName[];
+export declare function isSceneName(name: string): name is SceneName;
+export interface CellRange { x0: number; x1: number; z0: number; z1: number }
+export interface WorldScene {
+  name: SceneName; frame: Frame; cells: CellRange;
+  sources(): ShapeSource[];
+  waterAt(x: number, z: number): number | null;
+}
+export declare function worldScene(name: SceneName): WorldScene;

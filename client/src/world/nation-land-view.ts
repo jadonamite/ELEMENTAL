@@ -5,6 +5,7 @@ import type { HomeTown } from '../../../shared/src/world/home/hometowns.js';
 import { slopeBlend, type Field } from './landscape.js';
 import type { LandMap } from './land-map.js';
 import { tileGeometry } from './terrain-grid.js';
+import { landField } from './shape/home-town.js';
 
 /**
  * A nation's land as the walled-town scene draws it: the ground in chunks under a colour map baked from the shared
@@ -53,12 +54,7 @@ export function landColours(land: NationLand, g: LandGround = landGround(land)):
   return out;
 }
 
-/** The land's height grid as a physics field: the same samples the mesh is drawn from. */
-export function landField(land: NationLand): Field {
-  const g = landGround(land);
-  const width = g.nx * g.step, depth = g.nz * g.step;
-  return { width, depth, cx: g.x0 + width / 2, cz: g.z0 + depth / 2, nx: g.nx, nz: g.nz, heights: g.heights };
-}
+export { landField };
 
 /** Under the walled town the ground is dropped out of sight: the town's own floor and canals are what show there. */
 function sunkUnder(town: HomeTown, x: number, z: number): boolean {

@@ -15,9 +15,9 @@ import { buildQuarry, NATIONAL_QUARRY, nationalQuarryCells } from '../national-q
 import { buildNationalWaterwork } from '../national-waterworks.js';
 import { buildSettlementOwner, SETTLEMENT_OWNERS, type SettlementOwner } from '../settlement-build.js';
 import { sindrSceneGround, sindrSceneSolids, type SindrTrials } from '../sindr-scene.js';
-import { SAFETY_FLOOR } from '../town-physics.js';
 import { bridgeSolids } from '../wilds-bridges.js';
-import { cellSource, ownedSource } from './sources.js';
+import { cellSource, ownedSource, safetyFloor } from './sources.js';
+export { safetyFloor } from './sources.js';
 import { CELL, noSolids, solidsOf, type Frame, type Solids } from './solids.js';
 import type { ShapePiece, ShapeSource } from './stream.js';
 
@@ -50,12 +50,6 @@ export interface SindrShapeOptions {
   offered?: boolean;
 }
 
-/** A last floor under the whole scene, below the deepest built ground, so nothing falls forever. */
-export function safetyFloor(): Solids {
-  const solids = noSolids();
-  solids.boxes.push({ x: 0, y: SAFETY_FLOOR - 0.05, z: 0, hx: 2000, hy: 0.05, hz: 2000, q: { x: 0, y: 0, z: 0, w: 1 } });
-  return solids;
-}
 
 /** The cart Neri takes cover behind in the first mission, by the East Gate road. */
 export function missionCover(): Solids {

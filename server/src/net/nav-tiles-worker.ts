@@ -5,12 +5,13 @@ import { join } from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
 import { TileBuilder } from './nav-build.js';
 import { tileKey, type NavReply, type NavRequest } from './nav-config.js';
+import type { SceneName } from '../generated/world-shape.js';
 
 const port = parentPort;
 if (!port) throw new Error('nav-tiles-worker runs only as a worker thread');
-const { dir, key } = workerData as { dir: string | null; key: string };
+const { dir, key, scene } = workerData as { dir: string | null; key: string; scene?: SceneName };
 
-const builder = await TileBuilder.create();
+const builder = await TileBuilder.create(scene ?? 'sindr');
 port.postMessage({ kind: 'ready', key } satisfies NavReply);
 
 port.on('message', (request: NavRequest) => {

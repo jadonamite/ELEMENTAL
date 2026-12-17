@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DEFAULT_TIMINGS, type RobberEvent, type TimedRobberEvent, type Vec3 } from '@elements/shared/fight-sim';
-import { LEGACY_SINDR_ORIGIN, regionFor, toGlobal } from '@elements/shared';
+import { isHomeZone, LEGACY_SINDR_ORIGIN, regionFor, toGlobal } from '@elements/shared';
 import { networkPosition } from '../src/net/coordinates.js';
 import { ZoneWorld, type WorldEvent } from '../src/net/world.js';
 import { RoomShape } from '../src/net/world-shape.js';
@@ -36,7 +36,7 @@ async function sindr(points: { x: number; z: number }[], zone = 'sindr') {
   const shape = (await RoomShape.forZone(zone, undefined, world.fight.world))!;
   world.fight.attachShape(shape);
   await shape.settle(points);
-  const top = zone === 'sindr' ? 30 : 30 + LEGACY_SINDR_ORIGIN.y - regionFor(toGlobal({ x: SPOT.x, y: 0, z: SPOT.z }, LEGACY_SINDR_ORIGIN)).origin.y;
+  const top = zone === 'sindr' || isHomeZone(zone) ? 30 : 30 + LEGACY_SINDR_ORIGIN.y - regionFor(toGlobal({ x: SPOT.x, y: 0, z: SPOT.z }, LEGACY_SINDR_ORIGIN)).origin.y;
   const floor = (x: number, z: number): number =>
     top - world.fight.world.castRay(new RAPIER.Ray({ x, y: top, z }, { x: 0, y: -1, z: 0 }), 60, true)!.timeOfImpact;
   /** True when a chest-high line from a to b meets nothing solid. */
@@ -123,6 +123,33 @@ test("online, in the region room that holds Sindr, the same house's wall stops t
     for (const at of track) assert.equal(solid(at), false, `inside a wall at (${at.x.toFixed(2)}, ${at.z.toFixed(2)})`);
     assert.ok(last.x > face && last.x < face + 0.5, `pressed to the wall's face (x ${last.x.toFixed(2)})`);
     assert.equal(clear(last, target), false, 'the house is still between them');
+    assert.equal(hurt, 0, 'no blow reached the player through the wall');
+  } finally { world.dispose(); }
+});
+
+test("in Keld's room the town wall stops a robber sent at a player beyond it, as the browser's wall stops the hero", async t => {
+  // Inside the town by the east wall, and outside it, north of the Harbor Gate: the wall (x 92 to 95) stands between.
+  const inside = { x: 80, z: 30 }, outside = { x: 100, z: 30 };
+  const { world, floor, clear, solid } = await sindr([inside, outside], 'keld');
+  try {
+    const start = { x: inside.x, y: floor(inside.x, inside.z), z: inside.z };
+    const target = { x: outside.x, y: floor(outside.x, outside.z), z: outside.z };
+    assert.equal(clear(start, target), false, 'the town wall stands on the straight line');
+    const p = hero(world, target);
+    const robber = world.person({ id: 'robber_keld_wall', kind: 'robber', x: start.x, y: start.y, z: start.z });
+    robber.target = p.id;
+    let hurt = 0;
+    const track: Vec3[] = [];
+    for (let now = 0; now < 8; now += STEP) {
+      hurt += world.step(STEP, now).filter(e => e.type === 'hurt').length;
+      track.push({ x: robber.x, y: robber.y, z: robber.z });
+    }
+    const last = track.at(-1)!, face = 92;
+    t.diagnostic(`the wall's inner face is x ${face}; after 8 s the robber stands at x ${last.x.toFixed(2)}, y ${last.y.toFixed(2)}`);
+    assert.ok(last.x - start.x > 5, 'it set off toward the wall');
+    for (const at of track) assert.equal(solid(at), false, `inside a wall at (${at.x.toFixed(2)}, ${at.z.toFixed(2)})`);
+    assert.ok(last.x < face && last.x > face - 0.6, `pressed to the wall's face (x ${last.x.toFixed(2)})`);
+    assert.ok(Math.abs(last.y - start.y) < 0.2, `on the town's floor (y ${last.y.toFixed(2)})`);
     assert.equal(hurt, 0, 'no blow reached the player through the wall');
   } finally { world.dispose(); }
 });

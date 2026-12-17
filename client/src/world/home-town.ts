@@ -1,9 +1,7 @@
 import { Color } from 'three';
 import type { HomeNation, HomeTown } from '../../../shared/src/world/home/hometowns.js';
-import { buildTownField } from './home-field.js';
-import { buildHomeTown } from './home-town-city.js';
 import { NATION_LANDS } from '../../../shared/src/world/home/nation-world.js';
-import { buildNationLand } from './nation-land-build.js';
+import { homeTownShapeSources, raiseHomeTown } from './shape/home-town.js';
 import { createLandView } from './nation-land-view.js';
 import { createWalledTown, type TownLook } from './walled-town.js';
 import type { Zone } from './zone.js';
@@ -37,11 +35,9 @@ const LOOKS: Record<HomeNation, TownLook> = {
 export function createHomeTown(canvas: HTMLCanvasElement, town: HomeTown): Promise<Zone> {
   const land = NATION_LANDS[town.zone];
   return createWalledTown(canvas, {
-    build: (b) => {
-      buildHomeTown(b, town);
-      buildNationLand(b, land);
-      buildTownField(b, town);
-    },
+    build: (b) => raiseHomeTown(b, town),
+    // The same walls, ground and land the game server stands the town's room on.
+    shape: (built) => homeTownShapeSources(town.zone, { town: built }),
     plots: true,
     focus: town.spawn,
     look: LOOKS[town.nation],

@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { ShapeStream, sindrShapeSources, sindrWaterAt, SINDR_FRAME, type Solids } from '../generated/world-shape.js';
+import { ShapeStream, worldScene, type SceneName, type Solids } from '../generated/world-shape.js';
 import { generators, recast, type GeneratorsModule, type RecastModule } from './recast-api.js';
 import { NAV_RECAST, NAV_TILE, NAV_Y_MARGIN, tileSquare, type NavSolid, type TileId } from './nav-config.js';
 
@@ -23,21 +23,26 @@ export class TileBuilder {
   /** Metres of neighbouring ground each tile is built with, so tiles meet and walls near an edge still push routes away. */
   private readonly border: number;
 
-  private constructor(private readonly R: RecastModule, private readonly G: GeneratorsModule) {
+  /** The water's surface at a point of the scene, or null on dry land: floors deep under it are left out. */
+  private readonly waterAt: (x: number, z: number) => number | null;
+
+  private constructor(private readonly R: RecastModule, private readonly G: GeneratorsModule, name: SceneName) {
     this.rc = G.buildTiledNavMeshRcConfig({ recastConfig: { ...NAV_RECAST }, navMeshBounds: [[0, 0, 0], [NAV_TILE, 1, NAV_TILE]] });
     this.border = this.rc.config.borderSize * this.rc.config.cs;
     this.world = new RAPIER.World({ x: 0, y: 0, z: 0 });
     // Keep only the cells a tile needs (reach 0); pieces once built stay as plain data, so the next tile reuses them.
-    this.shapes = new ShapeStream(this.world, { frame: SINDR_FRAME, reach: 0, cache: 4096 });
-    for (const source of sindrShapeSources()) this.shapes.addSource(source);
+    const scene = worldScene(name);
+    this.waterAt = scene.waterAt;
+    this.shapes = new ShapeStream(this.world, { frame: scene.frame, reach: 0, cache: 4096 });
+    for (const source of scene.sources()) this.shapes.addSource(source);
   }
 
-  /** Loads Rapier and Recast on this thread and builds the Sindr sources (about 2 s). */
-  static async create(): Promise<TileBuilder> {
+  /** Loads Rapier and Recast on this thread and builds the scene's sources (Sindr's about 2 s). */
+  static async create(scene: SceneName = 'sindr'): Promise<TileBuilder> {
     await RAPIER.init();
     const R = await recast(), G = await generators();
     await R.init();
-    return new TileBuilder(R, G);
+    return new TileBuilder(R, G, scene);
   }
 
   /** Adds or takes away runtime solids (walls raised in a fight, stalls on plots); tiles built afterwards see them. */
@@ -58,7 +63,7 @@ export class TileBuilder {
     this.shapes.update([{ x: b.x0, z: b.z0 }, { x: b.x1, z: b.z0 }, { x: b.x0, z: b.z1 }, { x: b.x1, z: b.z1 }]);
     this.shapes.settle();
     this.world.step();
-    const mesh = triangles(this.world, b, sindrWaterAt);
+    const mesh = triangles(this.world, b, this.waterAt);
     if (!mesh.count) return { data: null, polys: 0 };
     const verts = new this.R.VerticesArray(), tris = new this.R.TrianglesArray(), chunky = new this.R.RecastChunkyTriMesh();
     try {

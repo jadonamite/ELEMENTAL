@@ -37,7 +37,8 @@ import { installHaze } from './haze.js';
 import { createSky } from './landscape.js';
 import { SurfaceLibrary, type Surface } from './materials.js';
 import { addTownPhysics } from './town-physics.js';
-import { ShapeStream } from './shape/stream.js';
+import { ShapeStream, type ShapeSource } from './shape/stream.js';
+import { solidsOf, type Solids } from './shape/solids.js';
 import type { Field } from './landscape.js';
 import { inTurn, warm } from './warmup.js';
 import { ResolutionGovernor } from '../env/resolution.js';
@@ -78,6 +79,11 @@ export interface WalledTownOptions {
    * with land is seen from further off, under thinner haze.
    */
   land?(ctx: { surface(name: Surface): Material; water: Material }): { group: Object3D; field: Field; dispose(): void };
+  /**
+   * The scene's solids as shape sources, given the solids the drawn build made: the same sources the game server
+   * stands its room on. Without it the built solids and the land's field go into the world directly.
+   */
+  shape?(built: Solids): ShapeSource[];
   /** The town has a field of plots in its land, whose buildings the room's `land_plots` draws (see `FieldZone`). */
   plots?: boolean;
   /** How far the camera sees, and how thick the haze is; the defaults suit a town or a town with its land. */
@@ -90,6 +96,9 @@ export interface WalledTownOptions {
     /** Hands the light pool the lights of pieces raised during play, besides the town's own. */
     lights(extra: readonly Emitter[]): void }): TownExtras;
 }
+
+/** Cells kept solid round a walled town's focus when its shape is streamed: more than any town's land spans. */
+const WHOLE = 16;
 
 /**
  * A walled town as a place to walk: the town raised by `build`, under the same sky, clock and haze as Sindr, with
@@ -162,7 +171,8 @@ export async function createWalledTown(canvas: HTMLCanvasElement, opts: WalledTo
   await RAPIER.init();
   const world = new RAPIER.World({ x: 0, y: -balance.controller.gravity, z: 0 });
   world.timestep = balance.controller.fixedStep;
-  const shapes = new ShapeStream(world);
+  // A walled town is walked whole: with shape sources, every cell of them stays solid (reach past any town's land).
+  const shapes = new ShapeStream(world, opts.shape ? { reach: WHOLE } : {});
 
   const lib = new SurfaceLibrary(renderer, low ? '1k' : '2k');
   const builder = new WorldBuilder({ low });
@@ -175,7 +185,11 @@ export async function createWalledTown(canvas: HTMLCanvasElement, opts: WalledTo
   scene.add(city);
   const land = opts.land?.({ surface: (name) => lib.get(name), water: glows.fresh_water! }) ?? null;
   if (land) scene.add(land.group);
-  addTownPhysics(world, land?.field ?? null, builder.colliders, builder.shells);
+  if (opts.shape) {
+    for (const source of opts.shape(solidsOf(builder))) shapes.addSource(source);
+    shapes.update([opts.focus]);
+    shapes.settle();
+  } else addTownPhysics(world, land?.field ?? null, builder.colliders, builder.shells);
   world.step();
   // Fire, chimney smoke, sparks and steam; the trees in their pits; the scanned props (braziers, crates, barrels,
   // carts) as instances, as Sindr draws them.
