@@ -5,7 +5,7 @@ import { ServerBoss } from './boss.js';
 import type { ActionState, Element, Weapon } from '@elements/shared';
 import { armourOf, outfitOf, isForgedItem, GEAR_BLOWS, RELIC_HITS, standClear, Stamina, actStaminaCost, moveStaminaCost, MOVE_IDS, type MoveId, type StaminaTuning } from '@elements/shared';
 import { armour, balance, rules } from './balance.js';
-import { ServerEnemy, surge, type BeastKind, type Strike } from './enemies.js';
+import { BEAST_BODIES, ServerEnemy, surge, type BeastKind, type Strike } from './enemies.js';
 import { PoseHistory } from './history.js';
 import { judgeHit, parseHit, REWIND_LIMIT, type Attacker, type HitClaim } from './hit-check.js';
 import { reportKill, type KillReport } from './kill-hook.js';
@@ -390,12 +390,27 @@ export type Foe = ServerEnemy | Person;
 export class Foes extends Map<string, Foe> {
   private fight: RoomFight | null = null;
   bind(fight: RoomFight): this { this.fight = fight; return this; }
+  /** A walking beast set here gets its body in the room's fight world (a hound walks the land and stops at walls). */
+  override set(id: string, foe: Foe): this {
+    const was = this.get(id);
+    if (was && was !== foe && !(was instanceof Person)) this.fight?.removeBeast(id);
+    if (this.fight && foe instanceof ServerEnemy && !foe.body) {
+      const size = BEAST_BODIES[foe.kind];
+      if (size) foe.body = this.fight.addBeast(id, foe.x, foe.z, size, foe.spawnY);
+    }
+    return super.set(id, foe);
+  }
   override delete(id: string): boolean {
-    if (this.get(id) instanceof Person) this.fight?.remove(id);
+    const foe = this.get(id);
+    if (foe instanceof Person) this.fight?.remove(id);
+    else if (foe) { this.fight?.removeBeast(id); foe.body = null; }
     return super.delete(id);
   }
   override clear(): void {
-    for (const [id, foe] of this) if (foe instanceof Person) this.fight?.remove(id);
+    for (const [id, foe] of this) {
+      if (foe instanceof Person) this.fight?.remove(id);
+      else { this.fight?.removeBeast(id); foe.body = null; }
+    }
     super.clear();
   }
 }
@@ -593,11 +608,22 @@ export class ZoneWorld {
     for (const e of this.enemies.values()) {
       if (e instanceof Person) continue;
       const wasAlive = e.alive;
-      for (const s of e.step(dt, now, e.storyOwner ? storyQuarry(e.storyOwner, e.storyY) : quarry)) this.strike(s, e, now, events);
+      for (const s of e.step(dt, now, e.storyOwner ? storyQuarry(e.storyOwner, e.storyY) : quarry)) {
+        // A walking beast's bite does not reach through a wall, as a person's swing does not.
+        if (e.body && !this.reachesPast(e, s.target)) continue;
+        this.strike(s, e, now, events);
+      }
       if (!wasAlive && e.alive) this.damageBy.delete(e.id);
     }
     this.fightPeople(dt, now, quarry, storyQuarry, events);
     return events;
+  }
+
+  /** True when nothing fixed stands between a beast's body and a player's chest. */
+  private reachesPast(e: ServerEnemy, target: string): boolean {
+    const p = this.players.get(target);
+    if (!p) return false;
+    return this.fight.sim.space.clear({ x: e.x, y: e.y + 0.6, z: e.z }, { x: p.x, y: p.y + 1.2, z: p.z }, 0.1);
   }
 
   /** A blow that reached a player: guard, dodge and armour, then what it did. */
@@ -618,7 +644,8 @@ export class ZoneWorld {
    */
   private fightPeople(dt: number, now: number, quarry: { id: string; x: number; y: number; z: number; alive: boolean }[],
     storyQuarry: (owner: string, y: number | null) => typeof quarry, events: WorldEvent[]): void {
-    if (!this.fight.people.size) return;
+    // The fight world runs while anyone stands in it: its people, or a walking beast's body.
+    if (!this.fight.people.size && !this.fight.beasts.size) return;
     const toQuarry = (q: typeof quarry[number]) => ({ id: q.id, position: { x: q.x, y: q.y, z: q.z }, alive: q.alive });
     const quarries = quarry.map(toQuarry);
     const story = new Map<string, ReturnType<typeof toQuarry>[]>();

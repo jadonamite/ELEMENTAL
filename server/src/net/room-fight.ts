@@ -5,6 +5,7 @@ import { balance } from './balance.js';
 import { nationalRegion, networkPosition, persistentPosition } from './coordinates.js';
 import { Person, personMaxHealth, type PersonSpawn } from './people.js';
 import { loadRapier, type RoomShape } from './world-shape.js';
+import { BeastBody } from './beast-body.js';
 import type { NavTiles } from './nav-tiles.js';
 
 // Every room's fight lives in a Rapier world; the physics is loaded (and compiled up front) before any room is made.
@@ -88,6 +89,8 @@ export class RoomFight {
   readonly world: RAPIER.World;
   readonly sim: FightSim;
   readonly people = new Map<string, Person>();
+  /** The walking beasts' bodies (hounds), by the beast's id. */
+  readonly beasts = new Map<string, BeastBody>();
   private shape: RoomShape | null = null;
   private nav: NavTiles | null = null;
   private patches: GroundPatches | null;
@@ -145,15 +148,35 @@ export class RoomFight {
   }
 
   /**
+   * A body for a walking beast at (x, z), its feet at `y` where the spawn knows it (else the plain ground's guess): it
+   * waits there until its floor is built under it, then walks the room's land and stops at its walls.
+   */
+  addBeast(id: string, x: number, z: number, size: { radius: number; height: number }, y?: number): BeastBody {
+    this.removeBeast(id);
+    const body = new BeastBody(this.world, (px, from, pz, depth) => this.sim.space.floor(px, from, pz, depth),
+      x, y ?? this.ground(x, z), z, size);
+    this.beasts.set(id, body);
+    return body;
+  }
+
+  removeBeast(id: string): void {
+    this.beasts.get(id)?.dispose();
+    this.beasts.delete(id);
+  }
+
+  /**
    * Runs the fight for `dt`. The land or walls round every person and player are kept solid first, so a person never
    * walks off the edge of what is built. `quarriesFor` narrows who one robber may fight (a story fight's owner).
    */
   step(dt: number, now: number, quarries: readonly Quarry[], quarriesFor?: (robber: Robber) => readonly Quarry[] | null): FightOutcome {
     this.clock += dt;
     const points: { x: number; z: number }[] = quarries.map(q => q.position);
-    for (const p of this.people.values()) points.push(p.robber.position);
+    const standing: { x: number; z: number }[] = [...this.people.values()].map(p => p.robber.position);
+    // A beast's surroundings are built as a person's are: the land and walls round where it stands.
+    for (const b of this.beasts.values()) standing.push(b.at);
+    points.push(...standing);
     const fighting = [...this.people.values()].filter(p => p.alive).map(p => p.robber.position);
-    this.patches?.update([...this.people.values()].map(p => p.robber.position), this.clock);
+    this.patches?.update(standing, this.clock);
     this.shape?.update(points, false);
     if (fighting.length) this.nav?.want(fighting);
     this.sim.step(dt, now, quarries, quarriesFor);
@@ -172,6 +195,7 @@ export class RoomFight {
     this.nav?.dispose();
     this.patches?.dispose();
     for (const id of [...this.people.keys()]) this.remove(id);
+    for (const id of [...this.beasts.keys()]) this.removeBeast(id);
     this.world.free();
   }
 }

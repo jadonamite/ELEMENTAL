@@ -1,5 +1,6 @@
 import { BOSS_RADIUS, bossMaxHealth, SERPENT_TUNING, SURGE_MONSTER, surgingElement } from '@elements/shared';
 import { balance } from './balance.js';
+import type { BeastMoves } from './beast-body.js';
 import { PoseHistory } from './history.js';
 import type { EnemySpawn } from './zones.js';
 
@@ -68,7 +69,13 @@ const villainKind = (kind: keyof typeof villain.kinds, maxHealth: number = villa
 
 /** The foes the server moves itself. People (robbers and the rest) are the room's fight's (see room-fight.ts). */
 export type BeastKind = 'hound' | 'boss' | 'rival' | 'serpent';
-export type BeastSpawn = EnemySpawn & { kind: BeastKind };
+/** A beast's spawn; `y` is the height of its feet where the spawn knows it (a road encounter's place on the land). */
+export type BeastSpawn = EnemySpawn & { kind: BeastKind; y?: number };
+
+/** The walking beasts, which get a body in the room's solid world, and its size (as the browser stands them). */
+export const BEAST_BODIES: Partial<Record<BeastKind, { radius: number; height: number }>> = {
+  hound: { radius: 0.6, height: 1.05 },
+};
 
 export const KINDS: Record<BeastKind, KindTuning> = {
   hound: {
@@ -122,11 +129,17 @@ export class ServerEnemy {
   readonly home: { x: number; z: number };
   x: number;
   z: number;
+  /** Height of the feet, where a body stands it on the room's ground; 0 for a beast with no body. */
+  y = 0;
   vx = 0;
   vz = 0;
   facing = 0;
   hp: number;
   state: EnemyState = 'idle';
+  /** Height of the feet its spawn gave, if it gave one: where its body first looks for its floor. */
+  readonly spawnY: number | undefined;
+  /** The body that walks it in the room's solid world (a hound's), or null to move freely (see travel). */
+  body: BeastMoves | null = null;
   /** The clip a strike plays, chosen when it starts. */
   clip = '';
   target: string | null = null;
@@ -153,6 +166,8 @@ export class ServerEnemy {
     this.home = { x: spawn.x, z: spawn.z };
     this.x = spawn.x;
     this.z = spawn.z;
+    this.spawnY = spawn.y;
+    if (spawn.y !== undefined) this.y = spawn.y;
     this.hp = this.tune.maxHealth;
     this.flank = (this.rand() < 0.5 ? -1 : 1) * (hound.flankAngleDeg * Math.PI) / 180;
   }
@@ -223,6 +238,7 @@ export class ServerEnemy {
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.vx = 0;
     this.vz = 0;
+    if (this.body) this.body.solid = this.state !== 'dead';
     if (this.state === 'dead') {
       if (this.revives && this.timer >= this.length) this.revive();
       this.history.push(now, this.x, this.z, this.facing);
@@ -329,10 +345,26 @@ export class ServerEnemy {
         }
         break;
     }
-    this.x += this.vx * dt;
-    this.z += this.vz * dt;
+    this.travel(dt);
     this.history.push(now, this.x, this.z, this.facing);
     return strikes;
+  }
+
+  /**
+   * Carries it along its velocity for dt. With a body it walks the room's solid world (up slopes, round nothing, stopped
+   * by walls), and its velocity becomes what it really moved; without one it slides over the plain.
+   */
+  protected travel(dt: number): void {
+    if (!this.body) {
+      this.x += this.vx * dt;
+      this.z += this.vz * dt;
+      return;
+    }
+    const at = this.body.move(this.vx, this.vz, dt);
+    if (dt > 0) { this.vx = (at.x - this.x) / dt; this.vz = (at.z - this.z) / dt; }
+    this.x = at.x;
+    this.y = at.y;
+    this.z = at.z;
   }
 
   private startStrike(): void {
@@ -344,6 +376,7 @@ export class ServerEnemy {
   private revive(): void {
     this.x = this.home.x;
     this.z = this.home.z;
+    this.body?.place(this.x, this.z);
     this.hp = this.tune.maxHealth;
     this.target = null;
     this.history.clear();

@@ -152,6 +152,7 @@ export class ServerRoadEncounters {
             id: spawn.id,
             kind: spawn.kind,
             x: local.x,
+            y: local.y,
             z: local.z,
           }, rng);
           enemy.target = player.id;

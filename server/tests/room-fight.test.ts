@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DEFAULT_TIMINGS, type RobberEvent, type TimedRobberEvent, type Vec3 } from '@elements/shared/fight-sim';
-import { isHomeZone, LEGACY_SINDR_ORIGIN, regionFor, toGlobal } from '@elements/shared';
+import { isHomeZone, LEGACY_SINDR_ORIGIN, regionFor, toGlobal, wildEncounters, worldGround } from '@elements/shared';
 import { networkPosition } from '../src/net/coordinates.js';
 import { ZoneWorld, type WorldEvent } from '../src/net/world.js';
 import { RoomShape } from '../src/net/world-shape.js';
+import { ServerEnemy } from '../src/net/enemies.js';
 
 /**
  * Stage 4's proof: the room runs the shared fight for people, on Sindr's own solid world. A robber sent at a player
@@ -231,5 +232,65 @@ test('a guard raised just in time parries a robber\'s swing, and the robber reel
     assert.ok(parried, 'the guard took the blow as a parry');
     assert.ok(reeled, 'the robber reels from the parry');
     assert.equal(robber.state, 'stagger');
+  } finally { world.dispose(); }
+});
+
+test("in Keld's room a hound sent at a player beyond the town wall stops at the wall, stands on the town's floor and bites nobody through it", async t => {
+  const inside = { x: 80, z: 30 }, outside = { x: 100, z: 30 };
+  const { world, floor, solid } = await sindr([inside, outside], 'keld');
+  try {
+    const start = { x: inside.x, y: floor(inside.x, inside.z), z: inside.z };
+    const p = hero(world, { x: outside.x, y: floor(outside.x, outside.z), z: outside.z });
+    const hound = new ServerEnemy({ id: 'hound_keld_wall', kind: 'hound', x: start.x, y: start.y, z: start.z });
+    world.enemies.set(hound.id, hound);
+    assert.ok(hound.body, 'a hound set in the room gets a body in its fight world');
+    hound.target = p.id;
+    let hurt = 0;
+    const track: Vec3[] = [];
+    for (let now = 0; now < 12; now += 0.05) {
+      hurt += world.step(0.05, now).filter(e => e.type === 'hurt').length;
+      track.push({ x: hound.x, y: hound.y, z: hound.z });
+    }
+    const far = Math.max(...track.map(a => a.x)), face = 92;
+    t.diagnostic(`the wall's inner face is x ${face}; the hound got as far as x ${far.toFixed(2)}`);
+    assert.ok(far - start.x > 5, 'it set off toward the player');
+    assert.ok(far < face, `it never passed the wall's face (x ${far.toFixed(2)})`);
+    for (const at of track) assert.equal(solid({ ...at, y: at.y - 0.6 }), false, `inside a wall at (${at.x.toFixed(2)}, ${at.z.toFixed(2)})`);
+    for (const at of track) assert.ok(Math.abs(at.y - start.y) < 0.3, `on the town's floor at (${at.x.toFixed(2)}, ${at.z.toFixed(2)}): y ${at.y.toFixed(2)}`);
+    assert.equal(hurt, 0, 'no bite reached the player through the wall');
+    world.enemies.delete(hound.id);
+    assert.equal(world.fight.beasts.size, 0, 'its body leaves the fight world with it');
+  } finally { world.dispose(); }
+});
+
+test('a hound in the open world walks its slopes: its feet keep to the ground the browser draws', async () => {
+  const world = new ZoneWorld('wilds');
+  try {
+    world.enemies.clear();
+    const p = world.join('walker', { accountId: 'walker', role: 'Shaper', element: 'IGNIS' }, 0);
+    const ground = (x: number, z: number) => worldGround(x, z).y;
+    // A hunting place on the march road west, where the land climbs steeply round the road.
+    const spot = wildEncounters().find(e => e.id === 'wild:world:west_march:1')!;
+    let at = { x: spot.x, z: spot.z }, best = 0;
+    for (let a = 0; a < 16; a++) {
+      const x = spot.x + Math.cos(a) * 20, z = spot.z + Math.sin(a) * 20;
+      const rise = Math.abs(ground(x, z) - ground(spot.x, spot.z));
+      if (rise > best) { best = rise; at = { x, z }; }
+    }
+    // The hound starts 20 m off up or down the steepest side and runs the slope to the walker.
+    p.x = spot.x; p.z = spot.z; p.y = ground(p.x, p.z);
+    const hound = new ServerEnemy({ id: 'hound_slope', kind: 'hound', x: at.x, y: ground(at.x, at.z), z: at.z });
+    world.enemies.set(hound.id, hound);
+    hound.target = p.id;
+    let worst = 0, moved = 0;
+    for (let now = 0; now < 6; now += 0.05) {
+      const before = { x: hound.x, z: hound.z };
+      world.step(0.05, now);
+      moved += Math.hypot(hound.x - before.x, hound.z - before.z);
+      if (now > 0.5) worst = Math.max(worst, Math.abs(hound.y - ground(hound.x, hound.z)));
+    }
+    assert.ok(best > 1, `a slope of ${best.toFixed(1)} m over 20 m`);
+    assert.ok(moved > 5, `the hound walked ${moved.toFixed(1)} m`);
+    assert.ok(worst < 0.35, `its feet stayed on the land (worst ${worst.toFixed(2)} m off)`);
   } finally { world.dispose(); }
 });
