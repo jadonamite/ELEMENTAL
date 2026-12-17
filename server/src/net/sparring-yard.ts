@@ -3,9 +3,8 @@ import {
   SINDR_SPARRING_YARD,
   inSindrSparringYard,
 } from '@elements/shared';
-import { ServerEnemy } from './enemies.js';
+import { isPersonKind, type Person } from './people.js';
 import { fromSindrLocal, toSindrLocal } from './outlaws.js';
-import type { EnemyKind } from './zones.js';
 import type { ServerPlayer, ZoneWorld } from './world.js';
 
 let duelCounter = 0;
@@ -83,24 +82,17 @@ export class ServerSparringYard {
       const roomPos = fromSindrLocal(world.zone, { x: sp.x, z: sp.z });
       const enemyId = `sindr_${sp.id}_${Date.now().toString(36)}_${i}`;
 
-      const enemy = new ServerEnemy({
-        id: enemyId,
-        kind: sp.kind,
-        x: roomPos.x,
-        z: roomPos.z,
-      }, () => 0.5);
-
+      if (!isPersonKind(sp.kind)) continue;
+      const enemy = world.person({
+        id: enemyId, kind: sp.kind, x: roomPos.x, y: player.y, z: roomPos.z, maxHealth: sp.hp,
+        facing: Math.atan2(player.x - roomPos.x, player.z - roomPos.z),
+      });
       enemy.target = player.id;
-      enemy.hp = sp.hp;
-      enemy.facing = Math.atan2(player.x - roomPos.x, player.z - roomPos.z);
-      enemy.state = 'chase';
-
-      world.enemies.set(enemy.id, enemy);
       this.activeYardIds.add(enemy.id);
     }
   }
 
-  spawnDuel(player: ServerPlayer, world: ZoneWorld): { enemy: ServerEnemy; notice: string } | null {
+  spawnDuel(player: ServerPlayer, world: ZoneWorld): { enemy: Person; notice: string } | null {
     if (!player.alive) return null;
 
     // Limit active duels per player to 2
@@ -112,23 +104,14 @@ export class ServerSparringYard {
     const spawnX = player.x + fwdX * 4.0;
     const spawnZ = player.z + fwdZ * 4.0;
 
-    const kinds: EnemyKind[] = ['brawler', 'armed', 'bender'];
+    const kinds = ['brawler', 'armed', 'bender'] as const;
     const kind = kinds[Math.floor(Math.random() * kinds.length)]!;
     const enemyId = `sindr_duel_${player.id}_${++duelCounter}`;
 
-    const enemy = new ServerEnemy({
-      id: enemyId,
-      kind,
-      x: spawnX,
-      z: spawnZ,
-    }, () => 0.5);
-
+    const enemy = world.person({
+      id: enemyId, kind, x: spawnX, y: player.y, z: spawnZ, maxHealth: 120, facing: Math.atan2(player.x - spawnX, player.z - spawnZ),
+    });
     enemy.target = player.id;
-    enemy.hp = 120;
-    enemy.facing = Math.atan2(player.x - spawnX, player.z - spawnZ);
-    enemy.state = 'chase';
-
-    world.enemies.set(enemy.id, enemy);
     this.activeDuelIds.add(enemy.id);
 
     return {

@@ -4,7 +4,7 @@ import { advanceMission, ARENA_TICKET, CHROMARA_MISSION, IGNIS_MISSION, LEGACY_S
 import { getMission, missionSnapshot, saveMission, type MissionContext } from './missionService.js';
 import { createLootPile } from '../economy/lootService.js';
 import { recordItemMove, withSavepoint } from '../economy/satchelService.js';
-import { ServerEnemy } from '../net/enemies.js';
+
 import type { KillReport } from '../net/kill-hook.js';
 import type { ZoneWorld } from '../net/world.js';
 import { nationalRegion, networkPosition, persistentPosition } from '../net/coordinates.js';
@@ -65,15 +65,19 @@ export class MissionEncounter {
       attempt.enemies.push(id);
       const spawn = kind === 'hunt' ? CHROMARA_MISSION.huntSpawns[i]! : { x: location.x + side * 3, z: location.z };
       const p = roomPosition(this.world.zone, { x: spawn.x, y: location.y, z: spawn.z });
-      const enemy = new ServerEnemy({ id, kind: plan.kinds[i]!, x: p.x, z: p.z });
-      enemy.storyOwner = accountId; enemy.storyY = p.y;
-      return enemy;
+      return { id, kind: plan.kinds[i]!, x: p.x, y: p.y, z: p.z };
     });
     withSavepoint(this.db, () => {
       saveMission(accountId, next, this.db);
       this.db.prepare('INSERT INTO mission_encounters (account_id, attempt, ticket_pile_id) VALUES (?, ?, NULL) ON CONFLICT(account_id) DO UPDATE SET attempt = excluded.attempt').run(accountId, JSON.stringify(attempt));
     });
-    for (const e of spawns) this.world.enemies.set(e.id, e);
+    // The ambush is sent at its owner: they come for them as soon as they have walked in.
+    const owner = [...this.world.players.values()].find(p => p.accountId === accountId);
+    for (const spawn of spawns) {
+      const enemy = this.world.person(spawn);
+      enemy.storyOwner = accountId; enemy.storyY = spawn.y;
+      if (owner) enemy.target = owner.id;
+    }
     this.active.set(accountId, attempt);
     registry.set(accountId, this.world.id);
     return missionSnapshot(accountId, this.db);

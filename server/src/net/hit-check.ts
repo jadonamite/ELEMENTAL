@@ -78,11 +78,12 @@ export function serpentHitScale(enemy: ServerSerpent, ax: number, az: number, el
 }
 
 /**
- * Judges a player's claim to have struck an enemy, using only what the server holds:
+ * Judges a player's claim to have struck a beast (people are judged by the room's fight), using only what the server holds:
  * the attacker's kit and recorded positions, the enemy's recorded positions, and the
  * shared combat rules for reach, cooldown and damage. Nothing in the claim sets damage.
  */
-export function judgeHit(attacker: Attacker, enemy: ServerEnemy | undefined, claim: HitClaim, now: number): HitVerdict {
+export function judgeHit(attacker: Attacker, enemy: ServerEnemy | undefined, claim: HitClaim, now: number,
+  bending: { bendScale?: number; chained?: boolean } = {}): HitVerdict {
   if (!enemy) return { ok: false, reason: 'target_missing' };
   if (!attacker.alive) return { ok: false, reason: 'attacker_dead' };
   if (!enemy.alive) return { ok: false, reason: 'target_dead' };
@@ -140,6 +141,9 @@ export function judgeHit(attacker: Attacker, enemy: ServerEnemy | undefined, cla
     swingAt,
     isLit: lit,
     marked,
+    // Bending strength and a meter chain come only from the server's own meter (see BendMeter), never the claim.
+    ...(bending.bendScale !== undefined && isBendMove(move) ? { bendScale: bending.bendScale } : {}),
+    ...(bending.chained ? { chained: true } : {}),
   });
   if (!result.accepted) return { ok: false, reason: result.reason };
 

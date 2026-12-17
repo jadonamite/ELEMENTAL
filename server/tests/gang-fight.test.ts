@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { balance as shared } from '../src/net/balance.js';
 import { SPAWN_REGION } from '../src/net/coordinates.js';
 import { createOrGetAccount, migrateDatabase, setDatabase } from '../src/db.js';
-import { ServerEnemy } from '../src/net/enemies.js';
+import type { Person } from '../src/net/people.js';
 import { ZoneWorld } from '../src/net/world.js';
 
 const tuning = shared.enemy;
@@ -23,12 +23,10 @@ function gang(n: number) {
   hero.x = -25; hero.z = 0;
   // An invulnerable hero, so the fight runs the whole test.
   hero.takeStrike = () => 0;
-  const robbers: ServerEnemy[] = [];
+  const robbers: Person[] = [];
   for (let i = 0; i < n; i++) {
-    const r = new ServerEnemy({ id: `robber_${i}`, kind: 'robber', x: hero.x + 6 + i * 0.4, z: hero.z + (i - n / 2) * 0.5 }, () => (i * 0.37) % 1);
+    const r = world.person({ id: `robber_${i}`, kind: 'robber', x: hero.x + 6 + i * 0.4, z: hero.z + (i - n / 2) * 0.5 });
     r.target = hero.id;
-    r.state = 'chase';
-    world.enemies.set(r.id, r);
     robbers.push(r);
   }
   return { world, hero, robbers };
@@ -52,7 +50,7 @@ test('gang fight: at most two swing at once, from clearly different sides, and t
   const seen = new Set<string>();
   for (let t = 0; t < 30; t += DT) {
     world.step(DT, t);
-    const swinging = robbers.filter(r => r.state === 'strike');
+    const swinging = robbers.filter(r => r.state === 'attack');
     most = Math.max(most, swinging.length);
     if (swinging.length === 2) {
       pairs++;
@@ -71,11 +69,14 @@ test('gang fight: a robber brought in by an encounter stays down; only the zone\
   const robber = robbers[0]!;
   robber.wound(1000, 'hero');
   assert.equal(robber.alive, false);
-  for (let t = 0; t < robber.tune.respawn + 5; t += 0.5) world.step(0.5, t);
+  const back = tuning.corpseSeconds + tuning.sinkSeconds + tuning.respawnSeconds + 10;
+  let t = 0;
+  for (; t < back + 5; t += DT) world.step(DT, t);
   assert.equal(robber.alive, false, 'the street gang does not come back');
-  const resident = new ServerEnemy({ id: 'resident', kind: 'robber', x: 0, z: 0 });
-  resident.revives = true;
+  const resident = world.person({ id: 'resident', kind: 'robber', x: 0, z: 0, revives: true });
+  world.step(DT, t);
   resident.wound(1000, 'hero');
-  for (let t = 0; t < resident.tune.respawn + 1; t += 0.5) resident.step(0.5, t, []);
+  const fell = t;
+  for (; t < fell + back + 1; t += DT) world.step(DT, t);
   assert.equal(resident.alive, true, 'a resident stands up again at home');
 });

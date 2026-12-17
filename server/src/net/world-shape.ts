@@ -117,20 +117,27 @@ export class RoomShape {
   private failures = 0;
   private disposed = false;
 
-  private constructor(readonly world: RAPIER.World, readonly shapes: ShapeStream, private readonly builder: ShapeBuilder) {}
+  private constructor(readonly world: RAPIER.World, readonly shapes: ShapeStream, private readonly builder: ShapeBuilder,
+    private readonly ownsWorld: boolean) {}
 
-  /** The zone's solid world, or null for a zone that has none yet. Resolves once the builder has its index. */
-  static async forZone(zone: string, load: () => Promise<ShapeModule> = loadBundle): Promise<RoomShape | null> {
-    if (zone !== 'sindr') return null;
+  /** Zones with a solid world so far. */
+  static readonly zones: ReadonlySet<string> = new Set(['sindr']);
+
+  /**
+   * The zone's solid world, or null for a zone that has none yet. Resolves once the builder has its index. Given a
+   * world (the room's fight), the solids are made in it and it stays the giver's to free; otherwise one is made.
+   */
+  static async forZone(zone: string, load: () => Promise<ShapeModule> = loadBundle, into?: RAPIER.World): Promise<RoomShape | null> {
+    if (!RoomShape.zones.has(zone)) return null;
     const shape = await load();
     await loadRapier();
     const b = startBuilder();
     const { index, frame } = await b.ready;
-    const world = new RAPIER.World({ x: 0, y: -balance.controller.gravity, z: 0 });
-    world.timestep = balance.controller.fixedStep;
+    const world = into ?? new RAPIER.World({ x: 0, y: -balance.controller.gravity, z: 0 });
+    if (!into) world.timestep = balance.controller.fixedStep;
     const shapes = new shape.ShapeStream(world, { frame, installMs: INSTALL_BUDGET_MS });
     for (const [name, byCell] of index) shapes.addSource(indexedSource(name, byCell));
-    return new RoomShape(world, shapes, b);
+    return new RoomShape(world, shapes, b, !into);
   }
 
   /**
@@ -138,9 +145,9 @@ export class RoomShape {
    * room runs without a shape (as every room did before), instead of the failure stopping the whole server.
    */
   static async load(zone: string, log: (message: string) => void = console.error,
-    load: () => Promise<ShapeModule> = loadBundle): Promise<RoomShape | null> {
+    load: () => Promise<ShapeModule> = loadBundle, into?: RAPIER.World): Promise<RoomShape | null> {
     try {
-      return await RoomShape.forZone(zone, load);
+      return await RoomShape.forZone(zone, load, into);
     } catch (err) {
       log(`world shape for ${zone} not built, room runs without walls: ${err instanceof Error ? err.message : String(err)}`);
       return null;
@@ -157,8 +164,11 @@ export class RoomShape {
     catch (err) { log(`world shape not warmed: ${err instanceof Error ? err.message : String(err)}`); }
   }
 
-  /** Keeps the cells near these points solid; queries see the change after the world's next step. */
-  update(points: readonly { x: number; z: number }[]): void {
+  /**
+   * Keeps the cells near these points solid; queries see the change after the world's next step. `step` false leaves
+   * stepping the world to its owner (the room's fight steps it every fixed step).
+   */
+  update(points: readonly { x: number; z: number }[], step = true): void {
     // Delivered solids are only queued here; the stream adds them within its budget.
     for (const { id, solids } of this.arrived.splice(0)) { this.asked.delete(id); this.shapes.offer(id, solids); }
     this.shapes.update(points);
@@ -169,7 +179,7 @@ export class RoomShape {
         solids => { if (!this.disposed) this.arrived.push({ id: piece.id, solids }); },
         err => { this.asked.delete(piece.id); if (this.failures++ < 5) console.error(`world shape piece ${piece.id}: ${err.message}`); });
     }
-    this.world.step();
+    if (step) this.world.step();
   }
 
   /** Waits (off the loop) until every wanted piece is solid. For tests and tools, not the game loop. */
@@ -183,5 +193,10 @@ export class RoomShape {
     }
   }
 
-  dispose(): void { this.disposed = true; this.arrived.length = 0; this.shapes.dispose(); this.world.free(); }
+  dispose(): void {
+    this.disposed = true;
+    this.arrived.length = 0;
+    this.shapes.dispose();
+    if (this.ownsWorld) this.world.free();
+  }
 }

@@ -44,8 +44,10 @@ test('ServerStreetChallenges: challenger spawns in challenge state, walks up, bu
   assert.equal(challenger.hp, 100);
 
   // Stepping while in challenge state: challenger moves towards player but strikes no one
-  const strikes = challenger.step(0.5, 0.7, [{ id: alice.id, x: alice.x, z: alice.z, alive: alice.alive }]);
-  assert.equal(strikes.length, 0, 'Challenger in challenge state must not strike');
+  let hurt = 0;
+  for (let t = 0.2; t < 3; t += 0.05) for (const e of world.step(0.05, t)) if (e.type === 'hurt') hurt++;
+  assert.equal(challenger.state, 'challenge', 'still calling out');
+  assert.equal(hurt, 0, 'Challenger in challenge state must not strike');
 });
 
 test('ServerStreetChallenges: consent via accept starts brawl, gang arrives at 4s, guard sees and levies red flag', () => {
@@ -82,7 +84,8 @@ test('ServerStreetChallenges: consent via accept starts brawl, gang arrives at 4
   challenges.update(3.5, 4.7, world, econ);
   assert.equal(challenges.gangMates.length, STREET_CHALLENGE.gangMatesCount, 'the whole gang arrives');
   for (const mate of challenges.gangMates) {
-    assert.equal(mate.state, 'chase');
+    // Sent in on Bob: each comes for him as soon as it has walked in.
+    assert.equal(mate.target, bob.id);
     assert.equal(mate.kind, 'robber');
   }
 

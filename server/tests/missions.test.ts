@@ -16,6 +16,7 @@ import { getAccountBalance, grantPlayerStartingPurse, verifyWorldSupply } from '
 import { getSatchel, verifyItemLedger } from '../src/economy/satchelService.js';
 import { claimLootPile, getLootPileById } from '../src/economy/lootService.js';
 import { ZoneWorld } from '../src/net/world.js';
+import { RoomShape } from '../src/net/world-shape.js';
 import type { KillReport } from '../src/net/kill-hook.js';
 import type { MissionEvent } from '@elements/shared';
 
@@ -186,13 +187,15 @@ test('room-judged hits alone complete the mission encounter, and a second world 
     const second = new MissionEncounter(otherWorld, db);
     assert.throws(() => second.start('player', { ...M.ambush, zone: 'sindr' }), /already active/);
     const enemies = [...world.enemies.values()].filter(e => e.id.startsWith('mission:'));
+    // The ambushers walk in; they can be struck once they have.
+    for (let t = 10; t < 11; t += 0.05) world.step(0.05, t);
     let time = 11, swing = 0;
     for (const enemy of enemies) {
       while (enemy.alive) {
         time += 2;
-        player.x = enemy.x; player.z = enemy.z - 1;
-        player.history.push(time, player.x, player.z, 0);
-        enemy.history.push(time, enemy.x, enemy.z, Math.PI);
+        player.x = enemy.x; player.y = enemy.y; player.z = enemy.z - 1;
+        player.history.push(time, player.x, player.z, 0, player.y);
+        enemy.history.push(time, enemy.x, enemy.z, Math.PI, enemy.y);
         const verdict = world.hit('hero', { e: enemy.id, m: 'light_1', sw: ++swing, t: time, v: time, lit: false }, time + 0.02)[0]!;
         assert.equal(verdict.type === 'hit_result' && verdict.ok, true, JSON.stringify(verdict));
       }
@@ -290,13 +293,17 @@ test('story enemies reject bystanders and never target them, including the finis
   } finally { economy.dispose(); db.close(); }
 });
 
-test('Hall and spar use room position, keep retries, award no loot, and identify only afterwards', () => {
+test('Hall and spar use room position, keep retries, award no loot, and identify only afterwards', async () => {
   const { db, choice, search } = setup();
   search();
   let state = getMission('player', db);
   for (const event of ['start_ambush', 'survive_ambush', 'collect_ticket', 'inspect_invitation', 'kellan_lead'] as const) state = advanceMission(state, event, false);
   saveMission('player', state, db);
   const world = new ZoneWorld('sindr', () => 0.5);
+  // Sindr's own solid world, as its room has: the sparring yard stands raised above the street.
+  world.fight.expectShape();
+  const shape = (await RoomShape.forZone('sindr', undefined, world.fight.world))!;
+  world.fight.attachShape(shape);
   const economy = new ZoneEconomy(world, db);
   try {
     const player = world.join('owner', { accountId: 'player', role: 'Shaper', element: 'IGNIS', tier: 5 }, 10);
@@ -321,14 +328,17 @@ test('Hall and spar use room position, keep retries, award no loot, and identify
     assert.equal(getMission('player', db).attempt, firstAttempt + 1);
     const enemies = [...world.enemies.values()].filter(e => e.storyOwner);
     assert.deepEqual(enemies.map(e => e.kind), ['brawler', 'armed']);
+    // The yard's solids are built round them (off the loop, as in a room), then the sparring partners walk in.
+    await shape.settle([...enemies, player]);
+    for (let t = 11; t < 12; t += 0.05) world.step(0.05, t);
     let time = 12, swing = 0;
     for (const enemy of enemies) while (enemy.alive) {
       time += 2;
-      player.x = enemy.x; player.z = enemy.z - 1;
-      player.history.push(time, player.x, player.z, 0);
-      enemy.history.push(time, enemy.x, enemy.z, Math.PI);
+      player.x = enemy.x; player.y = enemy.y; player.z = enemy.z - 1;
+      player.history.push(time, player.x, player.z, 0, player.y);
+      enemy.history.push(time, enemy.x, enemy.z, Math.PI, enemy.y);
       const verdict = world.hit('owner', { e: enemy.id, m: 'light_1', sw: ++swing, t: time, v: time, lit: false }, time + 0.02)[0]!;
-      assert.equal(verdict.type === 'hit_result' && verdict.ok, true);
+      assert.equal(verdict.type === "hit_result" && verdict.ok, true, JSON.stringify(verdict));
     }
     assert.equal(getMission('player', db).flags.spar_completed, true);
     assert.equal(getMission('player', db).flags.invitation_identified, false);
@@ -339,5 +349,5 @@ test('Hall and spar use room position, keep retries, award no loot, and identify
     assert.deepEqual(getSatchel('player', db), items);
     assert.equal(verifyWorldSupply(db), true);
     assert.deepEqual(verifyItemLedger(db), { ok: true, mismatches: [] });
-  } finally { economy.dispose(); db.close(); }
+  } finally { economy.dispose(); world.dispose(); db.close(); }
 });

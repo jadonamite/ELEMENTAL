@@ -42,7 +42,8 @@ export interface PongMsg { c: number; t: number }
 /** [id, x, y, z, vx, vz, facing, clip, rate, sampledAt, hp, maxHp, outfit] */
 export type PlayerTuple = [string, number, number, number, number, number, number, string, number, number, number, number, string];
 /** [id, kind, x, z, vx, vz, facing, state, hp, maxHp] */
-export type EnemyTuple = [string, string, number, number, number, number, number, string, number, number];
+/** id, kind, x, z, vx, vz, facing, state, hp, maxHp, then y for a foe that stands on the land (people). */
+export type EnemyTuple = [string, string, number, number, number, number, number, string, number, number, number?];
 
 export interface SnapMsg { t: number; p: PlayerTuple[]; e: EnemyTuple[] }
 
@@ -104,6 +105,8 @@ export interface EnemyView {
   state: string;
   hp: number;
   maxHp: number;
+  /** Height of the feet, for a foe the server stands on the land; absent for the rest. */
+  y?: number;
 }
 
 export const playerFromTuple = (p: PlayerTuple): PlayerView => ({
@@ -113,6 +116,7 @@ export const playerFromTuple = (p: PlayerTuple): PlayerView => ({
 
 export const enemyFromTuple = (e: EnemyTuple): EnemyView => ({
   id: e[0], kind: e[1], x: e[2], z: e[3], vx: e[4], vz: e[5], facing: e[6], state: e[7], hp: e[8], maxHp: e[9],
+  ...(typeof e[10] === 'number' ? { y: e[10] } : {}),
 });
 
 /** Rounds to centimetres so snapshots stay short. */

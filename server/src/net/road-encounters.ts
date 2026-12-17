@@ -16,6 +16,7 @@ import {
 import { balance } from './balance.js';
 import { nationalRegion, networkPosition } from './coordinates.js';
 import { ServerEnemy } from './enemies.js';
+import { isPersonKind } from './people.js';
 import { ServerSerpent } from './serpent.js';
 import type { ZoneWorld } from './world.js';
 
@@ -112,6 +113,12 @@ export class ServerRoadEncounters {
             continue;
           }
           const local = region ? networkPosition(world.zone, spawn) : spawn;
+          if (isPersonKind(spawn.kind)) {
+            // People join the room's fight, set on the player who walked into them.
+            world.person({ id: spawn.id, kind: spawn.kind, x: local.x, y: local.y, z: local.z }).target = player.id;
+            this.activeEnemies.add(spawn.id);
+            continue;
+          }
           const enemy = new ServerEnemy({
             id: spawn.id,
             kind: spawn.kind,
@@ -119,7 +126,6 @@ export class ServerRoadEncounters {
             z: local.z,
           }, rng);
           enemy.target = player.id;
-          enemy.state = 'chase';
           world.enemies.set(enemy.id, enemy);
           this.activeEnemies.add(enemy.id);
         }

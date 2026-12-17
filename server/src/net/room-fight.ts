@@ -1,0 +1,177 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import { groundHeight, worldGround } from '@elements/shared';
+import { DEFAULT_TIMINGS, FightSim, type Quarry, type Robber, type RobberEvent, type Routes } from '@elements/shared/fight-sim';
+import { balance } from './balance.js';
+import { nationalRegion, networkPosition, persistentPosition } from './coordinates.js';
+import { Person, personMaxHealth, type PersonSpawn } from './people.js';
+import { loadRapier, type RoomShape } from './world-shape.js';
+import type { NavTiles } from './nav-tiles.js';
+
+// Every room's fight lives in a Rapier world; the physics is loaded (and compiled up front) before any room is made.
+await loadRapier();
+
+/** Side of a ground patch, metres, and the spacing of its heights (the browser samples its near ground every 2 m). */
+const PATCH = 16;
+const PATCH_STEP = 2;
+/** Seconds a ground patch stays after no person stands near it. */
+const PATCH_KEEP = 5;
+
+/** The height of the ground under a point in a room's frame, for rooms whose solid world is not built yet. */
+export type Ground = (x: number, z: number) => number;
+
+/** The ground of a zone without a solid world: the nation's land in its regions, the atlas in the open world. */
+export function groundFor(zone: string, flat = 0): Ground {
+  if (nationalRegion(zone)) {
+    return (x, z) => {
+      const at = persistentPosition(zone, { x, y: 0, z });
+      return networkPosition(zone, { x: at.x, y: groundHeight(at.x, at.z), z: at.z }).y;
+    };
+  }
+  if (zone === 'wilds') return (x, z) => worldGround(x, z).y;
+  return () => flat;
+}
+
+/**
+ * The ground under the people of a room with no built solid world: height fields of the land, made only in the 16 m
+ * squares round where people stand, from the same height sums the browser draws. Robbers then walk the real slopes.
+ */
+class GroundPatches {
+  private readonly patches = new Map<string, { collider: RAPIER.Collider; lastWanted: number }>();
+
+  constructor(private readonly world: RAPIER.World, private readonly ground: Ground) {}
+
+  update(points: readonly { x: number; z: number }[], clock: number): void {
+    for (const p of points) {
+      const ix = Math.floor(p.x / PATCH), iz = Math.floor(p.z / PATCH);
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) this.want(ix + dx, iz + dz, clock);
+    }
+    for (const [key, patch] of this.patches) {
+      if (clock - patch.lastWanted <= PATCH_KEEP) continue;
+      this.world.removeCollider(patch.collider, false);
+      this.patches.delete(key);
+    }
+  }
+
+  dispose(): void {
+    for (const patch of this.patches.values()) this.world.removeCollider(patch.collider, false);
+    this.patches.clear();
+  }
+
+  private want(ix: number, iz: number, clock: number): void {
+    const key = `${ix},${iz}`;
+    const known = this.patches.get(key);
+    if (known) { known.lastWanted = clock; return; }
+    const n = PATCH / PATCH_STEP, x0 = ix * PATCH, z0 = iz * PATCH;
+    // Laid out as the browser's height fields are (client/src/world/landscape.ts sampleField).
+    const heights = new Float32Array((n + 1) * (n + 1));
+    for (let i = 0; i <= n; i++) for (let k = 0; k <= n; k++) heights[k + i * (n + 1)] = this.ground(x0 + i * PATCH_STEP, z0 + k * PATCH_STEP);
+    const collider = this.world.createCollider(RAPIER.ColliderDesc.heightfield(n, n, heights, { x: PATCH, y: 1, z: PATCH })
+      .setTranslation(x0 + PATCH / 2, 0, z0 + PATCH / 2));
+    this.patches.set(key, { collider, lastWanted: clock });
+  }
+}
+
+/** One room's fight against people: who swung, landed, was struck or fell, for the room to send on. */
+export interface FightOutcome {
+  /** Robbers' blows that reached players (melee or bolts), walls already allowed for. */
+  hits: Extract<RobberEvent, { type: 'hit' }>[];
+  /** Everything to draw: swings, fakes, casts, blocked swings, blows taken, staggers, get-ups, deaths. */
+  shown: RobberEvent[];
+}
+
+/**
+ * A room's fight against people: the shared fight (shared/src/fight-sim) in a Rapier world of the room's own, with the
+ * room's real walls where the zone has a solid world (Sindr), and its land under their feet everywhere else. People
+ * are robbers of this fight; the room steps it with its players as the quarries.
+ */
+export class RoomFight {
+  readonly world: RAPIER.World;
+  readonly sim: FightSim;
+  readonly people = new Map<string, Person>();
+  private shape: RoomShape | null = null;
+  private nav: NavTiles | null = null;
+  private patches: GroundPatches | null;
+  private clock = 0;
+  private disposed = false;
+
+  constructor(readonly zone: string, rand: () => number = Math.random, private readonly ground: Ground = groundFor(zone)) {
+    this.world = new RAPIER.World({ x: 0, y: -balance.controller.gravity, z: 0 });
+    this.world.timestep = balance.controller.fixedStep;
+    this.sim = new FightSim({ rapier: RAPIER, world: this.world, timings: DEFAULT_TIMINGS, rand });
+    this.patches = new GroundPatches(this.world, ground);
+  }
+
+  /** The zone's solid world is on its way: people wait where they stand until their floor is built under them. */
+  expectShape(): void {
+    this.patches?.dispose();
+    this.patches = null;
+  }
+
+  /** The solid world, built into this fight's Rapier world (see RoomShape.load's `into`). */
+  attachShape(shape: RoomShape): void {
+    if (this.disposed) { shape.dispose(); return; }
+    this.patches?.dispose();
+    this.patches = null;
+    this.shape = shape;
+  }
+
+  /** The solid world could not be built: people stand on the plain ground instead, as everywhere else. */
+  withoutShape(): void {
+    if (!this.shape && !this.patches && !this.disposed) this.patches = new GroundPatches(this.world, this.ground);
+  }
+
+  /** The walk map: chasing people find their way round walls along it. */
+  attachRoutes(nav: NavTiles): void {
+    if (this.disposed) { nav.dispose(); return; }
+    this.nav = nav;
+    this.sim.routes = nav.routes;
+  }
+
+  /** Brings a person into the fight. They wait to stand until there is floor under them. */
+  add(spawn: PersonSpawn): Person {
+    const y = spawn.y ?? this.ground(spawn.x, spawn.z);
+    const robber = this.sim.add({
+      id: spawn.id, kind: spawn.kind, x: spawn.x, y, z: spawn.z, maxHealth: spawn.maxHealth ?? personMaxHealth(spawn.kind),
+      ...(spawn.facing !== undefined ? { facing: spawn.facing } : {}), revives: spawn.revives ?? false, settle: true,
+    });
+    const person = new Person(robber);
+    this.people.set(person.id, person);
+    return person;
+  }
+
+  remove(id: string): void {
+    this.sim.remove(id);
+    this.people.delete(id);
+  }
+
+  /**
+   * Runs the fight for `dt`. The land or walls round every person and player are kept solid first, so a person never
+   * walks off the edge of what is built. `quarriesFor` narrows who one robber may fight (a story fight's owner).
+   */
+  step(dt: number, now: number, quarries: readonly Quarry[], quarriesFor?: (robber: Robber) => readonly Quarry[] | null): FightOutcome {
+    this.clock += dt;
+    const points: { x: number; z: number }[] = quarries.map(q => q.position);
+    for (const p of this.people.values()) points.push(p.robber.position);
+    const fighting = [...this.people.values()].filter(p => p.alive).map(p => p.robber.position);
+    this.patches?.update([...this.people.values()].map(p => p.robber.position), this.clock);
+    this.shape?.update(points, false);
+    if (fighting.length) this.nav?.want(fighting);
+    this.sim.step(dt, now, quarries, quarriesFor);
+    const out: FightOutcome = { hits: [], shown: [] };
+    for (const e of this.sim.takeEvents()) {
+      if (e.type === 'hit') out.hits.push(e);
+      else out.shown.push(e);
+    }
+    return out;
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.shape?.dispose();
+    this.nav?.dispose();
+    this.patches?.dispose();
+    for (const id of [...this.people.keys()]) this.remove(id);
+    this.world.free();
+  }
+}

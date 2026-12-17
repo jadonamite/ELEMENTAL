@@ -2,18 +2,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { NATIONAL_ENCOUNTERS, encounterSpawns, groundHeight, regionFor } from '@elements/shared';
 import { layoutFor } from '../src/net/zones.js';
-import { KINDS } from '../src/net/enemies.js';
+import { KINDS } from '@elements/shared/fight-sim';
+import { personMaxHealth } from '../src/net/people.js';
 import { killerFor } from '../src/net/money.js';
 import { ServerRoadEncounters } from '../src/net/road-encounters.js';
 import { SPAWN_REGION } from '../src/net/coordinates.js';
 import { ZoneWorld } from '../src/net/world.js';
 
-test('Step 1: deserter kind exists in server KINDS with balance.json tuning', () => {
+test('Step 1: deserter kind exists in the fight\'s KINDS with balance.json tuning', () => {
   assert.ok('deserter' in KINDS, 'deserter kind exists in KINDS');
-  const d = (KINDS as Record<string, unknown>)['deserter'] as { maxHealth: number; damage: number; attacks: string[]; walk: number; run: number };
+  const d = KINDS.deserter;
   assert.ok(d, 'deserter tuning exists');
-  assert.equal(d.maxHealth, 140, 'deserter has baseHealth 140 from balance.json');
-  assert.equal(d.damage, 16, 'deserter has attackDamage 16 from balance.json');
+  assert.equal(personMaxHealth('deserter'), 140, 'deserter has baseHealth 140 from balance.json');
+  assert.equal(d.attackDamage, 16, 'deserter has attackDamage 16 from balance.json');
   assert.ok(d.attacks.includes('heavy_1'), 'deserter has heavy_1 attack');
 });
 
@@ -44,8 +45,12 @@ test('Step 1: road encounter triggers dynamically when traveller approaches spot
 
   for (const enemy of world.enemies.values()) {
     assert.equal(enemy.target, player.id);
-    assert.equal(enemy.state, 'chase');
     assert.ok(enemy.hp > 0);
+  }
+  // A moment later the deserters have walked in and come for the traveller.
+  for (let t = 1; t < 1.7; t += 0.05) world.step(0.05, t);
+  for (const enemy of world.enemies.values()) {
+    assert.ok(['chase', 'circle', 'attack', 'feint'].includes(enemy.state), `${enemy.id} engaged: ${enemy.state}`);
   }
 
   // Defeating all enemies clears active encounter

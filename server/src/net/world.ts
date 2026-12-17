@@ -1,15 +1,18 @@
 import { townPosition } from '../story/missionEncounter.js';
-import { AttackDirector, FIRST_SHRINE, MarkBook, ringSlots, wakeShrine, withinLocalBounds, type Contender } from '@elements/shared';
+import { BendMeter, FIRST_SHRINE, isBendMove, MarkBook, wakeShrine, withinLocalBounds } from '@elements/shared';
 import { withinWorld } from './walk.js';
 import { ServerBoss } from './boss.js';
 import type { ActionState, Element, Weapon } from '@elements/shared';
 import { armourOf, outfitOf, isForgedItem, GEAR_BLOWS, RELIC_HITS, standClear, Stamina, actStaminaCost, moveStaminaCost, MOVE_IDS, type MoveId, type StaminaTuning } from '@elements/shared';
 import { armour, balance, rules } from './balance.js';
-import { ServerEnemy, type Strike } from './enemies.js';
+import { ServerEnemy, surge, type BeastKind, type Strike } from './enemies.js';
 import { PoseHistory } from './history.js';
-import { judgeHit, parseHit, REWIND_LIMIT, type Attacker } from './hit-check.js';
+import { judgeHit, parseHit, REWIND_LIMIT, type Attacker, type HitClaim } from './hit-check.js';
 import { reportKill, type KillReport } from './kill-hook.js';
 import { layoutFor } from './zones.js';
+import { isPersonKind, Person, type PersonSpawn } from './people.js';
+import { RoomFight } from './room-fight.js';
+import type { RobberEvent } from '@elements/shared/fight-sim';
 import { nationalRegion, regionContains, networkPosition, persistentPosition, NATIONAL_SPAWN, SPAWN_REGION, type NationalRegion } from './coordinates.js';
 
 /** Fastest a player can honestly cover ground, metres per second: a Lit sprint plus dash lunges. */
@@ -99,6 +102,10 @@ export class ServerPlayer implements Attacker {
   swings = new Map<number, { at: number; move: string; struck: Set<string> }>();
   lastSwing = -1;
   readonly marks = new MarkBook<string>(rules.marks.seconds);
+  /** The server's own combo meter and bending chains for this player: what makes a chained bend skip its cooldown. */
+  readonly bend: BendMeter;
+  /** The last blow takeStrike turned was parried (a raised guard just in time). */
+  parried = false;
   /** Move reports refused for covering too much ground. */
   refusedMoves = 0;
   /** The server's own count of this player's stamina, from the actions it sees. */
@@ -135,12 +142,13 @@ export class ServerPlayer implements Attacker {
     this.relic = who.relic?.item ?? null;
     this.might = who.relic?.might ?? 0;
     this.weapon = !this.hush && who.element === 'AURA' ? 'staff' : 'sword';
+    this.bend = new BendMeter(rules, { element: this.element, weapon: this.weapon, hush: this.hush });
     this.x = spawn.x;
     this.z = spawn.z;
     this.sampledAt = now;
     this.movedAt = now;
     this.hp = this.maxHp;
-    this.history.push(now, this.x, this.z, this.facing);
+    this.history.push(now, this.x, this.z, this.facing, this.y);
     // The first report puts the player wherever the client loaded them.
     this.warpWindow = Infinity;
   }
@@ -156,7 +164,7 @@ export class ServerPlayer implements Attacker {
     this.warpWindow = 0;
     this.transferUntil = 0;
     this.history.clear();
-    this.history.push(now, this.x, this.z, this.facing);
+    this.history.push(now, this.x, this.z, this.facing, this.y);
   }
 
   get alive(): boolean { return this.hp > 0; }
@@ -219,6 +227,7 @@ export class ServerPlayer implements Attacker {
       this.allowWarp();
       return true;
     }
+    this.bend.tick(dt);
     if (this.alive) {
       const running = this.running && now - this.ranAt <= RUN_REPORT_SECONDS;
       this.stamina.tick(dt, { running, inFight: this.inFight, guarding: this.guard });
@@ -260,6 +269,8 @@ export class ServerPlayer implements Attacker {
       this.dodgeAt = at;
       return true;
     }
+    // A bending move: the server's meter decides now whether it is a chain link, as the player's did.
+    if (isBendMove(m.m)) this.bend.swing(m.sw, m.m, at, this.tier);
     return this.payFor(m.sw, m.m);
   }
 
@@ -313,7 +324,7 @@ export class ServerPlayer implements Attacker {
     // The sample time is the client's; it may not run ahead of the server or behind the last one.
     this.sampledAt = Math.min(now, Math.max(this.sampledAt, t!));
     this.movedAt = now;
-    this.history.push(this.sampledAt, this.x, this.z, this.facing);
+    this.history.push(this.sampledAt, this.x, this.z, this.facing, this.y);
     return true;
   }
 
@@ -332,6 +343,7 @@ export class ServerPlayer implements Attacker {
    * share and costs stamina; raised just in time it parries and gives stamina back; a winded guard breaks.
    */
   takeStrike(s: Strike, now: number): number | null {
+    this.parried = false;
     if (!this.alive) return 0;
     const drinking = now < this.drinkingUntil;
     if (!drinking && now - this.dodgeAt <= staminaTune.dodgeProtectSeconds) return null;
@@ -339,11 +351,14 @@ export class ServerPlayer implements Attacker {
     const facing = Math.abs(Math.atan2(Math.sin(toward - this.facing), Math.cos(toward - this.facing))) <= balance.hero.blockAngle;
     let guarded = !drinking && this.guard && facing && now >= this.guardBrokenUntil;
     if (guarded) {
-      if (now - this.guardSince <= rules.parryWindow(this.hush)) this.stamina.refund();
-      else if (this.stamina.soak(rules.calculateDamage(s.damage, this.armour)) === 'broken') {
+      if (now - this.guardSince <= rules.parryWindow(this.hush)) {
+        this.stamina.refund();
+        this.parried = true;
+        this.bend.gain('parry');
+      } else if (this.stamina.soak(rules.calculateDamage(s.damage, this.armour)) === 'broken') {
         guarded = false;
         this.guardBrokenUntil = now + staminaTune.guardBreakSeconds;
-      }
+      } else this.bend.gain('blocked');
     }
     // Worn armour takes its share of every blow that gets through the guard.
     const raw = guarded ? s.damage * balance.hero.blockDamageScale : s.damage;
@@ -363,7 +378,26 @@ export type WorldEvent =
   | { type: 'revived'; to: string; x: number; z: number; y?: number; facing?: number; shrine?: string }
   | { type: 'wake_away'; to: string; shrine: string }
   | { type: 'stamina'; to: string; v: number; cap: number; w: number }
-  | { type: 'kit_wear'; to: string; part: 'gear' | 'relic' };
+  | { type: 'kit_wear'; to: string; part: 'gear' | 'relic' }
+  /** What people did this step, for every browser to draw: swings, fakes, casts, blocked swings, blows, falls. */
+  | { type: 'fight'; ev: RobberEvent[] };
+
+/** Anything a player can fight in a room: a beast the server moves itself, or a person of the room's fight. */
+export type Foe = ServerEnemy | Person;
+
+/** A room's foes by id. Taking a person out of it also takes them out of the room's fight. */
+export class Foes extends Map<string, Foe> {
+  private fight: RoomFight | null = null;
+  bind(fight: RoomFight): this { this.fight = fight; return this; }
+  override delete(id: string): boolean {
+    if (this.get(id) instanceof Person) this.fight?.remove(id);
+    return super.delete(id);
+  }
+  override clear(): void {
+    for (const [id, foe] of this) if (foe instanceof Person) this.fight?.remove(id);
+    super.clear();
+  }
+}
 
 /**
  * One zone's truth: who is where, every enemy's body and health, and every hit.
@@ -375,24 +409,39 @@ export class ZoneWorld {
   /** Tells this world apart from another room running the same zone. */
   readonly id = `world-${++worldCount}`;
   readonly players = new Map<string, ServerPlayer>();
-  readonly enemies = new Map<string, ServerEnemy>();
+  /** The room's fight against people, in a Rapier world of its own. */
+  readonly fight: RoomFight;
+  readonly enemies: Foes;
   readonly layout;
   /** Set by the Hollow's room: counts a judged blow on the world boss and says what it dealt. */
   onBossHit?: (p: ServerPlayer, boss: ServerBoss, damage: number, move: string) => { dealt: number; events: WorldEvent[] };
   /** Damage each player dealt to each enemy since it last stood up, for shared kills. */
   private readonly damageBy = new Map<string, Map<string, number>>();
-  /** One attack director for each player people are fighting. */
-  private readonly directors = new Map<string, AttackDirector<ServerEnemy>>();
+  /** People already reported dead, so a fall from burning is reported once, as a blow's is. */
+  private readonly reported = new Set<string>();
 
   constructor(readonly zone: string, rand: () => number = Math.random) {
     this.layout = layoutFor(zone);
+    this.fight = new RoomFight(zone, rand);
+    this.enemies = new Foes().bind(this.fight);
     for (const spawn of this.layout.enemies) {
       const pos = zone === 'sindr' ? standClear(spawn.x, spawn.z) : { x: spawn.x, z: spawn.z };
-      const resident = new ServerEnemy({ ...spawn, x: pos.x, z: pos.z }, rand);
+      if (isPersonKind(spawn.kind)) { this.person({ id: spawn.id, kind: spawn.kind, x: pos.x, z: pos.z, revives: true }); continue; }
+      const resident = new ServerEnemy({ ...spawn, kind: spawn.kind as BeastKind, x: pos.x, z: pos.z }, rand);
       resident.revives = true;
       this.enemies.set(spawn.id, resident);
     }
   }
+
+  /** Brings a person (a robber, a deserter, a challenger, a sparring partner) into the room's fight. */
+  person(spawn: PersonSpawn): Person {
+    const person = this.fight.add(spawn);
+    this.enemies.set(person.id, person);
+    return person;
+  }
+
+  /** Frees the room's fight. */
+  dispose(): void { this.fight.dispose(); }
 
   join(id: string, who: Identity, now: number): ServerPlayer {
     const region = nationalRegion(this.zone);
@@ -433,11 +482,17 @@ export class ZoneWorld {
     if ((MOVE_IDS as readonly string[]).includes(claim.m) && !p.payFor(claim.sw, claim.m)) {
       return [{ type: 'hit_result', to: id, e: claim.e, sw: claim.sw, ok: false, reason: 'winded' }];
     }
-    const verdict = judgeHit(p, enemy, claim, now);
+    // A bending move's strength and whether it was a chain link come from the server's own meter, never the claim.
+    const bend = p.bend.swing(claim.sw, claim.m, Math.min(now, Math.max(now - REWIND_LIMIT, claim.t)), p.tier);
+    const bending = bend ? { bendScale: bend.strength, chained: bend.chained } : {};
+    if (enemy instanceof Person) return this.strikePerson(p, enemy, claim, now, bending);
+    const verdict = judgeHit(p, enemy, claim, now, bending);
     if (!verdict.ok || !enemy) {
       return [{ type: 'hit_result', to: id, e: claim.e, sw: claim.sw, ok: false, reason: verdict.ok ? 'target_missing' : verdict.reason }];
     }
     p.action = verdict.action;
+    p.bend.gain('hit');
+    p.bend.combo(verdict.combo, now);
     // A held relic bites deeper: its share is added to every blow that lands.
     const damage = p.might > 0 ? verdict.damage * (1 + p.might) : verdict.damage;
     // The world boss: the blow is counted on the world's one bar, not on this body.
@@ -451,31 +506,51 @@ export class ZoneWorld {
       return [...out, ...more];
     }
     const killed = enemy.wound(damage, id);
-    const tally = this.damageBy.get(enemy.id) ?? new Map<string, number>();
+    return this.landed(p, enemy, claim.sw, damage, verdict.combo, killed, now);
+  }
+
+  /** A blow on a person: the room's fight judges it (walls included) and the person answers it there. */
+  private strikePerson(p: ServerPlayer, person: Person, claim: HitClaim, now: number, bending: { bendScale?: number; chained?: boolean }): WorldEvent[] {
+    const verdict = this.fight.sim.landBlow({ attacker: p, claim, now, ...bending, ...(p.might > 0 ? { scale: 1 + p.might } : {}) });
+    if (!verdict.ok) return [{ type: 'hit_result', to: p.id, e: claim.e, sw: claim.sw, ok: false, reason: verdict.reason }];
+    p.action = verdict.action;
+    p.bend.gain('hit');
+    p.bend.combo(verdict.combo, now);
+    return this.landed(p, person, claim.sw, verdict.damage, verdict.combo, verdict.killed, now);
+  }
+
+  /** What a blow that landed tells everyone, and the kill it may be. */
+  private landed(p: ServerPlayer, foe: Foe, sw: number, damage: number, combo: 'burst' | 'marked' | null, killed: boolean, now: number): WorldEvent[] {
+    const tally = this.damageBy.get(foe.id) ?? new Map<string, number>();
     tally.set(p.accountId, (tally.get(p.accountId) ?? 0) + damage);
-    this.damageBy.set(enemy.id, tally);
+    this.damageBy.set(foe.id, tally);
     const events: WorldEvent[] = [
-      { type: 'hit_result', to: id, e: enemy.id, sw: claim.sw, ok: true, damage: damage, ...(verdict.combo ? { combo: verdict.combo } : {}) },
-      { type: 'enemy_hit', e: enemy.id, d: damage, hp: enemy.hp, by: id },
+      { type: 'hit_result', to: p.id, e: foe.id, sw, ok: true, damage, ...(combo ? { combo } : {}) },
+      { type: 'enemy_hit', e: foe.id, d: damage, hp: foe.hp, by: p.id },
     ];
-    if (p.relicLanded()) events.push({ type: 'kit_wear', to: id, part: 'relic' });
-    if (killed) {
-      events.push({ type: 'enemy_died', e: enemy.id, by: id, x: enemy.x, z: enemy.z });
-      const report: KillReport = {
-        zone: this.zone,
-        worldId: this.id,
-        enemyId: enemy.id,
-        kind: enemy.kind,
-        x: enemy.x,
-        z: enemy.z,
-        killerAccountId: p.accountId,
-        damageBy: Object.fromEntries(tally),
-        at: now,
-      };
-      this.damageBy.delete(enemy.id);
-      reportKill(report);
-    }
+    if (p.relicLanded()) events.push({ type: 'kit_wear', to: p.id, part: 'relic' });
+    if (killed) events.push(this.died(foe, p, now));
     return events;
+  }
+
+  /** Reports a kill once: who struck it down, and everyone's share of the damage. */
+  private died(foe: Foe, p: ServerPlayer, now: number): WorldEvent {
+    this.reported.add(foe.id);
+    const tally = this.damageBy.get(foe.id) ?? new Map<string, number>();
+    const report: KillReport = {
+      zone: this.zone,
+      worldId: this.id,
+      enemyId: foe.id,
+      kind: foe.kind,
+      x: foe.x,
+      z: foe.z,
+      killerAccountId: p.accountId,
+      damageBy: Object.fromEntries(tally),
+      at: now,
+    };
+    this.damageBy.delete(foe.id);
+    reportKill(report);
+    return { type: 'enemy_died', e: foe.id, by: p.id, x: foe.x, z: foe.z };
   }
 
   /**
@@ -510,54 +585,68 @@ export class ZoneWorld {
       if (report) events.push({ type: 'stamina', to: p.id, ...report });
     }
     const quarry = [...this.players.values()].map(p => ({ id: p.id, x: p.x, z: p.z, y: p.y, alive: p.alive }));
-    this.direct(dt);
+    // A story fight is its owner's alone, and only near the height it was set at (a roof is not the street below).
+    const storyQuarry = (owner: string, y: number | null) => quarry.filter(q => this.players.get(q.id)?.accountId === owner
+      && (y === null || Math.abs(this.players.get(q.id)!.y - y) <= 3));
     for (const e of this.enemies.values()) {
+      if (e instanceof Person) continue;
       const wasAlive = e.alive;
-      for (const s of e.step(dt, now, e.storyOwner ? quarry.filter(q => this.players.get(q.id)?.accountId === e.storyOwner && (e.storyY === null || Math.abs(this.players.get(q.id)!.y - e.storyY) <= 3)) : quarry)) {
-        const p = this.players.get(s.target);
-        if (!p) continue;
-        const wasUp = p.alive;
-        const d = p.takeStrike(s, now);
-        if (d === null) continue;
-        events.push({ type: 'hurt', to: p.id, by: e.id, d, hp: p.hp, max: p.maxHp });
-        if (d > 0 && p.gearTookBlow()) events.push({ type: 'kit_wear', to: p.id, part: 'gear' });
-        if (wasUp && !p.alive) events.push({ type: 'fell', to: p.id, x: p.x, z: p.z, by: { id: e.id, kind: e.kind } });
-      }
+      for (const s of e.step(dt, now, e.storyOwner ? storyQuarry(e.storyOwner, e.storyY) : quarry)) this.strike(s, e, now, events);
       if (!wasAlive && e.alive) this.damageBy.delete(e.id);
     }
+    this.fightPeople(dt, now, quarry, storyQuarry, events);
     return events;
   }
 
+  /** A blow that reached a player: guard, dodge and armour, then what it did. */
+  private strike(s: Strike, by: Foe, now: number, events: WorldEvent[]): void {
+    const p = this.players.get(s.target);
+    if (!p) return;
+    const wasUp = p.alive;
+    const d = p.takeStrike(s, now);
+    if (d === null) return;
+    events.push({ type: 'hurt', to: p.id, by: by.id, d, hp: p.hp, max: p.maxHp });
+    if (d > 0 && p.gearTookBlow()) events.push({ type: 'kit_wear', to: p.id, part: 'gear' });
+    if (wasUp && !p.alive) events.push({ type: 'fell', to: p.id, x: p.x, z: p.z, by: { id: by.id, kind: by.kind } });
+  }
+
   /**
-   * Each player fought by people gets an attack director: it hands out turns (two at once only from clearly different
-   * sides once enough are fighting) and an even ring of places round the player for the rest to wait in.
+   * Runs the room's fight against people with the players as quarries: their blows reach players (walls allowed for),
+   * a parried swing makes its robber reel, and what everyone should draw goes out as one fight event.
    */
-  private direct(dt: number): void {
-    const groups = new Map<string, ServerEnemy[]>();
-    for (const e of this.enemies.values()) {
-      e.mayAttack = false;
-      e.ringSlot = null;
-      if (!e.person || !e.alive || !e.fighting) continue;
-      const group = groups.get(e.target!);
-      if (group) group.push(e); else groups.set(e.target!, [e]);
+  private fightPeople(dt: number, now: number, quarry: { id: string; x: number; y: number; z: number; alive: boolean }[],
+    storyQuarry: (owner: string, y: number | null) => typeof quarry, events: WorldEvent[]): void {
+    if (!this.fight.people.size) return;
+    const toQuarry = (q: typeof quarry[number]) => ({ id: q.id, position: { x: q.x, y: q.y, z: q.z }, alive: q.alive });
+    const quarries = quarry.map(toQuarry);
+    const story = new Map<string, ReturnType<typeof toQuarry>[]>();
+    const out = this.fight.step(dt, now, quarries, robber => {
+      const person = this.fight.people.get(robber.id);
+      if (!person?.storyOwner) return null;
+      const key = `${person.storyOwner}@${person.storyY}`;
+      let list = story.get(key);
+      if (!list) story.set(key, list = storyQuarry(person.storyOwner, person.storyY).map(toQuarry));
+      return list;
+    });
+    for (const hit of out.hits) {
+      const person = this.fight.people.get(hit.robber);
+      if (!person) continue;
+      this.strike({ enemy: hit.robber, target: hit.target, damage: hit.damage * surge(hit.element), fromX: hit.from.x, fromZ: hit.from.z }, person, now, events);
+      // Raised just in time against a swing: the swing is turned and the robber reels.
+      const p = this.players.get(hit.target);
+      if (p?.parried && !hit.bolt) this.fight.sim.parried(hit.robber, p.hush);
     }
-    for (const id of this.directors.keys()) if (!groups.has(id)) this.directors.delete(id);
-    for (const [id, foes] of groups) {
-      const p = this.players.get(id);
-      if (!p?.alive) { this.directors.get(id)?.clear(); continue; }
-      let director = this.directors.get(id);
-      if (!director) this.directors.set(id, director = new AttackDirector<ServerEnemy>(balance.enemy));
-      const bearings = foes.map(e => Math.atan2(e.x - p.x, e.z - p.z));
-      const slots = ringSlots(bearings);
-      const fighting = new Map<ServerEnemy, Contender>();
-      foes.forEach((e, i) => {
-        e.ringSlot = slots[i]!;
-        const near = Math.hypot(e.x - p.x, e.z - p.z) <= balance.enemy.circleRadius + 1.5;
-        fighting.set(e, { bearing: bearings[i]!, attacking: e.attacking, ready: e.ready && near });
-      });
-      director.step(dt, fighting);
-      for (const e of foes) e.mayAttack = director.may(e);
+    for (const e of out.shown) {
+      if (e.type === 'revive') { this.damageBy.delete(e.robber); this.reported.delete(e.robber); }
+      // A fall nobody's blow caused (burning): the last to strike it takes the kill.
+      if (e.type === 'death' && !this.reported.has(e.robber)) {
+        const person = this.fight.people.get(e.robber);
+        const killer = person?.lastAttacker ? this.players.get(person.lastAttacker) : undefined;
+        if (person && killer) events.push(this.died(person, killer, now));
+        else this.reported.add(e.robber);
+      }
     }
+    if (out.shown.length) events.push({ type: 'fight', ev: out.shown });
   }
 
   snapshot(now: number): { t: number; p: unknown[]; e: unknown[] } {
@@ -565,8 +654,10 @@ export class ZoneWorld {
     const p = [...this.players.values()].map(pl => [
       pl.id, r(pl.x), r(pl.y), r(pl.z), r(pl.vx), r(pl.vz), r(pl.facing), pl.clip, r(pl.rate), r(pl.sampledAt), Math.ceil(pl.hp), pl.maxHp, pl.outfit,
     ]);
+    // A person's feet height follows (the room's fight stands them on real ground); a beast's is not sent.
     const e = [...this.enemies.values()].map(en => [
       en.id, en.kind, r(en.x), r(en.z), r(en.vx), r(en.vz), r(en.facing), en.shownState, Math.ceil(en.hp), en.maxHp,
+      ...(en instanceof Person ? [r(en.y)] : []),
     ]);
     return { t: r(now * 10) / 10, p, e };
   }

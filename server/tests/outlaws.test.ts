@@ -148,6 +148,8 @@ test('ServerRobberGang: defeating a robber drops loot through ZoneEconomy', () =
   alice.z = 12;
 
   gang.spawnAmbush(alice, world);
+  // The gang walks in (it can be struck once it has).
+  for (let t = 9; t < 10; t += 0.05) world.step(0.05, t);
 
   const memberId = [...gang.activeEnemyIds][0]!;
   const enemy = world.enemies.get(memberId)!;
@@ -155,15 +157,15 @@ test('ServerRobberGang: defeating a robber drops loot through ZoneEconomy', () =
 
   // Alice moves within sword reach of the robber and faces it
   alice.allowWarp();
-  world.move('session_a', { t: 10, x: enemy.x, y: 0, z: enemy.z + 1.2, vx: 0, vz: 0, f: Math.PI, a: 'idle', r: 1 }, 10);
-  enemy.history.push(10, enemy.x, enemy.z, 0);
+  world.move('session_a', { t: 10, x: enemy.x, y: enemy.y, z: enemy.z + 1.2, vx: 0, vz: 0, f: Math.PI, a: 'idle', r: 1 }, 10);
+  enemy.history.push(10, enemy.x, enemy.z, 0, enemy.y);
 
   // Alice strikes until the robber falls
   let killed = false;
   for (let sw = 1; sw <= 10 && enemy.alive; sw++) {
     const t = 10 + sw * 2;
-    world.move('session_a', { t, x: enemy.x, y: 0, z: enemy.z + 1.2, vx: 0, vz: 0, f: Math.PI, a: 'idle', r: 1 }, t);
-    enemy.history.push(t, enemy.x, enemy.z, 0);
+    world.move('session_a', { t, x: enemy.x, y: enemy.y, z: enemy.z + 1.2, vx: 0, vz: 0, f: Math.PI, a: 'idle', r: 1 }, t);
+    enemy.history.push(t, enemy.x, enemy.z, 0, enemy.y);
     const events = world.hit('session_a', { e: memberId, m: 'heavy_1', sw, t, v: t, lit: false }, t + 0.05);
     if (events.some((e) => e.type === 'enemy_died')) {
       killed = true;

@@ -10,7 +10,7 @@ import {
   gangEntryBearing,
 } from '@elements/shared';
 import { getDatabase } from '../db.js';
-import { ServerEnemy } from './enemies.js';
+import type { Person } from './people.js';
 import { flagFromRoom } from './money.js';
 import { fromSindrLocal, toSindrLocal } from './outlaws.js';
 import type { ZoneWorld, ServerPlayer } from './world.js';
@@ -34,8 +34,8 @@ export class ServerStreetChallenges {
   phase: StreetChallengePhase = 'waiting';
   wait: number;
   targetPlayerId: string | null = null;
-  challenger: ServerEnemy | null = null;
-  gangMates: ServerEnemy[] = [];
+  challenger: Person | null = null;
+  gangMates: Person[] = [];
   fightTime = 0;
   gangCalled = false;
   seenByGuard = false;
@@ -153,7 +153,7 @@ export class ServerStreetChallenges {
       }
 
       // Any blow from someone else or leaving challenge state ends the offer
-      if (challenger.hp < challenger.tune.maxHealth || challenger.state !== 'challenge') {
+      if (challenger.hp < challenger.maxHp || challenger.state !== 'challenge') {
         if (challenger.alive) {
           challenger.flee();
           this.deadTimers.set(challenger.id, now + OUTLAW_CORPSE_SECONDS);
@@ -203,7 +203,7 @@ export class ServerStreetChallenges {
       }
 
       // Check if all fighters are dead
-      const allFighters = [this.challenger, ...this.gangMates].filter((f): f is ServerEnemy => f !== null);
+      const allFighters = [this.challenger, ...this.gangMates].filter((f): f is Person => f !== null);
       if (allFighters.length > 0 && allFighters.every(f => !f.alive)) {
         notices.push('The street is yours. Take what they carried.');
         for (const f of allFighters) {
@@ -225,15 +225,8 @@ export class ServerStreetChallenges {
     const roomPos = fromSindrLocal(world.zone, clearPos);
 
     const enemyId = `sindr_street_challenger_${++challengeCounter}`;
-    const enemy = new ServerEnemy({
-      id: enemyId,
-      kind: 'robber',
-      x: roomPos.x,
-      z: roomPos.z,
-    }, () => 0.5);
-
+    const enemy = world.person({ id: enemyId, kind: 'robber', x: roomPos.x, y: player.y, z: roomPos.z });
     enemy.challenge(player.id);
-    world.enemies.set(enemy.id, enemy);
 
     this.challenger = enemy;
     this.targetPlayerId = player.id;
@@ -249,16 +242,8 @@ export class ServerStreetChallenges {
       const roomPos = fromSindrLocal(world.zone, clearPos);
 
       const enemyId = `sindr_street_gang_${++challengeCounter}`;
-      const enemy = new ServerEnemy({
-        id: enemyId,
-        kind: 'robber',
-        x: roomPos.x,
-        z: roomPos.z,
-      }, () => 0.5);
-
+      const enemy = world.person({ id: enemyId, kind: 'robber', x: roomPos.x, y: player.y, z: roomPos.z });
       enemy.target = player.id;
-      enemy.state = 'chase';
-      world.enemies.set(enemy.id, enemy);
       this.gangMates.push(enemy);
     }
   }

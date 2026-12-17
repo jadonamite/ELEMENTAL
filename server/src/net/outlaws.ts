@@ -35,9 +35,8 @@ import {
 } from '@elements/shared';
 import { balance } from './balance.js';
 import { nationalRegion } from './coordinates.js';
-import { ServerEnemy } from './enemies.js';
 import { reportCrimeNear } from '../economy/agents/events/worldEvents.js';
-import type { EnemyKind } from './zones.js';
+import type { RobberKind } from '@elements/shared/fight-sim';
 import type { ServerPlayer, ZoneWorld } from './world.js';
 import type { ZoneEconomy } from './zone-economy.js';
 
@@ -162,24 +161,16 @@ export class ServerOutlawBand {
       const spawnDist = 4.5 + (i % 2) * (this.kind === 'robber' ? 2 : 1.5);
       const pos = standOff({ x: player.x, z: player.z }, angle, spawnDist, 0.5);
 
-      const kind: EnemyKind = this.kind === 'robber'
+      const kind: RobberKind = this.kind === 'robber'
         ? (member.isLit ? 'armed' : 'robber')
         : (member.isLit ? 'bender' : 'deserter');
 
-      const enemy = new ServerEnemy({
-        id: member.id,
-        kind,
-        x: pos.x,
-        z: pos.z,
-      });
-
+      const enemy = world.person({ id: member.id, kind, x: pos.x, y: player.y, z: pos.z });
       enemy.target = player.id;
-      member.maxHealth = enemy.tune.maxHealth;
-      enemy.hp = enemy.tune.maxHealth;
+      member.maxHealth = enemy.maxHp;
       member.health = enemy.hp;
       member.state = 'fighting';
 
-      world.enemies.set(member.id, enemy);
       this.activeEnemyIds.add(member.id);
     }
   }
@@ -220,7 +211,7 @@ export class ServerOutlawBand {
           member.state = 'fighting';
           member.health = enemy.hp;
           totalHealth += enemy.hp;
-          maxTotalHealth += enemy.tune.maxHealth;
+          maxTotalHealth += enemy.maxHp;
         } else {
           if (member.state !== 'dead') {
             member.state = 'dead';
